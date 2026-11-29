@@ -44,6 +44,8 @@ import {
   PANE_HINTS_DEFAULT,
   purgeRooms,
   readPrefs,
+  browseLayout,
+  setBrowseLayout,
   removeShare,
   removeVault,
   roomRelay,
@@ -244,6 +246,21 @@ describe('reading preferences (read-shaping B3)', () => {
   it('a stored mode that is not a mode reads as the default, never as a crash', () => {
     seed('editor:config', { ...loadConfig(), read: { defaultMode: 'preview' } })
     expect(readPrefs().defaultMode).toBe('live')
+  })
+})
+
+describe('the folder browser’s layout (navigation-shaping N4)', () => {
+  it('defaults to the grid, and remembers the list', () => {
+    expect(browseLayout()).toBe('grid')
+    setReadPrefs({ defaultMode: 'reading' })
+    setBrowseLayout('list')
+    expect(browseLayout()).toBe('list')
+    expect(readPrefs().defaultMode).toBe('reading')
+  })
+
+  it('a stored layout that is not one reads as the default', () => {
+    seed('editor:config', { ...loadConfig(), browse: { layout: 'board' } })
+    expect(browseLayout()).toBe('grid')
   })
 })
 
