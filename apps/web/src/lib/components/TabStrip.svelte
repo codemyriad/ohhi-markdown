@@ -29,6 +29,12 @@
    * tabs. Roving focus is unchanged — it walks every `[role=tab]` in the
    * strip, which is what the user sees as one row.
    *
+   * **Sizes are the scale's** (`navigation-shaping` N6): the strip's height,
+   * a tab's label and its close mark read `--ed-size-strip`, `-tab-label` and
+   * `-tab-close`, and the strip narrows `--ed-size-control` for its own
+   * controls so they sit inside its hairline. The group shape's gutter
+   * (`mx-1.5`) does NOT scale: `pane-drag.ts`'s `SEAM_INSET` is half of it.
+   *
    * The `data-slot-*` attributes are what the drag hit test measures — the
    * strip is the only thing that knows where its items are drawn.
    */
@@ -331,7 +337,7 @@
         else panes.activate(pane.id, tab.id)
       }}
       onkeydown={(e) => onTabKeydown(e, tab)}
-      class="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary
+      class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-ed-tab-label focus-visible:outline-2 focus-visible:outline-primary
         {item.group ? 'focus-visible:-outline-offset-2' : ''}"
     >
       {#if tab.pinned}
@@ -365,10 +371,11 @@
           data-tab-close
           aria-hidden="true"
           data-testid="tab-close:{pane.id}:{tab.id}"
-          class="ml-auto shrink-0 rounded p-0.5 text-base-content/70 hover:bg-base-300 hover:text-base-content
+          class="ml-auto flex size-ed-tab-close shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content
             {selected ? 'visible' : 'invisible group-hover:visible'}"
         >
-          <X size={11} />
+          <!-- The glyph is half its box: 11px in 22, 16px in 32. -->
+          <X size={11} class="size-1/2" />
         </span>
       {/if}
     </button>
@@ -377,7 +384,7 @@
 
 <div
   data-strip
-  class="@container/strip flex h-8 shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg"
+  class="@container/strip flex h-ed-strip shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg [--ed-size-control:var(--ed-size-strip-control)]"
   style={focused && insetMark
     ? 'box-shadow: inset 0 calc(-1 * var(--ed-pane-focus-width)) 0 var(--ed-pane-focus)'
     : undefined}
@@ -466,9 +473,9 @@
             aria-label={r.mode_menu_current({ mode: r.modes[currentMode]() })}
             data-testid="tab-mode:{pane.id}"
             data-mode={currentMode}
-            class="flex items-center gap-0.5 rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex min-h-ed-control min-w-ed-control items-center justify-center gap-0.5 rounded px-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <CurrentIcon size={14} aria-hidden="true" />
+            <CurrentIcon size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
             <ChevronDown size={10} aria-hidden="true" />
           </button>
         {/snippet}
@@ -497,9 +504,9 @@
           type="button"
           aria-label={t.more()}
           data-testid="tab-more:{pane.id}"
-          class="rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex min-h-ed-control min-w-ed-control items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ChevronDown size={14} aria-hidden="true" />
+          <ChevronDown size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
         </button>
       {/snippet}
       {#snippet children(attrs)}

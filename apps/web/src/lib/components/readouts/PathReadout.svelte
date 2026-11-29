@@ -71,7 +71,7 @@
   /** `path-level:Projects/Plans`; the vault's own level is `path-level:`. */
   const testid = (prefix: string, level: FolderLevel): string => `${prefix}:${level.path}`
   const crumb =
-    'min-w-0 truncate rounded px-1 py-0.5 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary'
+    'min-w-0 truncate rounded px-1 py-[calc((var(--ed-size-control)-1rem)/2)] text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary'
 </script>
 
 <nav
@@ -94,9 +94,9 @@
                 aria-label={t.levels()}
                 title={t.levels()}
                 data-testid="path-levels"
-                class="inline-flex shrink-0 items-center rounded p-1 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+                class="inline-flex h-ed-control w-[var(--ed-control-width,var(--ed-size-control))] shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
               >
-                <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" />
+                <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" class="size-ed-icon shrink-0" />
               </button>
             {/snippet}
             {#snippet children(attrs)}

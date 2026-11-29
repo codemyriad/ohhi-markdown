@@ -108,6 +108,11 @@ export type Carrying = 'tab' | 'group'
  * Half of the gutter the strip leaves beside a group's shape: where the
  * indicator sits when a drop lands outside a group that has no neighbour on
  * that side to share a seam with.
+ *
+ * A constant on purpose: the gutter (`TabStrip.svelte`'s `mx-1.5`, 6px) is
+ * not on the size scale — the strip grows taller for a finger, its seams stay
+ * where they are — and every other number here is a rect measured from the
+ * DOM. `e2e/sizes.spec.ts` measures the gutter at both scales against this.
  */
 const SEAM_INSET = 3
 
