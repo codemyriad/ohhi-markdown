@@ -81,7 +81,7 @@
   const entryClass = $derived(
     grid
       ? 'flex h-full w-full min-w-0 items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 text-left'
-      : 'flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
+      : 'flex min-h-ed-row w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
   )
   const pressable = 'hover:bg-base-300/60 focus-visible:outline-2 focus-visible:outline-primary'
   const sectionHeading = 'm-0 mb-2 text-xs font-medium text-base-content/70'

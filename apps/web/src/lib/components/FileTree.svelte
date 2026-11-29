@@ -547,7 +547,7 @@
         <button
           use:melt={attrs}
           data-testid="tree-filter"
-          class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary
+          class="inline-flex min-h-ed-control items-center gap-1 rounded px-1.5 text-xs text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary
             {filter !== 'all' ? 'bg-base-200 text-base-content' : ''}"
         >
           <ListFilter size={14} aria-hidden="true" />
@@ -603,7 +603,7 @@
           ondragover={(e) => dragOver(e, node.path)}
           ondrop={(e) => drop(e, node.path)}
           style="padding-left: {indent(depth) - 2}px"
-          class="flex h-8 w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
+          class="flex h-ed-row w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
             {dropDir === node.path
             ? 'inset-ring-2 inset-ring-primary border-transparent bg-primary/10 text-base-content'
             : contextDir === node.path
@@ -699,7 +699,7 @@
           ondrop={(e) => drop(e, containingDir(node.path, 'text'))}
           aria-current={selected === node.path ? 'true' : undefined}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-left text-sm
+          class="flex h-ed-row w-full items-center justify-between gap-2 pr-3 text-left text-sm
             {selected === node.path
             ? 'bg-primary/10 font-medium text-base-content'
             : 'text-base-content hover:bg-base-200'}"
@@ -730,7 +730,7 @@
           ondragover={(e) => dragOver(e, containingDir(node.path, 'binary'))}
           ondrop={(e) => drop(e, containingDir(node.path, 'binary'))}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
+          class="flex h-ed-row w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
         >
           <span class="truncate">{node.name}</span>
           <span
