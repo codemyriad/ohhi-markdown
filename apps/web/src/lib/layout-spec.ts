@@ -47,6 +47,8 @@ export const READOUT_IDS = [
   'pane.lead',
   'daily.nav',
   'breadcrumb',
+  /** navigation-shaping N4: the focused note's folders as crumbs, each opening the folder browser there. */
+  'path',
   'group.chip',
   'drawer',
   /** Chris, 2026-10-06: the inspector's door, beside the bell — drawn only while developer tools are on. */

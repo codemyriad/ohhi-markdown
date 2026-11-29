@@ -40,7 +40,9 @@ export const COMMAND_IDS = [
   'app.inspector',
   'app.log',
   'app.shared',
+  'nav.browse-vault',
   // shell-commands.ts
+  'nav.browse-folder',
   'app.reload-resources',
   'view.focus',
   'template.insert',

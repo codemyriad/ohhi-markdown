@@ -372,6 +372,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.inspector`
 - `app.log`
 - `app.shared`
+- `nav.browse-vault`
+- `nav.browse-folder`
 - `app.reload-resources`
 - `view.focus`
 - `template.insert`
@@ -514,6 +516,15 @@ a layout draws the `help` readout. `session` is the Session view's door (the
 default layout draws it between `inspector` and `help`): it opens the current
 AI session beside the note, and draws nothing until a provider is added in
 Settings › AI, as `inspector` draws nothing while developer tools are off.
+`path` is the focused note's folders as crumbs (the default layout draws it
+in `toolbar.left`, after `nav`): the vault's name first, then each folder the
+note lives in — never the note's own name. Each crumb opens the folder
+browser (the `browse` view) at that level; on a small screen, or for a deep
+path, it collapses to the nearest folder with every level behind one menu.
+With the folder browser focused it shows the browser's own folder. It is not
+`breadcrumb`, which is the header layout's line (folders and the note's name,
+a crumb opening a popover about the folder); a layout that lists neither
+draws neither.
 
 <!-- generated:readout-ids — rushx gen-schemas in apps/web; never hand-edit -->
 - `nav`
@@ -527,6 +538,7 @@ Settings › AI, as `inspector` draws nothing while developer tools are off.
 - `pane.lead`
 - `daily.nav`
 - `breadcrumb`
+- `path`
 - `group.chip`
 - `drawer`
 - `inspector`
@@ -570,6 +582,12 @@ Entries of `focus.keep`.
 ### View ids
 
 Entries of `views` — the views whose palette commands a layout offers; an empty list offers all of them.
+`browse` is the folder browser — one folder shown as a place: its sub-folders
+(each with how many notes are under it), then its notes, as a grid or a list.
+A folder opens in place and Back (`nav.back`) returns to the one before; a
+note opens as it does from the file tree. Its commands are `nav.browse-vault`
+(the top of the vault) and `nav.browse-folder` (the open note's folder; from
+a browser, the folder around it). Neither has a default key.
 
 <!-- generated:view-ids — rushx gen-schemas in apps/web; never hand-edit -->
 - `inspector`
@@ -577,6 +595,7 @@ Entries of `views` — the views whose palette commands a layout offers; an empt
 - `shared`
 - `settings`
 - `session`
+- `browse`
 <!-- /generated -->
 
 ---

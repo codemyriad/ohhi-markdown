@@ -40,6 +40,8 @@
           "app.inspector",
           "app.log",
           "app.shared",
+          "nav.browse-vault",
+          "nav.browse-folder",
           "app.reload-resources",
           "view.focus",
           "template.insert",
