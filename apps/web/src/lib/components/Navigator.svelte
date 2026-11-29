@@ -83,8 +83,12 @@
     target?.focus()
   }
 
-  /** The tree's ops, the favourites' own kept here: they are this column's list, not a file operation. */
+  /**
+   * The tree's ops, the favourites' own kept here: they are this column's
+   * list, not a file operation. Nor is *Browse* (N5): it opens a view.
+   */
   function handleOp(op: TreeOp): void {
+    if (op.type === 'browse') return void viewShell?.browse(op.path)
     if (op.type !== 'favourite') return onOp(op)
     if (op.on) favourites?.add({ path: op.path, kind: op.kind === 'dir' ? 'folder' : 'note' })
     else favourites?.remove(op.path)
@@ -96,6 +100,8 @@
     !onPin && layout.pinned('navigator') && layout.ownSpec.regions.navigator !== 'column'
   )
   const viewShell = getViewShell()
+  /** The layout offers the folder browser: the tree gets its two doors to it (N5). */
+  const browse = $derived(viewShell?.offersView('browse') ?? false)
   // svelte-ignore state_referenced_locally -- the clock is fixed at mount
   const now = clockTick(viewShell?.clock ?? realClock)
   /** Change ticks (sharing E3): notes others changed in the last hour, ageing out on the clock. */
@@ -175,6 +181,7 @@
       changed={ticks}
       reveal={layout.revealDir}
       isFavourite={favourites ? (path) => favourites.has(path) : undefined}
+      {browse}
       onSelect={onOpen}
       onOp={handleOp}
       onNotice={(level, text, path) => workspace.flash({ level, text, path })}

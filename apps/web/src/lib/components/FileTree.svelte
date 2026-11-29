@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
+  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderOpen, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
   import { melt } from '@melt-ui/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { pillStatus, type PillStatus, type SyncRecord } from '../sync-record.svelte.js'
@@ -85,6 +85,13 @@
      */
     isFavourite?: (path: string) => boolean
     /**
+     * The layout offers the folder browser (`navigation-shaping` N5): the
+     * header gets a *Browse* button — at the New-note folder, or the top of
+     * the vault when there is none — and a folder's menu *Browse this
+     * folder*. Both ask the host with a `browse` op. Absent: neither.
+     */
+    browse?: boolean
+    /**
      * Open a note. `background` = Mod+click, the browser gesture for "a tab,
      * but stay here" (tab-groups B5).
      */
@@ -111,6 +118,7 @@
     changed = new Set<string>(),
     reveal = null,
     isFavourite,
+    browse = false,
     onSelect,
     onOp,
     onNotice,
@@ -311,6 +319,7 @@
         mounts,
         rootShared,
         ...(isFavourite && target.kind !== 'root' ? { favourite: isFavourite(target.path) } : {}),
+        browse,
       }),
     }
   }
@@ -400,6 +409,9 @@
         if (target.kind === 'dir' || target.kind === 'text') {
           onOp({ type: 'favourite', path, kind: target.kind, on: item.action === 'favourite-add' })
         }
+        break
+      case 'browse':
+        onOp({ type: 'browse', path })
         break
     }
   }
@@ -516,6 +528,14 @@
       testid="new-folder"
       onclick={() => onOp({ type: 'new-folder', dir: targetDir })}
     />
+    {#if browse}
+      <IconButton
+        label={targetDir ? t.browse_in({ dir: targetDir }) : t.browse()}
+        icon={FolderOpen}
+        testid="tree-browse"
+        onclick={() => onOp({ type: 'browse', path: targetDir })}
+      />
+    {/if}
     <IconButton
       label={t.collapse_all()}
       icon={ChevronsDownUp}

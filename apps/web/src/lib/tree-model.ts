@@ -120,6 +120,8 @@ export type TreeOp =
   | { type: 'history'; path: string }
   /** Put a note or a folder in the favourites, or take it out (`navigation-shaping` N3). */
   | { type: 'favourite'; path: string; kind: 'dir' | 'text'; on: boolean }
+  /** Open the folder browser at a folder ('' = the top of the vault; `navigation-shaping` N5). */
+  | { type: 'browse'; path: string }
 
 // ---- provenance filter (R3.2, M4) ----
 
@@ -186,6 +188,7 @@ export type TreeMenuAction =
   | 'history'
   | 'favourite-add'
   | 'favourite-remove'
+  | 'browse'
 
 export interface TreeMenuItem {
   action: TreeMenuAction
@@ -264,15 +267,25 @@ function favouriteItems(favourite: boolean | undefined): TreeMenuItem[] {
 }
 
 /**
+ * *Browse this folder* (`navigation-shaping` N5): the folder browser at a
+ * folder. No item where the layout does not offer the browser (`browse` not
+ * true) — a view the layout took away has no door.
+ */
+function browseItems(browse: boolean | undefined): TreeMenuItem[] {
+  return browse ? [{ action: 'browse', label: getLL().web.tree.menu.browse() }] : []
+}
+
+/**
  * The context-menu items for a tree target. Pure: the menu component renders
  * whatever this returns and maps `action` back to a `TreeOp`.
  *
  * `ctx.favourite`: whether the target is a favourite already; undefined when
- * the host keeps none, and the menu then has no such item.
+ * the host keeps none, and the menu then has no such item. `ctx.browse`:
+ * the layout offers the folder browser, so a folder has *Browse this folder*.
  */
 export function treeMenuItems(
   target: TreeMenuTarget,
-  ctx: { mounts: MountLike[]; rootShared: boolean; favourite?: boolean }
+  ctx: { mounts: MountLike[]; rootShared: boolean; favourite?: boolean; browse?: boolean }
 ): TreeMenuItem[] {
   const t = getLL().web.tree.menu
   if (target.kind === 'root') {
@@ -320,6 +333,7 @@ export function treeMenuItems(
     },
     { action: 'move', label: t.move(), ...rootRule(mnt.reason.mount_root_move({ path: target.path })) },
     ...favouriteItems(ctx.favourite),
+    ...browseItems(ctx.browse),
   ]
   if (mount && status === 'needs-token') {
     // Keep + mark (shaping decision 4): the files are here and usable, the
