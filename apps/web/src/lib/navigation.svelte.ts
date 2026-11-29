@@ -17,9 +17,10 @@ import { pickerPath } from './path-names.js'
 import { recentPaths, touchPath } from './recent.js'
 import { splitArgs } from './template.js'
 import { viewCommands } from './views.js'
+import type { VaultPickerRow } from './vault-switch.js'
 import { textPaths, type IndexSink, type Workspace } from './workspace.svelte.js'
 
-export type PaletteMode = 'quick-open' | 'command' | 'search' | 'templates' | 'layouts'
+export type PaletteMode = 'quick-open' | 'command' | 'search' | 'templates' | 'layouts' | 'vaults'
 
 /**
  * What the `layouts` mode lists and applies (`layout.use-file`, round 3 Q6):
@@ -44,6 +45,17 @@ export interface LayoutFileSource {
 }
 
 /**
+ * What the `vaults` mode lists and switches to (`vault.switch`,
+ * `navigation-shaping` N7): the registered vaults — the open one first and
+ * marked, the others most recently opened first — and *Manage vaults…* last.
+ * `vault-switch.ts` builds the rows; `pick` goes through the one switch path.
+ */
+export interface VaultSource {
+  rows(): readonly VaultPickerRow[]
+  pick(id: string): void
+}
+
+/**
  * What the `templates` mode lists and runs (quiet-shell F11): the first word
  * of the query picks a template, the rest are its arguments.
  */
@@ -60,7 +72,7 @@ const TAG_COMPLETION_LIMIT = 500
 
 /** The testids are the spec's contract; the copy is the dictionary's (`web.palette`). */
 const MODE_KEYS: Record<
-  PaletteMode,
+  Exclude<PaletteMode, 'vaults'>,
   { key: 'quick_open' | 'command' | 'search' | 'templates' | 'layouts'; testid: string }
 > = {
   'quick-open': { key: 'quick_open', testid: 'quick-open' },
@@ -71,6 +83,11 @@ const MODE_KEYS: Record<
 }
 
 function modeMeta(mode: PaletteMode): { placeholder: string; testid: string; empty: string } {
+  if (mode === 'vaults') {
+    // The vault picker's words are its own group's (`web.vaults`).
+    const t = getLL().web.vaults.picker
+    return { placeholder: t.placeholder(), testid: 'vault-picker', empty: t.empty() }
+  }
   const { key, testid } = MODE_KEYS[mode]
   const t = getLL().web.palette[key]
   return { placeholder: t.placeholder(), testid, empty: t.empty() }
@@ -102,6 +119,8 @@ export function createNavigation(): {
   setTemplates(source: TemplateSource): void
   /** What the `layouts` mode lists and applies (`layout.use-file`, round 3 Q6). */
   setLayoutFiles(source: LayoutFileSource): void
+  /** What the `vaults` mode lists and switches to (`vault.switch`, N7). */
+  setVaults(source: VaultSource): void
   /**
    * Bumped on every indexed content change, from any writer. Read it inside
    * an `$effect` to re-derive anything that depends on note TEXT — the index
@@ -172,6 +191,8 @@ export function createNavigation(): {
   /** Set by the host: the templates the `templates` mode offers. */
   let templates: TemplateSource | null = null
   let layoutFiles: LayoutFileSource | null = null
+  /** Set by the host: the vaults the `vaults` mode offers. */
+  let vaults: VaultSource | null = null
   /**
    * The `layouts` rows, read once per opening of that mode (correctness
    * LOW-4): `rows()` reads every root and parses every chain, so a keystroke
@@ -312,6 +333,19 @@ export function createNavigation(): {
           }
         })
     }
+    if (mode === 'vaults') {
+      // Typing filters on the name and on what the row says the vault is.
+      const q = query.trim().toLowerCase()
+      const openNow = getLL().web.vaults.picker.open_now()
+      return (vaults?.rows() ?? [])
+        .filter((r) => !q || r.title.toLowerCase().includes(q) || (r.subtitle ?? '').toLowerCase().includes(q))
+        .map((r) => ({
+          id: r.id,
+          title: r.title,
+          ...(r.subtitle ? { subtitle: r.subtitle } : {}),
+          ...(r.current ? { hint: openNow } : {}),
+        }))
+    }
     if (mode === 'templates') {
       const [first = ''] = splitArgs(query)
       const q = first.toLowerCase()
@@ -416,6 +450,9 @@ export function createNavigation(): {
     setLayoutFiles(source) {
       layoutFiles = source
     },
+    setVaults(source) {
+      vaults = source
+    },
     resolveLink(target, fromPath) {
       refreshResolver()
       return resolver.resolve(target, fromPath)
@@ -456,6 +493,11 @@ export function createNavigation(): {
       if (palette.mode === 'layouts') {
         palette.mode = null
         layoutFiles?.use(row.id)
+        return
+      }
+      if (palette.mode === 'vaults') {
+        palette.mode = null
+        vaults?.pick(row.id)
         return
       }
       if (palette.mode === 'templates') {
