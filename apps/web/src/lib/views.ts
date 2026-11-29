@@ -75,6 +75,18 @@ export interface ViewShell {
    * tab (`PaneShell.browse`). `openView('browse', folder)` says the same.
    */
   browse(folder: string, target?: BrowseTarget): void
+  /**
+   * Home (`navigation-shaping` N5, D5) in a pane — the one named, else the
+   * focused one: its Home tab brought forward, or a new one
+   * (`PaneShell.home`). What the `nav.home` command runs.
+   */
+  home(paneId?: string): void
+  /**
+   * Whether the layout in use offers a view kind (its `views`; `offersView`).
+   * A door to a view the layout took away is not drawn: the folder path's
+   * levels, Home's folder shelf and the tree's *Browse* all ask this.
+   */
+  offersView(id: TabView): boolean
   /** The open vault's name, as the page's heading and the navigator say it. */
   vaultName(): string
   /**

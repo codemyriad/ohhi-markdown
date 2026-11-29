@@ -146,7 +146,6 @@ function mountPane(v: ReturnType<typeof vault>, path: string, opts: { inlineTitl
       search: async () => [],
       recent: () => [],
       newNote: () => {},
-      openQuick: () => {},
       resolveLink: (target: string) => resolveIn(v, target),
       createFromLink: () => {},
       linkCandidates: () => [],

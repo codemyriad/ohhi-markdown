@@ -44,10 +44,11 @@
   import { createAttachmentHost } from '../attachment-host.js'
   import { noteStatus } from '../readout-state.js'
   import type { MenuItemAttrs, MenuSeparatorAttrs } from '../ui/DropdownMenu.svelte'
+  import type { GroupShell } from '../group-ui.svelte.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import type { Workspace } from '../workspace.svelte.js'
   import CollectionView from './CollectionView.svelte'
-  import EmptyTab, { type PickerRow } from './EmptyTab.svelte'
+  import Home, { type PickerRow } from './Home.svelte'
   import { getViewShell, shellClock, viewDef, viewShellContext } from '../views.js'
   import { isDesktop } from '../platform.js'
   import InlineTitle from './InlineTitle.svelte'
@@ -82,11 +83,11 @@
     /** The layout's `editor.inlineTitle` (P3): the note's name as an editable heading above its text. */
     inlineTitle?: boolean
     search: (query: string) => Promise<PickerRow[]>
-    /** The empty tab's launcher: its *Recent* list and its two verbs (P5). */
+    /** Home (`navigation-shaping` N5): its *Recent* list, *New note* and the field's *Create*, and the groups it lists. */
     recent: () => string[]
-    newNote: (tabId: string) => void
-    openQuick: () => void
-    bindings?: { newNote: string; openQuick: string }
+    newNote: (tabId: string, name?: string) => void
+    bindings?: { newNote: string }
+    groups?: GroupShell
     resolveLink: (target: string, from: string | undefined) => string | null
     createFromLink: (target: string) => void
     linkCandidates: () => string[]
@@ -118,8 +119,8 @@
     search,
     recent,
     newNote,
-    openQuick,
     bindings,
+    groups,
     resolveLink,
     createFromLink,
     linkCandidates,
@@ -775,14 +776,20 @@
           <View {workspace} {tab} />
         {/key}
       {:else}
-        <EmptyTab
+        <!-- Home (`navigation-shaping` N5): a tab with no note and no view
+             in it. Picking, creating and *New note* fill THIS tab. -->
+        <Home
+          {workspace}
+          {panes}
+          paneId={pane.id}
+          {groups}
           {search}
           {recent}
           {bindings}
           testid="empty-tab:{pane.id}"
           onPick={(picked) => panes.navigate(picked, tab.id)}
           onNew={() => newNote(tab.id)}
-          onOpenQuick={openQuick}
+          onCreate={(name) => newNote(tab.id, name)}
           onCustomise={shell ? () => shell.openSettings('customise') : undefined}
           onAgents={shell && desktop ? () => shell.openSettings('ai') : undefined}
         />

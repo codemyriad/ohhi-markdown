@@ -37,7 +37,7 @@
   import { dirPaths } from './lib/tree-model.js'
   import Navigator from './lib/components/Navigator.svelte'
   import NavigatorDrawer from './lib/components/NavigatorDrawer.svelte'
-  import type { ShellSpec } from './lib/layout-spec.js'
+  import { offersView, type ShellSpec } from './lib/layout-spec.js'
   import EditorArea from './lib/components/EditorArea.svelte'
   import ShellHeader from './lib/components/ShellHeader.svelte'
   import Rail from './lib/components/Rail.svelte'
@@ -54,6 +54,7 @@
   import { createShareActions } from './lib/share-actions.svelte.js'
   import { createFileActions } from './lib/file-actions.svelte.js'
   import { followStoredRenames } from './lib/tree-folds.js'
+  import { recordStoredOpen, renameStoredUsage } from './lib/folder-usage.js'
   import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
   import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
@@ -175,6 +176,12 @@
    * workspace's single-selection entry point any more.
    */
   const panes = createPanes(realClock, nav.registry)
+  // How much each top folder is used (`navigation-shaping` N5, D8): the one
+  // place an open is counted — the pane tree says when a note was opened into
+  // view, and never for a background open or the tabs a launch restores.
+  panes.setOpenListener((path) => {
+    if (workspace) recordStoredOpen(workspace.room, path, realClock.now())
+  })
   /** Bumped when a rename rewrote the vault's stored tree folds: the tree reads them again. */
   let foldsEpoch = $state(0)
   nav.setOpener((path, opts) => openPath(path, opts))
@@ -231,6 +238,8 @@
       if (followStoredRenames(room, moves, workspace?.room ?? null)) foldsEpoch++
       // So do the favourites (N3): the note, the folder, or anything inside a moved folder.
       favourites.renamed(room, moves)
+      // And a top folder's usage count goes with its new name (N5).
+      renameStoredUsage(room, moves, realClock.now())
     },
     userName: () => loadUser() ?? 'Anonymous',
     now: () => realClock.now(),
@@ -459,6 +468,8 @@
     openPath: (path, opts) => openPath(path, opts),
     openView: (id, arg) => openView(id, arg),
     browse: (folder, target) => panes.browse(folder, target),
+    home: (paneId) => panes.home(paneId),
+    offersView: (id) => offersView(layout.spec, id),
     vaultName: () => currentVaultName,
     runCommand: (id) => {
       const command = nav.registry.get(id)
@@ -799,7 +810,7 @@
         {nav}
         now={() => realClock.now()}
         onCreateFromLink={(target) => void fileOps.createFromLink(target)}
-        onNewNote={(tabId) => void fileOps.createNote('', { tabId })}
+        onNewNote={(tabId, name) => void fileOps.createNote('', name === undefined ? { tabId } : { tabId, name })}
         chrome={layout.paneChrome}
         editor={layout.spec.editor}
         {layout}

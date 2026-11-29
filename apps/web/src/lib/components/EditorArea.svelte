@@ -67,8 +67,11 @@
     now: () => number
     /** Create the note an unresolved wikilink points at (`file-actions`). */
     onCreateFromLink: (target: string) => void
-    /** The empty tab's *New note*: made by `file-actions.createNote`, into THAT tab. */
-    onNewNote: (tabId: string) => void
+    /**
+     * Home's *New note*, and its field's *Create* with the name typed: made
+     * by `file-actions.createNote`, into THAT tab.
+     */
+    onNewNote: (tabId: string, name?: string) => void
     /** Which pane chrome the layout spec gives every pane (spike S21); absent → today's. */
     chrome?: PaneChrome
     /**
@@ -311,11 +314,8 @@
      * an empty tab is a slot waiting for a note.
      */
     newNote: onNewNote,
-    openQuick: () => nav.open('quick-open'),
-    bindings: {
-      newNote: nav.registry.binding('file.new'),
-      openQuick: nav.registry.binding('nav.quick-open'),
-    },
+    bindings: { newNote: nav.registry.binding('file.new') },
+    groups,
     resolveLink: (target, from) => nav.resolveLink(target, from),
     createFromLink: onCreateFromLink,
     linkCandidates: () => textPaths(workspace.ui.files),

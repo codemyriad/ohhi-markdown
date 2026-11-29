@@ -46,6 +46,8 @@ export function fakeViewShell(now = 0, over: Partial<ViewShell> = {}): ViewShell
     openPath: vi.fn(),
     openView: vi.fn(),
     browse: vi.fn(),
+    home: vi.fn(),
+    offersView: () => true,
     vaultName: () => 'Notes',
     runCommand: vi.fn(),
     commandKeys: () => '',

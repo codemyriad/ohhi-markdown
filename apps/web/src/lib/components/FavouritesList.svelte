@@ -18,6 +18,12 @@
    * Removing a row destroys the element that had the focus, so every removal
    * goes through `removeRow`: the focus moves to the next row, else the
    * previous, else to wherever the host says (`onEmptied`: the list is gone).
+   *
+   * Home draws the same list (`navigation-shaping` N5): `surface="home"` is
+   * a card on a page instead of a section of a column, `limit` cuts it to its
+   * first rows with an *All N* control that shows the rest in place, and
+   * `testid` renames every test hook, since the navigator's list can be on
+   * screen beside it. Rows, keys and menu are these, not a second copy.
    */
   import { tick } from 'svelte'
   import { Folder, Star, X } from '@lucide/svelte'
@@ -27,6 +33,7 @@
   import { displayName, splitPath } from '../path-names.js'
   import DropdownMenu from '../ui/DropdownMenu.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import { CARD, HEADING } from '../ui/styles.js'
   import MenuItem from '../ui/MenuItem.svelte'
   import MenuSeparator from '../ui/MenuSeparator.svelte'
 
@@ -46,9 +53,30 @@
      * put the focus somewhere that stays (the host knows what is below).
      */
     onEmptied?: () => void
+    /** Rows drawn before an *All N* control shows the rest in place. Absent: every row (the navigator). */
+    limit?: number
+    /** The navigator's column (the default), or Home's page: a card, a heading one level down, no scroll of its own. */
+    surface?: 'navigator' | 'home'
+    /** The stem of every testid here (`favourite:<path>`, `favourites`, `favourite-menu`). */
+    testid?: string
   }
 
-  let { favourites, files, selected, onOpen, onReveal, onNotice, onEmptied }: Props = $props()
+  let {
+    favourites,
+    files,
+    selected,
+    onOpen,
+    onReveal,
+    onNotice,
+    onEmptied,
+    limit,
+    surface = 'navigator',
+    testid = 'favourite',
+  }: Props = $props()
+
+  const onPage = $derived(surface === 'home')
+  /** *All N* was pressed: every row is drawn. */
+  let expanded = $state(false)
 
   let listEl = $state<HTMLElement>()
 
@@ -64,6 +92,8 @@
       missing: isMissing(favourite, present),
     }))
   )
+  const cut = $derived(limit !== undefined && rows.length > limit)
+  const shown = $derived(cut && !expanded && limit !== undefined ? rows.slice(0, limit) : rows)
 
   function activate(favourite: Favourite, missing: boolean, e: MouseEvent): void {
     if (missing) return
@@ -83,9 +113,9 @@
    * row that takes its place, else the one before it, else the host's choice.
    */
   function removeRow(path: string): void {
-    const at = rows.findIndex((r) => r.favourite.path === path)
+    const at = shown.findIndex((r) => r.favourite.path === path)
     if (at === -1) return
-    const neighbour = (rows[at + 1] ?? rows[at - 1])?.favourite.path
+    const neighbour = (shown[at + 1] ?? shown[at - 1])?.favourite.path
     favourites.remove(path)
     // After the flush: the removed row is gone, and so is the whole list when it was the last.
     void tick().then(() => {
@@ -151,25 +181,31 @@
   }
 </script>
 
-<section
-  data-testid="favourites"
-  aria-labelledby="{uid}-heading"
-  class="flex max-h-2/5 shrink-0 flex-col border-b border-base-300"
+<!-- A region in the navigator; on Home a plain block under its heading, so
+     the two lists on screen are never two landmarks of one name. -->
+<svelte:element
+  this={onPage ? 'div' : 'section'}
+  data-testid="{testid}s"
+  aria-labelledby={onPage ? undefined : `${uid}-heading`}
+  class={onPage ? `flex min-w-0 flex-col ${CARD}` : 'flex max-h-2/5 shrink-0 flex-col border-b border-base-300'}
 >
-  <h2
+  <svelte:element
+    this={onPage ? 'h3' : 'h2'}
     id="{uid}-heading"
-    class="shrink-0 px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase"
+    class={onPage
+      ? `m-0 px-3 pt-2.5 pb-1.5 ${HEADING}`
+      : 'shrink-0 px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase'}
   >
     {t.heading()}
-  </h2>
-  <ul bind:this={listEl} class="min-h-0 flex-1 overflow-y-auto pb-1">
-    {#each rows as row (row.favourite.path)}
+  </svelte:element>
+  <ul bind:this={listEl} class={onPage ? 'm-0 list-none p-0 px-1 pb-1' : 'min-h-0 flex-1 overflow-y-auto pb-1'}>
+    {#each shown as row (row.favourite.path)}
       {@const favourite = row.favourite}
       {@const current = favourite.kind === 'note' && selected === favourite.path}
       <li class="flex items-center">
         <button
           type="button"
-          data-testid="favourite:{favourite.path}"
+          data-testid="{testid}:{favourite.path}"
           data-favourite={favourite.path}
           data-kind={favourite.kind}
           data-missing={row.missing ? '' : undefined}
@@ -181,6 +217,7 @@
           oncontextmenu={(e) => openMenu(e, row)}
           onkeydown={(e) => rowKey(e, row)}
           class="flex h-8 min-w-0 flex-1 items-center gap-1 pr-3 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
+            {onPage ? 'rounded' : ''}
             {row.missing
             ? 'cursor-default text-base-content/70'
             : current
@@ -196,7 +233,7 @@
           </span>
           <span class="truncate {row.missing ? 'line-through' : ''}">{row.name}</span>
           {#if row.missing}
-            <span data-testid="favourite-missing:{favourite.path}" class="ml-auto shrink-0 text-[10px] italic">
+            <span data-testid="{testid}-missing:{favourite.path}" class="ml-auto shrink-0 text-[10px] italic">
               {t.missing()}
             </span>
           {/if}
@@ -206,7 +243,7 @@
             <IconButton
               label={t.remove_named({ name: row.name })}
               icon={X}
-              testid="favourite-remove:{favourite.path}"
+              testid="{testid}-remove:{favourite.path}"
               onclick={() => removeRow(favourite.path)}
             />
           </span>
@@ -214,11 +251,22 @@
       </li>
     {/each}
   </ul>
+  {#if cut}
+    <button
+      type="button"
+      data-testid="{testid}s-all"
+      aria-expanded={expanded}
+      onclick={() => (expanded = !expanded)}
+      class="mx-1 mb-1 rounded px-2 py-1.5 text-left text-xs text-base-content/80 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      {expanded ? $LL.web.home.fewer() : $LL.web.home.all({ count: rows.length })}
+    </button>
+  {/if}
 
   {#if menu}
     {@const at = menu}
     <div class="fixed z-40" style="left: {at.x}px; top: {at.y}px">
-      <DropdownMenu bind:open={menuOpen} testid="favourite-menu">
+      <DropdownMenu bind:open={menuOpen} testid="{testid}-menu">
         {#snippet trigger(attrs)}
           <!-- The anchor, not a control: a right-click has no button of its
                own to hang a menu on (the tab menu's arrangement). -->
@@ -233,7 +281,7 @@
         {#snippet children(attrs)}
           <MenuItem
             item={attrs.item}
-            testid="favourite-menu:remove"
+            testid="{testid}-menu:remove"
             onSelect={() => act(() => removeRow(at.path))}
           >
             {t.remove()}
@@ -241,7 +289,7 @@
           <MenuSeparator separator={attrs.separator} />
           <MenuItem
             item={attrs.item}
-            testid="favourite-menu:up"
+            testid="{testid}-menu:up"
             disabled={at.index === 0}
             onSelect={() => act(() => favourites.move(at.path, -1))}
           >
@@ -249,7 +297,7 @@
           </MenuItem>
           <MenuItem
             item={attrs.item}
-            testid="favourite-menu:down"
+            testid="{testid}-menu:down"
             disabled={at.index === favourites.items.length - 1}
             onSelect={() => act(() => favourites.move(at.path, 1))}
           >
@@ -259,4 +307,4 @@
       </DropdownMenu>
     </div>
   {/if}
-</section>
+</svelte:element>
