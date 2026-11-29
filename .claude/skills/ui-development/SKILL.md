@@ -135,7 +135,13 @@ markup**: one entry in `READOUTS` (`lib/readouts.ts`; 14 ids plus the
 aliases `note.pill` and `people`, which render `sync`) + its id in
 `READOUT_IDS` + a component under `components/readouts/` that reads shell
 state from a `ReadoutContext`, never per-pane props; it follows the focused
-pane (`lib/readout-state.ts`). **Every readout bar renders through one
+pane (`lib/readout-state.ts`). The `path` readout (`readouts/PathReadout.svelte`,
+`navigation-shaping` N4) is the focused note's folders as crumbs, each opening
+the **folder browser** — the `browse` view tab (`components/FolderBrowser.svelte`
+over the pure `lib/folder-browse.ts`), whose argument is the folder and which
+moves between folders in place on the tab's own Back trail
+(`panes.ts` `navigateViewInTab`); crumbs are cut by `folderLevels`
+(`lib/path-names.ts`), which the header's `Breadcrumb` shares. **Every readout bar renders through one
 `components/BarItems.svelte`** — the toolbar's three groups and the per-pane
 `StatusBar`'s `spec.bars.statusbar` alike, so the sync state everywhere *is*
 the `sync` readout (`readouts/Sync.svelte`: the Shared view's glyph stroked
