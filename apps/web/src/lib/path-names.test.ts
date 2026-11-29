@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import { noteContext } from './dock-note.js'
-import { displayName, nameAndFolder, pickerName, pickerPath, splitPath } from './path-names.js'
+import { displayName, folderLevels, nameAndFolder, parentFolder, pickerName, pickerPath, splitPath } from './path-names.js'
 
 describe('splitting a path', () => {
   it('gives the folder and the file name, at the root and below it', () => {
     expect(splitPath('notes/deep/Plan.md')).toEqual({ folder: 'notes/deep', base: 'Plan.md' })
     expect(splitPath('Plan.md')).toEqual({ folder: '', base: 'Plan.md' })
+  })
+})
+
+describe('the folders of a path (navigation-shaping N4)', () => {
+  it('lists every level, outermost first, each with its full path', () => {
+    expect(folderLevels('Projects/Plans/Drafts')).toEqual([
+      { name: 'Projects', path: 'Projects' },
+      { name: 'Plans', path: 'Projects/Plans' },
+      { name: 'Drafts', path: 'Projects/Plans/Drafts' },
+    ])
+    expect(folderLevels('Projects')).toEqual([{ name: 'Projects', path: 'Projects' }])
+  })
+
+  it('has no level at the top of the vault', () => {
+    expect(folderLevels('')).toEqual([])
+    expect(folderLevels(splitPath('Plan.md').folder)).toEqual([])
+  })
+
+  it('names the folder around a folder, the top for a top-level one', () => {
+    expect(parentFolder('Projects/Plans')).toBe('Projects')
+    expect(parentFolder('Projects')).toBe('')
+    expect(parentFolder('')).toBe('')
   })
 })
 

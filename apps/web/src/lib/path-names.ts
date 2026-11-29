@@ -44,3 +44,25 @@ export function pickerName(path: string): string {
 export function pickerPath(path: string): string {
   return path.replace(NOTE_EXT, '')
 }
+
+/** One level of a folder path: the folder's own name, and its full path from the top of the vault. */
+export interface FolderLevel {
+  name: string
+  path: string
+}
+
+/**
+ * The folders of a folder path, outermost first — `Projects/Plans` is
+ * `Projects`, then `Projects/Plans`; the top of the vault (`''`) has none.
+ * The one place a path is cut into crumbs: the header's breadcrumb, the
+ * toolbar's `path` readout and the folder browser's heading all read this.
+ */
+export function folderLevels(folder: string): FolderLevel[] {
+  const names = folder.split('/').filter((name) => name !== '')
+  return names.map((name, i) => ({ name, path: names.slice(0, i + 1).join('/') }))
+}
+
+/** The folder around a folder; `''` (the top of the vault) for a top-level one, and for the top itself. */
+export function parentFolder(folder: string): string {
+  return splitPath(folder).folder
+}
