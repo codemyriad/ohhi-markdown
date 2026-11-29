@@ -227,19 +227,33 @@ export interface PaneShell {
   /**
    * Home (`navigation-shaping` N5, D5): the tab with no note and no view in
    * it — what a new tab shows. A pane (the one named, else the focused one)
-   * that already holds one brings it forward; a pane with none gets a new
-   * tab. Either way that pane takes the focus.
+   * that already holds a LOOSE one brings it forward; a pane with none gets
+   * one at the end of its strip. Home is never a group's member: it does not
+   * join the active tab's group as a new tab does, and an empty tab a group
+   * holds (*New tab in group*) is that group's slot, not Home. Either way
+   * the pane takes the focus and Home's field is asked to take the keyboard.
    */
   home(paneId?: string): void
   /**
-   * Told each time a note is OPENED into view: a foreground `open` /
-   * `openBeside`, or an in-place `navigate` (a followed link, Home's field,
-   * a new note). Never for a background open, a tab brought forward, Back /
-   * Forward, a reopened group, or the tabs restored at launch — so what the
-   * listener counts is what the person asked to see (`folder-usage.ts`, D8).
-   * One listener; null removes it.
+   * Bumped each time the person asked for Home or a new tab (`home`,
+   * `newTabIn`): Home's field reads it and then `takeHomeFocus`. Never
+   * bumped by a launch, a closed last tab or a folded group — a Home that
+   * merely appears does not take the keyboard from an editor.
    */
-  setOpenListener(listener: ((path: string) => void) | null): void
+  readonly homeFocusTick: number
+  /** True — once — when the person just asked for Home in this pane. */
+  takeHomeFocus(paneId: string): boolean
+  /**
+   * Told each time the person OPENS a note into view: a foreground `open` /
+   * `openBeside`, or an in-place `navigate` (a followed link, Home's field,
+   * a new note). `fresh` is false when the pane already held the note and
+   * its tab was only brought forward: the recent list still hears of it,
+   * a usage count does not (`recent.ts`; `folder-usage.ts`, D8). Never told
+   * for a background open, a tab clicked on the strip, Back / Forward, a
+   * reopened group, or the tabs restored at launch. One listener; null
+   * removes it.
+   */
+  setOpenListener(listener: ((path: string, info: { fresh: boolean }) => void) | null): void
   /**
    * A COMPANION view beside the focused pane — the harness's Session, which
    * is about the note it was opened from, so the note stays on screen
@@ -415,8 +429,18 @@ export function createPanes(
   const now = (): number => clock.now()
 
   /** `PaneShell.setOpenListener`: the one place an open is reported from. */
-  let openListener: ((path: string) => void) | null = null
-  const opened = (path: string): void => openListener?.(path)
+  let openListener: ((path: string, info: { fresh: boolean }) => void) | null = null
+  const opened = (path: string, fresh = true): void => openListener?.(path, { fresh })
+  /** Does this pane hold `path` in a tab already? Then opening it only brings that tab forward. */
+  const holds = (p: Pane | null | undefined, path: string): boolean => !!p && p.tabs.some((t) => t.path === path)
+
+  /** `PaneShell.homeFocusTick` / `takeHomeFocus`: the pane whose Home was just asked for. */
+  let homeFocusTick = $state(0)
+  let homeFocusPane: string | null = null
+  function askHomeFocus(paneId: string): void {
+    homeFocusPane = paneId
+    homeFocusTick++
+  }
 
   /**
    * Pull every live view's cursor and scroll into the tree, before something
@@ -679,18 +703,19 @@ export function createPanes(
   function openPathIn(path: string, opts: { background?: boolean; paneId?: string; replace?: boolean } = {}): void {
     const p = opts.paneId ? tree.findPane(current, opts.paneId) : focused()
     const slot = p ? tree.activeTab(p) : null
+    const fresh = !holds(p, path)
     // An empty tab is a slot waiting for a note (that is what its picker is
     // for), so a foreground open fills it rather than leaving it behind.
     if (!opts.background && p && slot && slot.path === null && !slot.view) {
       commit(tree.navigateInTab(current, slot.id, path, now()))
-      opened(path)
+      opened(path, fresh)
       return
     }
     // Replacing leaves the note on the tab's Back trail: where the view is
     // NOW is what that trail entry keeps, exactly as `navigate` does.
     if (opts.replace && !opts.background) captureLive()
     commit(tree.openPath(current, path, opts, ids, now()))
-    if (!opts.background) opened(path)
+    if (!opts.background) opened(path, fresh)
   }
 
   const actions = {
@@ -783,6 +808,7 @@ export function createPanes(
         d.focus = p.id
       })
     )
+    askHomeFocus(paneId)
   }
 
   function closeOthersIn(paneId: string): void {
@@ -1193,6 +1219,7 @@ export function createPanes(
       const shown = tree.paneShowing(current, path)
       if (shown) {
         commit(tree.activate(current, shown.pane.id, shown.tab.id, now()))
+        opened(path, false)
         return
       }
       const p = focused()
@@ -1216,15 +1243,39 @@ export function createPanes(
       // Where the view is NOW is what the trail entry being left keeps, so
       // Back lands on the line the link was followed from (R2.3).
       captureLive()
+      const fresh = !holds(tree.paneOfTab(current, t), path)
       commit(tree.navigateInTab(current, t, path, now()))
-      opened(path)
+      opened(path, fresh)
     },
 
     home(paneId) {
       const p = (paneId ? tree.findPane(current, paneId) : null) ?? focused()
-      const held = p.tabs.find((t) => t.path === null && !t.view)
+      const grouped = new Set(p.groups.flatMap((g) => g.tabIds))
+      const held = p.tabs.find((t) => t.path === null && !t.view && !grouped.has(t.id))
       if (held) commit(tree.activate(current, p.id, held.id, now()))
-      else newTabIn(p.id)
+      else {
+        commit(
+          tree.editLayout(current, (d) => {
+            const dp = tree.findPane(d, p.id)
+            if (!dp) return
+            // Loose, at the end of the strip: never inside the active tab's group.
+            const t = tree.insertTab(dp, tree.newTab(ids), null)
+            dp.active = t.id
+            d.focus = dp.id
+          })
+        )
+      }
+      askHomeFocus(p.id)
+    },
+
+    get homeFocusTick() {
+      return homeFocusTick
+    },
+
+    takeHomeFocus(paneId) {
+      if (homeFocusPane !== paneId) return false
+      homeFocusPane = null
+      return true
     },
 
     setOpenListener(listener) {

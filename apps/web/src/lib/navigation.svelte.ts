@@ -14,7 +14,7 @@ import { aiEnabled } from './ai-config.svelte.js'
 import type { TabView } from './panes.js'
 import type { RootId } from './resources.svelte.js'
 import { pickerPath } from './path-names.js'
-import { recentPaths, touchPath } from './recent.js'
+import { recentPaths } from './recent.js'
 import { splitArgs } from './template.js'
 import { viewCommands } from './views.js'
 import type { VaultPickerRow } from './vault-switch.js'
@@ -274,8 +274,8 @@ export function createNavigation(): {
 
   const openNote = (path: string, offset?: number, background = false): void => {
     if (!workspace) return
+    // The opener records the open (the recent list): the pane tree's open listener, one place.
     opener(path, { background })
-    touchPath(workspace.room, path)
     palette.mode = null
     // A NEW object every time, so picking the same hit twice still reveals.
     pending.reveal = offset === undefined ? null : { offset }

@@ -1343,3 +1343,97 @@ describe('what counts as opening a note (navigation-shaping N5, D8)', () => {
     expect(seen).toEqual([])
   })
 })
+
+describe('review round: Home stays loose, an open already in the pane is not fresh', () => {
+  const isHome = (i = 0): boolean => {
+    const t = activeTab(pane(i))
+    return t !== null && t.path === null && !t.view
+  }
+
+  it('Home from a grouped note is loose at the end of the strip, never in the group or its saved copy', () => {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md'])
+    // a.md is grouped and focused; c.md is loose after it.
+    const a = pane().tabs.find((t) => t.path === 'a.md')!.id
+    const groupId = panes.newGroup(a, pane().id)!
+    panes.activate(pane().id, a)
+    harness.flush()
+
+    panes.home()
+    harness.flush()
+    const home = activeTab(pane())!
+    expect(isHome()).toBe(true)
+    expect(pane().tabs.at(-1)?.id).toBe(home.id)
+    expect(panes.findGroup(groupId)?.tabIds).toEqual([a])
+
+    panes.closeGroup(groupId)
+    harness.flush()
+    expect(panes.savedGroups[0].tabs.map((t) => t.path)).toEqual(['a.md'])
+    expect(pane().tabs.some((t) => t.id === home.id)).toBe(true)
+  })
+
+  it('an empty tab a group holds is the group’s slot, not Home: Home opens beside it', () => {
+    boot()
+    openAll(['a.md'])
+    const a = activeTab(pane())!.id
+    const groupId = panes.newGroup(a, pane().id)!
+    panes.newTabInGroup(groupId)
+    harness.flush()
+    const slot = activeTab(pane())!.id
+    expect(panes.findGroup(groupId)?.tabIds).toContain(slot)
+
+    panes.home()
+    harness.flush()
+    expect(activeTab(pane())?.id).not.toBe(slot)
+    expect(isHome()).toBe(true)
+    expect(panes.findGroup(groupId)?.tabIds).not.toContain(activeTab(pane())!.id)
+  })
+
+  it('asks Home’s field for the keyboard, once, in the pane that was asked — for Home and for a new tab', () => {
+    boot()
+    const before = panes.homeFocusTick
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+
+    panes.home()
+    expect(panes.homeFocusTick).toBe(before + 1)
+    expect(panes.takeHomeFocus('some-other-pane')).toBe(false)
+    expect(panes.takeHomeFocus(pane().id)).toBe(true)
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+
+    run('tab.new')
+    expect(panes.homeFocusTick).toBe(before + 2)
+    expect(panes.takeHomeFocus(pane().id)).toBe(true)
+  })
+
+  it('a Home that merely appears — the vault attached, the last tab closed — asks for nothing', () => {
+    boot()
+    const before = panes.homeFocusTick
+    openAll(['a.md'])
+    panes.closeTab(activeTab(pane())!.id)
+    harness.flush()
+    panes.attach(ws.asWorkspace(), VAULT)
+    harness.flush()
+    expect(panes.homeFocusTick).toBe(before)
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+  })
+
+  it('opening a note the pane already holds is told as not fresh; a new one as fresh', () => {
+    const seen: [string, boolean][] = []
+    panes.setOpenListener((path, info) => seen.push([path, info.fresh]))
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.open('a.md')
+    harness.flush()
+    expect(pane().tabs.filter((t) => t.path === 'a.md')).toHaveLength(1)
+    panes.openBeside('b.md')
+    panes.navigate('c.md')
+    harness.flush()
+    expect(seen).toEqual([
+      ['a.md', true],
+      ['b.md', true],
+      ['a.md', false],
+      ['b.md', false],
+      ['c.md', true],
+    ])
+  })
+})
