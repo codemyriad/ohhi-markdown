@@ -24,15 +24,14 @@ interface Scale {
   icon: number
   row: number
   menuRow: number
+  /** The gutter either side of a group's shape; the drop seam is half of it. */
+  gutter: number
 }
 
 const SCALES: Record<'fine' | 'coarse', Scale> = {
-  fine: { bar: 40, strip: 36, label: '13px', close: 22, closeGlyph: 11, control: 30, stripControl: 30, icon: 16, row: 32, menuRow: 32 },
-  coarse: { bar: 48, strip: 44, label: '15px', close: 32, closeGlyph: 16, control: 44, stripControl: 40, icon: 20, row: 44, menuRow: 44 },
+  fine: { bar: 40, strip: 36, label: '13px', close: 22, closeGlyph: 11, control: 30, stripControl: 30, icon: 16, row: 32, menuRow: 32, gutter: 6 },
+  coarse: { bar: 48, strip: 44, label: '15px', close: 32, closeGlyph: 16, control: 44, stripControl: 40, icon: 20, row: 44, menuRow: 44, gutter: 12 },
 }
-
-/** Half of the gutter beside a group's shape: `pane-drag.ts`'s `SEAM_INSET`. */
-const SEAM_INSET = 3
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Note toolbar' })
 
@@ -93,10 +92,11 @@ for (const pointer of ['fine', 'coarse'] as const) {
       await expect(page.getByTestId('group-manage')).toBeVisible()
       await page.getByTestId('group-manage-close').click()
       await expect(page.getByTestId('group-manage')).toHaveCount(0)
-      // The gutter beside a shape does not scale: the drop geometry's seam is half of it.
+      // The gutter beside a shape is the scale's (wider for a finger): it is
+      // where a drop lands outside the group, and the hit test reads it here.
       const shape = page.locator('[data-group-shape]').first()
-      await expect(shape).toHaveCSS('margin-left', `${SEAM_INSET * 2}px`)
-      await expect(shape).toHaveCSS('margin-right', `${SEAM_INSET * 2}px`)
+      await expect(shape).toHaveCSS('margin-left', `${scale.gutter}px`)
+      await expect(shape).toHaveCSS('margin-right', `${scale.gutter}px`)
       const shapeBox = (await shape.boundingBox())!
       const stripNow = (await page.locator('[data-strip]').first().boundingBox())!
       expect(Math.round(stripNow.height)).toBe(scale.strip)
@@ -108,6 +108,28 @@ for (const pointer of ['fine', 'coarse'] as const) {
       expect(groupedClose.y + groupedClose.height).toBeLessThanOrEqual(shapeBox.y + shapeBox.height)
       await expect(page.locator('[data-testid^="group-chip:"]').first()).toHaveCSS('font-size', scale.label)
       await expectAccessible(page, `the strip with a group, ${pointer} pointer`)
+
+      // ---- the corner pill is off the scale: an icon readout in it stays 24px ----
+      const pill = page.getByTestId('corner-status')
+      await expect(pill).toBeVisible()
+      expect(Math.round((await pill.boundingBox())!.height)).toBe(28)
+      const pinned = await pill.evaluate((el) => {
+        // What an `IconButton` readout (`sync` in `bars.status`) is drawn with.
+        const button = document.createElement('button')
+        button.className = 'inline-flex min-h-ed-control min-w-[var(--ed-control-width,var(--ed-size-control))]'
+        const glyph = document.createElement('span')
+        glyph.className = 'size-ed-icon shrink-0'
+        button.append(glyph)
+        el.append(button)
+        const out = {
+          button: [button.getBoundingClientRect().width, button.getBoundingClientRect().height],
+          glyph: [glyph.getBoundingClientRect().width, glyph.getBoundingClientRect().height],
+          pill: el.getBoundingClientRect().height,
+        }
+        button.remove()
+        return out
+      })
+      expect(pinned).toEqual({ button: [24, 24], glyph: [16, 16], pill: 28 })
 
       // ---- the navigator: its header is the strip's height, its rows the scale's ----
       await page.getByTestId('toggle-tree').click()
@@ -147,6 +169,28 @@ for (const pointer of ['fine', 'coarse'] as const) {
       await page.getByTestId('browse-layout:list').click()
       expect((await size(page, '[data-testid="browse-note:notes/welcome.md"]')).height).toBe(scale.row)
       await expectAccessible(page, `the folder browser as a list, ${pointer} pointer`)
+    })
+
+    test('Home’s field, button, tiles and rows meet the scale', async ({ page }) => {
+      await page.goto(appUrl({ room: `sizes-home-${pointer}`, layout: null }))
+      await expect(toolbar(page)).toBeVisible({ timeout: 15_000 })
+      await dismissToasts(page)
+      const part = (suffix: string) => page.locator(`[data-testid^="empty-tab:"][data-testid$="${suffix}"]`).first()
+      const height = async (suffix: string): Promise<number> => Math.round((await part(suffix).boundingBox())!.height)
+      await expect(part('-input')).toBeVisible()
+      expect(await height('-input')).toBeGreaterThanOrEqual(scale.control)
+      expect(await height('-new')).toBeGreaterThanOrEqual(scale.control)
+      expect(await height('-browse-all')).toBe(scale.control)
+      expect(await height('-recent')).toBeGreaterThanOrEqual(scale.row)
+      // A tile is taller than a row at either scale: a finger's height and more.
+      const tile = (await page.locator('[data-testid^="empty-tab:"][data-testid*="-folder:"]').first().boundingBox())!
+      expect(tile.height).toBeGreaterThanOrEqual(Math.max(scale.row, 44))
+      // The field's rows: a result and the always-there create row.
+      await part('-input').fill('welc')
+      await expect(page.getByRole('listbox', { name: 'Results' })).toHaveAttribute('aria-busy', 'false')
+      expect(await height('-row')).toBe(scale.row)
+      expect(await height('-create')).toBe(scale.row)
+      await expectAccessible(page, `Home with results, ${pointer} pointer`)
     })
   })
 }

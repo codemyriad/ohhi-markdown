@@ -193,9 +193,10 @@ them for a finger. No built-in theme sets any of them.
 | `--ed-size-strip` | `36px` | `44px` | the tab strip, and every row that lines up with it: the navigator's header, the dock panel's tab row, a collection's view tabs |
 | `--ed-size-tab-label` | `13px` | `15px` | a tab's name and a group chip's |
 | `--ed-size-tab-close` | `22px` | `32px` | the close mark's box in a tab; its glyph is half of it |
-| `--ed-size-row` | `32px` | `44px` | a row of the tree, of favourites, of the folder browser's list, of the actions cluster |
+| `--ed-size-row` | `32px` | `44px` | a row of the tree, of favourites, of the folder browser's list, of the actions cluster, of Home's lists, of the palette and a listbox |
 | `--ed-size-menu-row` | `32px` | `44px` | a one-line row of a menu (`ui/MenuItem.svelte`, the tree's menu) |
 | `--ed-size-status` | `28px` | `44px` | a pane's status bar |
+| `--ed-size-group-gutter` | `6px` | `12px` | the gutter either side of a tab group's shape — where a drop lands *outside* the group. The drop geometry's seam is half of it, measured from the strip by the hit test's caller (`pane-drag.ts`, `seamInsetOf`) |
 
 Three more are declared once and **not** restated per pointer:
 
@@ -203,28 +204,29 @@ Three more are declared once and **not** restated per pointer:
 |---|---|---|
 | `--ed-size-strip-control` | `min(control, strip − 4px)` | the control as drawn inside a strip-height row, so it never overflows the row's hairline: 30px fine, 40px coarse. The strip, the navigator's header and the compact tab row set `--ed-size-control` to it for their subtree |
 | `--ed-size-status-control` | `min(control, status − 4px)` | the same inside a status bar: 24px fine, 40px coarse |
-| `--ed-size-control-narrow` | `30px` | a control's **width** in a toolbar narrower than 32rem (a phone: the bar's own container query). Eight 44px controls do not fit 360px, and the sync readout is never the one pushed out (golden rule 4), so the controls narrow and keep their height |
+| `--ed-size-control-narrow` | `24px` | a control's **width** in a toolbar narrower than 32rem (a phone: the bar's own container query). Eight 44px controls do not fit 360px, and the sync readout is never the one pushed out (golden rule 4), so the controls narrow — to the width they had before the scale, which leaves the folder path its room — and keep their height. The path clips its own overflow, so it can only give way. A popover opened from the bar resets the width for its own buttons |
 
 The utilities are `h-ed-strip`, `h-ed-bar`, `h-ed-row`, `h-ed-status`,
 `size-ed-tab-close`, `size-ed-icon`, `min-h-ed-control`, `text-ed-tab-label`
 (re-exported `inline` in `base.css`, as `--ed-group-cap` is). Script that does
 geometry reads the token, never a constant: `lib/size-tokens.ts`
-(`sizeTokenPx`), which is how the dock knows its strip's width. Values are
-plain lengths in `px` or `rem` for that reason.
+(`sizeTokenPx`), which is how the dock knows its strip's width. It measures
+a probe laid out with the token rather than parsing the value, so any length
+a theme writes (`calc()`, `rem`, `em`) is read as it is drawn.
 
 **Forcing a scale.** A vault theme pins a size at every pointer by restating
 the token in its `[data-theme]` block — `@layer editor.user` sits above both
 the fine defaults and the coarse block — so a theme that wants the large scale
-on a mouse sets the nine coarse values there, and one that wants the small
-scale on a touch screen sets the nine fine ones.
+on a mouse sets the coarse values there, and one that wants the small
+scale on a touch screen sets the fine ones.
 
 Not on the scale, on purpose: the floating **format bar**, the **selection
-bar** and the **word count** (their look is the same at every pointer;
-`IconButton`'s `fixed`), any text inside a note (`--ed-font-size` and the
+bar** and the **word count** (their look is the same at every pointer:
+`IconButton`'s `fixed`, and the corner pill pins the control and icon tokens
+to 24px and 16px for whatever readout a layout puts in it), any text inside
+a note (`--ed-font-size` and the
 heading sizes), and the **sync glyph** — band C draws it 16px, unlayered, so
-no size token can shrink it; only its button grows. The gutter beside a tab
-group's shape (6px) does not scale either: the drop geometry's seam
-(`pane-drag.ts`, `SEAM_INSET`) is half of it. Asserted by
+no size token can shrink it; only its button grows. Asserted by
 `theme-contract.test.ts` (both scales declared, a finger never gets less than
 a mouse, 44px targets under a coarse pointer) and measured by
 `apps/web/e2e/sizes.spec.ts` at both scales.
@@ -502,7 +504,7 @@ vault with the folder opens, or the folder is added.
 
 Start from `libs/ui/src/styles/_template.css`; **the complete, authoritative
 token list with a default for every entry is
-`libs/ui/src/styles/tokens/_contract.css`** (164 tokens, grouped and commented;
+`libs/ui/src/styles/tokens/_contract.css`** (165 tokens, grouped and commented;
 the entries marked `(V2e)` are the live-preview band — see above for what
 reads each one).
 

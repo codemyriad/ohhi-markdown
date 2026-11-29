@@ -168,10 +168,18 @@ function longFolderAt(width: number, pointer: 'fine' | 'coarse'): void {
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(coarse)
     // The folder and a note in it, from the tree's own menu.
     await page.getByTestId('toggle-tree').click()
-    // The root's own menu: the empty space under the last row (the tree's
-    // middle is a row once rows are a finger's height).
-    const root = (await page.getByTestId('tree-root').boundingBox())!
-    await page.mouse.click(root.x + root.width / 2, root.y + root.height - 8, { button: 'right' })
+    // The root's own menu: the empty space the tree keeps under its LAST row,
+    // found from that row (the tree may scroll, and its middle is a row once
+    // rows are a finger's height).
+    const spot = await page.getByTestId('tree-root').evaluate((root) => {
+      root.scrollTop = root.scrollHeight
+      const box = root.getBoundingClientRect()
+      const rows = [...root.querySelectorAll('[role="treeitem"]')].map((row) => row.getBoundingClientRect().bottom)
+      const under = Math.max(box.top, ...rows)
+      return { x: box.left + box.width / 2, y: (under + box.bottom) / 2, room: box.bottom - under }
+    })
+    expect(spot.room).toBeGreaterThan(8)
+    await page.mouse.click(spot.x, spot.y, { button: 'right' })
     await page.getByTestId('tree-menu:new-folder').click()
     await page.getByTestId('tree-op-name').fill(LONG)
     await page.getByTestId('tree-op-confirm').click()
@@ -192,6 +200,14 @@ function longFolderAt(width: number, pointer: 'fine' | 'coarse'): void {
         return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }
       }
       const levels = bar.querySelector<HTMLElement>('[data-testid="path-levels"]')!.getBoundingClientRect()
+      // What the path PAINTS: its children's boxes, cut where the path clips itself.
+      const nav = bar.querySelector<HTMLElement>('[data-testid="path"]')!
+      const navBox = nav.getBoundingClientRect()
+      const clips = getComputedStyle(nav).overflowX !== 'visible'
+      const drawn = [...nav.querySelectorAll<HTMLElement | SVGElement>('*')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+      const furthest = Math.max(navBox.left, ...drawn.map((r) => r.right))
       const crumb = bar.querySelector<HTMLElement>('[data-testid^="path-level:"]')!
       return {
         viewport: document.documentElement.clientWidth,
@@ -203,6 +219,8 @@ function longFolderAt(width: number, pointer: 'fine' | 'coarse'): void {
         sync: box('sync-pill-note'),
         bar: Math.round(bar.getBoundingClientRect().height),
         levels: { left: Math.round(levels.left), right: Math.round(levels.right) },
+        pathClips: clips,
+        pathPaintedRight: Math.round(clips ? Math.min(furthest, navBox.right) : furthest),
         crumbTruncated: crumb.scrollWidth > crumb.clientWidth,
       }
     })
@@ -218,9 +236,12 @@ function longFolderAt(width: number, pointer: 'fine' | 'coarse'): void {
     // bar narrows its controls (`--ed-size-control-narrow`), never shortens them.
     expect(measured.bar).toBe(coarse ? 48 : 40)
     expect(measured.sync.height).toBe(coarse ? 44 : 30)
-    expect(measured.sync.width).toBe(30)
-    // Nothing of the left group is drawn over the right one: the levels menu ends before it.
+    expect(measured.sync.width).toBe(24)
+    // Nothing of the left group is drawn over the right one: the path clips
+    // itself, so its rightmost painted child ends before the right group begins.
     expect(measured.left.right).toBeLessThanOrEqual(measured.right.left)
+    expect(measured.pathClips).toBe(true)
+    expect(measured.pathPaintedRight).toBeLessThanOrEqual(measured.right.left)
     expect(measured.levels.right).toBeLessThanOrEqual(measured.right.left)
     // The path gave way instead: it ends before the right group begins, its name cut.
     expect(measured.path.right).toBeLessThanOrEqual(measured.right.left)
