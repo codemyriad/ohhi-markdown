@@ -71,6 +71,18 @@
     favourites,
   }: Props = $props()
 
+  let host = $state<HTMLElement>()
+  /**
+   * The last favourite was removed and its list left the page: the focus goes
+   * to the first row of the tree, or — an empty vault — to the tree's New note.
+   */
+  function focusTree(): void {
+    const target =
+      host?.querySelector<HTMLElement>('[data-testid="file-tree"] [role="treeitem"]') ??
+      host?.querySelector<HTMLElement>('[data-testid="new-file"]')
+    target?.focus()
+  }
+
   /** The tree's ops, the favourites' own kept here: they are this column's list, not a file operation. */
   function handleOp(op: TreeOp): void {
     if (op.type !== 'favourite') return onOp(op)
@@ -97,6 +109,7 @@
 </script>
 
 <aside
+  bind:this={host}
   data-testid="navigator"
   aria-label={$LL.web.shell.navigator_label()}
   style="width: {layout.treeWidth}px"
@@ -143,6 +156,8 @@
       selected={selectedPath}
       {onOpen}
       onReveal={(path) => (layout.revealDir = { path })}
+      onNotice={(text) => workspace.flash({ level: 'info', text })}
+      onEmptied={focusTree}
     />
   {/if}
   <div class="min-h-0 flex-1">

@@ -567,6 +567,8 @@ const favourites = {
   remove: 'Remove from favourites',
   /** The button on a row whose note or folder is not in the vault. */
   remove_named: 'Remove {name:string} from favourites',
+  /** Said once Delete on a focused row took it out of the list (the note itself is untouched). */
+  removed: 'Removed {name:string} from favourites',
   move_up: 'Move up',
   move_down: 'Move down',
   /** A row's menu, named for assistive tech. */

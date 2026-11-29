@@ -5,7 +5,7 @@
  * not in the file list is drawn. The list's own rules are
  * `favourites.test.ts`'s.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { getLL } from '@ohhi/i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,8 +39,10 @@ async function show(items: Favourite[], files = FILES, selected: string | null =
   const favourites = await listOf(...items)
   const onOpen = vi.fn()
   const onReveal = vi.fn()
-  render(FavouritesList, { favourites, files, selected, onOpen, onReveal })
-  return { favourites, onOpen, onReveal }
+  const onNotice = vi.fn()
+  const onEmptied = vi.fn()
+  render(FavouritesList, { favourites, files, selected, onOpen, onReveal, onNotice, onEmptied })
+  return { favourites, onOpen, onReveal, onNotice, onEmptied }
 }
 
 const names = (): string[] =>
@@ -144,9 +146,9 @@ describe('the favourites list', () => {
     expect(favourites.items.map((f) => f.path)).toEqual(['Projects', 'Projects/Plan.md'])
   })
 
-  it('removes the focused row from the list on Delete', async () => {
+  it('removes the focused row from the list on Delete, and says so', async () => {
     const user = userEvent.setup()
-    const { favourites } = await show([
+    const { favourites, onNotice } = await show([
       { path: 'Reading.md', kind: 'note' },
       { path: 'Projects', kind: 'folder' },
     ])
@@ -155,5 +157,70 @@ describe('the favourites list', () => {
     await user.keyboard('{Delete}')
 
     expect(favourites.items).toEqual([{ path: 'Projects', kind: 'folder' }])
+    expect(onNotice).toHaveBeenCalledExactlyOnceWith(t.removed({ name: 'Reading' }))
+  })
+
+  it('gives the focus back to the row when its menu is closed with Escape', async () => {
+    const user = userEvent.setup()
+    await show([
+      { path: 'Reading.md', kind: 'note' },
+      { path: 'Projects', kind: 'folder' },
+    ])
+    const row = screen.getByTestId('favourite:Projects')
+
+    row.focus()
+    await user.keyboard('{Shift>}{F10}{/Shift}')
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await waitFor(() => expect(row).toHaveFocus())
+  })
+})
+
+describe('where the focus goes when a row is removed', () => {
+  const THREE: Favourite[] = [
+    { path: 'Reading.md', kind: 'note' },
+    { path: 'Projects', kind: 'folder' },
+    { path: 'Projects/Plan.md', kind: 'note' },
+  ]
+
+  it('Delete: to the row that takes its place, else the one before, else the host’s choice', async () => {
+    const user = userEvent.setup()
+    const { onEmptied } = await show(THREE)
+
+    screen.getByTestId('favourite:Projects').focus()
+    await user.keyboard('{Delete}')
+    await waitFor(() => expect(screen.getByTestId('favourite:Projects/Plan.md')).toHaveFocus())
+
+    // The last row: nothing after it, so the one before.
+    await user.keyboard('{Delete}')
+    await waitFor(() => expect(screen.getByTestId('favourite:Reading.md')).toHaveFocus())
+    expect(onEmptied).not.toHaveBeenCalled()
+
+    // The only row: the list is about to leave the page.
+    await user.keyboard('{Delete}')
+    await waitFor(() => expect(onEmptied).toHaveBeenCalledOnce())
+  })
+
+  it('the menu’s Remove: to the next row, not to nowhere', async () => {
+    const user = userEvent.setup()
+    await show(THREE)
+
+    screen.getByTestId('favourite:Reading.md').focus()
+    await user.keyboard('{Shift>}{F10}{/Shift}')
+    await user.click(screen.getByRole('menuitem', { name: t.remove() }))
+
+    await waitFor(() => expect(screen.getByTestId('favourite:Projects')).toHaveFocus())
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('a missing row’s remove button: to the next row', async () => {
+    const user = userEvent.setup()
+    await show([{ path: 'Shared/Late.md', kind: 'note' }, ...THREE])
+
+    await user.click(screen.getByRole('button', { name: t.remove_named({ name: 'Late' }) }))
+
+    await waitFor(() => expect(screen.getByTestId('favourite:Reading.md')).toHaveFocus())
   })
 })
