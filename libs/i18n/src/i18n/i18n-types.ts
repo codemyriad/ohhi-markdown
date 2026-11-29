@@ -398,6 +398,87 @@ export type NamespaceWebTranslation = {
 		 */
 		no_note: string
 	}
+	browse: {
+		/**
+		 * B​r​o​w​s​e
+		 */
+		title: string
+		commands: {
+			/**
+			 * B​r​o​w​s​e​ ​t​h​i​s​ ​f​o​l​d​e​r
+			 */
+			folder: string
+			/**
+			 * B​r​o​w​s​e​ ​t​h​e​ ​v​a​u​l​t
+			 */
+			vault: string
+		}
+		/**
+		 * L​a​y​o​u​t
+		 */
+		layout: string
+		/**
+		 * G​r​i​d
+		 */
+		grid: string
+		/**
+		 * L​i​s​t
+		 */
+		list: string
+		/**
+		 * F​o​l​d​e​r​s
+		 */
+		folders: string
+		/**
+		 * N​o​t​e​s
+		 */
+		notes: string
+		/**
+		 * {​c​o​u​n​t​|​i​n​t​}​ ​n​o​t​e​{​{​s​}​}
+		 * @param {number} count
+		 */
+		note_count: RequiredParams<'count|int'>
+		/**
+		 * U​p​ ​t​o​ ​{​n​a​m​e​}
+		 * @param {string} name
+		 */
+		up: RequiredParams<'name'>
+		/**
+		 * N​o​t​h​i​n​g​ ​i​n​ ​t​h​i​s​ ​f​o​l​d​e​r​ ​y​e​t​.
+		 */
+		empty: string
+		missing: {
+			/**
+			 * T​h​i​s​ ​f​o​l​d​e​r​ ​i​s​ ​n​o​t​ ​h​e​r​e
+			 */
+			title: string
+			/**
+			 * {​p​a​t​h​}​ ​w​a​s​ ​m​o​v​e​d​,​ ​r​e​n​a​m​e​d​ ​o​r​ ​d​e​l​e​t​e​d​.
+			 * @param {string} path
+			 */
+			body: RequiredParams<'path'>
+			/**
+			 * G​o​ ​t​o​ ​{​n​a​m​e​}
+			 * @param {string} name
+			 */
+			up: RequiredParams<'name'>
+		}
+		path: {
+			/**
+			 * F​o​l​d​e​r​s​ ​o​f​ ​t​h​i​s​ ​n​o​t​e
+			 */
+			label: string
+			/**
+			 * B​r​o​w​s​e​ ​{​n​a​m​e​}
+			 * @param {string} name
+			 */
+			open: RequiredParams<'name'>
+			/**
+			 * E​v​e​r​y​ ​f​o​l​d​e​r​ ​i​n​ ​t​h​i​s​ ​p​a​t​h
+			 */
+			levels: string
+		}
+	}
 	status_bar: {
 		/**
 		 * {​c​o​u​n​t​|​i​n​t​}​ ​w​o​r​d​{​{​s​}​}
@@ -9720,6 +9801,82 @@ export type TranslationFunctions = {
 			 * No note open
 			 */
 			no_note: () => LocalizedString
+		}
+		browse: {
+			/**
+			 * Browse
+			 */
+			title: () => LocalizedString
+			commands: {
+				/**
+				 * Browse this folder
+				 */
+				folder: () => LocalizedString
+				/**
+				 * Browse the vault
+				 */
+				vault: () => LocalizedString
+			}
+			/**
+			 * Layout
+			 */
+			layout: () => LocalizedString
+			/**
+			 * Grid
+			 */
+			grid: () => LocalizedString
+			/**
+			 * List
+			 */
+			list: () => LocalizedString
+			/**
+			 * Folders
+			 */
+			folders: () => LocalizedString
+			/**
+			 * Notes
+			 */
+			notes: () => LocalizedString
+			/**
+			 * {count|int} note{{s}}
+			 */
+			note_count: (arg: { count: number }) => LocalizedString
+			/**
+			 * Up to {name}
+			 */
+			up: (arg: { name: string }) => LocalizedString
+			/**
+			 * Nothing in this folder yet.
+			 */
+			empty: () => LocalizedString
+			missing: {
+				/**
+				 * This folder is not here
+				 */
+				title: () => LocalizedString
+				/**
+				 * {path} was moved, renamed or deleted.
+				 */
+				body: (arg: { path: string }) => LocalizedString
+				/**
+				 * Go to {name}
+				 */
+				up: (arg: { name: string }) => LocalizedString
+			}
+			path: {
+				/**
+				 * Folders of this note
+				 */
+				label: () => LocalizedString
+				/**
+				 * Browse {name}
+				 */
+				open: (arg: { name: string }) => LocalizedString
+				/**
+				 * Every folder in this path
+				 */
+				levels: () => LocalizedString
+			}
 		}
 		status_bar: {
 			/**

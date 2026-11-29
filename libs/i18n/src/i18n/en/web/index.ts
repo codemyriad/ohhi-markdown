@@ -157,6 +157,42 @@ const breadcrumb = {
   no_note: 'No note open',
 }
 
+/**
+ * The folder browser and the toolbar's folder path (`navigation-shaping` N4):
+ * a folder shown as a place — its sub-folders, then its notes — and the
+ * folders of the open note as crumbs that open the browser there.
+ */
+const browse = {
+  /** The tab's name at the top of the vault; inside a folder the tab is named after the folder. */
+  title: 'Browse',
+  /** The palette's rows. */
+  commands: {
+    folder: 'Browse this folder',
+    vault: 'Browse the vault',
+  },
+  /** The grid / list switch, and its two choices. */
+  layout: 'Layout',
+  grid: 'Grid',
+  list: 'List',
+  folders: 'Folders',
+  notes: 'Notes',
+  note_count: '{count:number|int} note{{s}}',
+  up: 'Up to {name:string}',
+  empty: 'Nothing in this folder yet.',
+  /** A restored tab whose folder was renamed away, moved or deleted. */
+  missing: {
+    title: 'This folder is not here',
+    body: '{path:string} was moved, renamed or deleted.',
+    up: 'Go to {name:string}',
+  },
+  /** The `path` readout: the crumbs' landmark, a crumb's tooltip, and the collapsed form's menu. */
+  path: {
+    label: 'Folders of this note',
+    open: 'Browse {name:string}',
+    levels: 'Every folder in this path',
+  },
+}
+
 const status_bar = {
   /** `words` and `chars` (round 3, Q4): grouped digits, as Obsidian's corner reads — "2,301 characters". */
   words: '{count:number|int} word{{s}}',
@@ -3212,6 +3248,7 @@ const web = {
   rail,
   actions,
   breadcrumb,
+  browse,
   status_bar,
   panes,
   tabs,
