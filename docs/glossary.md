@@ -90,7 +90,7 @@ The per-file durable record of what disk and CRDT last agreed on — base text, 
 Continuous streaming replication of the relay's SQLite database to off-box storage, so losing the Fly volume doesn't lose persisted doc state.
 
 ### Mass-change breaker
-The circuit breaker that pauses reconciliation when many files change near-simultaneously (a git branch switch, a bulk script) and asks for confirmation instead of auto-merging hundreds of files. See [primer 03](primers/03-lca-reconciliation.md#escalation-when-not-to-auto-merge).
+The circuit breaker that holds a batch when many files change near-simultaneously (a git branch switch, a bulk script, an agent's batch) and asks for confirmation instead of auto-merging hundreds of files. It holds that batch only, one per room; later changes are handled as usual, and a held batch stays listed in the Shared view until it is applied. See [primer 03](primers/03-lca-reconciliation.md#escalation-when-not-to-auto-merge).
 
 ### Materialization
 Writing CRDT content out to the disk file (the top-right quadrant of the classification matrix) — always through the [pre-image journal](#pre-image-journal) and atomic temp→fsync→rename, never while the editor owns the file.

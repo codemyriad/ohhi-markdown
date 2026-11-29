@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/vault",
+      "comment": "A large batch of outside changes waiting for your confirmation no longer freezes its folder: a note written or edited afterwards is picked up as usual.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/vault"
+}

@@ -199,9 +199,10 @@ suffixes `.swp`, `.swx`, `.tmp`, `.part`, `.partial`, `.crdownload`. The boot sc
 not apply this rule; a file with such a name that is still there at the next launch is
 enrolled then, as before.
 
-While a boot batch is held behind the mass-change breaker, or after it was dismissed
-("Not now"), its files and the folders that hold them are not enrolled live either: they
-wait for the confirm, or for the next launch.
+While a boot batch is held behind the mass-change breaker, its files and the folders
+that hold them are not enrolled live either: they wait for the confirm. (A host that
+calls `dismissBreaker()` drops the batch instead, and its files then wait for the next
+launch. The app does not: its "Not now" keeps the batch held, see below.)
 
 Create/rename/delete flow through the folder doc both directions: a local rename updates
 the path binding (same GUID — content history survives renames); a remote map change
@@ -233,14 +234,31 @@ possible but *suspicious* (shaping D2, D2d):
   autosave echoing old content). A small ring of recently-flushed content hashes backs
   the check; its sufficiency against Obsidian's real autosave loop is **Spike S6**.
 - **Mass-change circuit breaker:** many files changing within one watch batch (a git
-  branch switch, `git checkout .`) pauses reconciliation folder-wide and asks for
-  confirmation rather than ingesting a storm of "external edits". The count is changed
-  known notes plus new files: twenty-one notes an agent drops in at once are as much a
-  mass change as a branch switch rewriting twenty-one old ones. Confirm enrols the new
-  files and reconciles the changed ones; dismiss leaves both (the new files wait for the
-  next launch's scan). One dialog at a time: a batch that arrives while another is held
-  joins it, and the one confirm or dismiss covers both. A held batch survives a session
-  restart (the app creating a note restarts its session).
+  branch switch, `git checkout .`) are held, and the app asks for confirmation rather
+  than ingesting a storm of "external edits". The count is changed known notes plus new
+  files: twenty-one notes an agent drops in at once are as much a mass change as a
+  branch switch rewriting twenty-one old ones. Confirm enrols the new files and
+  reconciles the changed ones. A held batch survives a session restart (the app
+  creating a note restarts its session).
+
+  Four rules keep a held batch from hiding or freezing anything:
+
+  - **A held batch holds its own paths and nothing else.** A later change under the
+    limit is handled as usual, so a note written an hour after the batch still appears.
+    A path already waiting stays held and is read again at the confirm.
+  - **One held batch per room, and the host always knows its size.** A batch that
+    arrives while another is held joins it, the one confirm covers both, and
+    `onBreaker` is called again with everything the session holds and a count by kind
+    (new, changed, to remove).
+  - **Each room answers for itself.** The shell keeps one held batch per room
+    (`ui.heldBatches`) and asks about them one after another, each named by its folder.
+    "Not now" closes the dialog and lets go of nothing: the batch stays held, listed in
+    the Shared view with its count, until it is applied.
+  - **A known note waiting in a held batch does not read as in step with its file.** Its
+    record's `diskMatchesCrdt` is false until the confirm, so its pill and the vault's
+    rollup are not green over a file the app has not taken in (golden rule 4).
+
+  A new file in a held batch has no record yet; the Shared view's row is its surface.
 
 Thresholds are pure, clock-injected functions — unit-tested directly, with interleaving
 explored by the L1 fuzzer ([testing.md](testing.md)).

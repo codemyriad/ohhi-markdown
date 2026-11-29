@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "New wording for the “files changed at once” dialog and the Shared view’s “Waiting for you” list.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}

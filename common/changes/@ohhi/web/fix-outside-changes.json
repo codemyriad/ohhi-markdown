@@ -1,0 +1,25 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Each shared folder with a large batch of outside changes now asks for itself. Before, when two folders had one at the same launch, only the last was shown and the other's files waited unseen.",
+      "type": "patch"
+    },
+    {
+      "packageName": "@ohhi/web",
+      "comment": "“Not now” on the “files changed at once” dialog keeps the files waiting instead of dropping them for the session: they are listed under “Waiting for you” in the Shared view, with a button to review and apply them.",
+      "type": "patch"
+    },
+    {
+      "packageName": "@ohhi/web",
+      "comment": "The “files changed at once” dialog names the folder, says how many files are new and how many changed, and says what each button does.",
+      "type": "patch"
+    },
+    {
+      "packageName": "@ohhi/web",
+      "comment": "A review that opens while you are typing can no longer be answered by the next key you press. Before, Space or Enter could land on “keep mine” and discard the other side of the change.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

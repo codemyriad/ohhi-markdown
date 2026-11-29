@@ -77,8 +77,10 @@ vault-snapshot.sh restore ~/Notes projects 3f2a1c9        # or a whole folder
   which is your restore.
 - **Many files at once.** If more than 20 files changed while Oh Hi markdown was
   closed, it stops at a *"N files changed at once"* dialog before syncing any
-  of them. **Apply changes** goes ahead. **Not now** leaves them alone for this
-  session.
+  of them, one dialog per shared folder that has such a batch. **Apply changes**
+  goes ahead. **Not now** closes the dialog and keeps the files waiting: they stay
+  listed under *Waiting for you* in the Shared view, with a **Review…** button, until
+  you apply them.
 
 For a big restore, **quit Oh Hi markdown first, then restore, then open it**. You get
 one dialog listing everything, instead of the changes flowing out one note at a
