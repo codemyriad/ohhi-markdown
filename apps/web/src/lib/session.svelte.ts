@@ -69,6 +69,11 @@ export interface SessionHost {
    */
   onRenamed(moves: { from: string; to: string }[], room: string): void
   userName(): string
+  /**
+   * The injected clock (golden rule 5): what a boot's duration is measured
+   * on (`vault_opened`) and what stamps a vault's last-opened time.
+   */
+  now(): number
   /** The vault to reopen on a plain launch, if any. */
   lastVault(): VaultEntry | null
   /** A registered vault just opened: refresh the manager's lists, remind about storage… */
@@ -149,6 +154,9 @@ export function createSession(host: SessionHost): Session {
    */
   async function boot(entry: VaultEntry): Promise<void> {
     const gen = ++bootGen
+    // From the request to the workspace being on screen (navigation-shaping
+    // N7): the claim, the adapter and store, and all of `setup`.
+    const requestedAt = host.now()
     view = 'connecting'
     failure = null
     busy = true
@@ -186,9 +194,14 @@ export function createSession(host: SessionHost): Session {
         return
       }
       install(ws, entry.room, release)
-      touchVault(entry.room, Date.now())
+      const openedAt = host.now()
+      touchVault(entry.room, openedAt)
       joining = null
       view = 'workspace'
+      // Into the vault's own log, at info: the Log view keeps it, nothing
+      // toasts. Only a boot that was installed is timed — a failed, cancelled
+      // or superseded one logs nothing here.
+      ws.notify({ level: 'info', code: 'vault_opened', params: { name: entry.name, ms: Math.max(0, Math.round(openedAt - requestedAt)) } })
       host.onOpened(ws, entry)
     } catch (err) {
       release?.()

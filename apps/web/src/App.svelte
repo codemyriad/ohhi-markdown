@@ -231,6 +231,7 @@
       favourites.renamed(room, moves)
     },
     userName: () => loadUser() ?? 'Anonymous',
+    now: () => realClock.now(),
     lastVault,
     onOpened: (ws, entry) => {
       manager.refresh()

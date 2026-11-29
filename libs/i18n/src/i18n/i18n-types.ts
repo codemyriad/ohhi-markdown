@@ -3610,6 +3610,73 @@ export type NamespaceWebTranslation = {
 		 */
 		manage: string
 	}
+	vaults: {
+		picker: {
+			/**
+			 * S​w​i​t​c​h​ ​v​a​u​l​t​…
+			 */
+			placeholder: string
+			/**
+			 * N​o​ ​v​a​u​l​t​ ​m​a​t​c​h​e​s
+			 */
+			empty: string
+			/**
+			 * o​p​e​n​ ​n​o​w
+			 */
+			open_now: string
+		}
+		kind: {
+			/**
+			 * F​o​l​d​e​r​ ​o​n​ ​t​h​i​s​ ​d​e​v​i​c​e
+			 */
+			folder: string
+			/**
+			 * I​n​ ​t​h​i​s​ ​b​r​o​w​s​e​r
+			 */
+			browser: string
+			/**
+			 * O​n​ ​t​h​i​s​ ​p​h​o​n​e
+			 */
+			phone: string
+		}
+		share: {
+			/**
+			 * o​n​ ​y​o​u​r​ ​d​e​v​i​c​e​s
+			 */
+			devices: string
+			/**
+			 * s​h​a​r​e​d​ ​w​i​t​h​ ​y​o​u
+			 */
+			joined: string
+		}
+		commands: {
+			/**
+			 * S​w​i​t​c​h​ ​v​a​u​l​t​…
+			 */
+			'switch': string
+			/**
+			 * S​w​i​t​c​h​ ​t​o​ ​t​h​e​ ​l​a​s​t​ ​v​a​u​l​t
+			 */
+			last: string
+			/**
+			 * O​p​e​n​ ​v​a​u​l​t​:​ ​{​n​a​m​e​}
+			 * @param {string} name
+			 */
+			open: RequiredParams<'name'>
+		}
+		/**
+		 * {​n​a​m​e​}​ ​o​p​e​n​e​d​ ​i​n​ ​{​m​s​}​ ​m​s
+		 * @param {number} ms
+		 * @param {string} name
+		 */
+		opened_ms: RequiredParams<'ms' | 'name'>
+		/**
+		 * {​n​a​m​e​}​ ​o​p​e​n​e​d​ ​i​n​ ​{​s​e​c​o​n​d​s​}​ ​s
+		 * @param {string} name
+		 * @param {string} seconds
+		 */
+		opened_s: RequiredParams<'name' | 'seconds'>
+	}
 	storage: {
 		/**
 		 * T​h​i​s​ ​b​r​o​w​s​e​r​ ​m​a​y​ ​c​l​e​a​r​ ​t​h​i​s​ ​s​i​t​e​'​s​ ​s​t​o​r​a​g​e
@@ -12845,6 +12912,68 @@ export type TranslationFunctions = {
 			 * Manage vaults…
 			 */
 			manage: () => LocalizedString
+		}
+		vaults: {
+			picker: {
+				/**
+				 * Switch vault…
+				 */
+				placeholder: () => LocalizedString
+				/**
+				 * No vault matches
+				 */
+				empty: () => LocalizedString
+				/**
+				 * open now
+				 */
+				open_now: () => LocalizedString
+			}
+			kind: {
+				/**
+				 * Folder on this device
+				 */
+				folder: () => LocalizedString
+				/**
+				 * In this browser
+				 */
+				browser: () => LocalizedString
+				/**
+				 * On this phone
+				 */
+				phone: () => LocalizedString
+			}
+			share: {
+				/**
+				 * on your devices
+				 */
+				devices: () => LocalizedString
+				/**
+				 * shared with you
+				 */
+				joined: () => LocalizedString
+			}
+			commands: {
+				/**
+				 * Switch vault…
+				 */
+				'switch': () => LocalizedString
+				/**
+				 * Switch to the last vault
+				 */
+				last: () => LocalizedString
+				/**
+				 * Open vault: {name}
+				 */
+				open: (arg: { name: string }) => LocalizedString
+			}
+			/**
+			 * {name} opened in {ms} ms
+			 */
+			opened_ms: (arg: { ms: number, name: string }) => LocalizedString
+			/**
+			 * {name} opened in {seconds} s
+			 */
+			opened_s: (arg: { name: string, seconds: string }) => LocalizedString
 		}
 		storage: {
 			/**

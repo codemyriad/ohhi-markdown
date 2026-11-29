@@ -1339,6 +1339,35 @@ const vault_switcher = {
 }
 
 /**
+ * Switching vault (`navigation-shaping` N7): the picker `vault.switch` opens,
+ * the three commands, and the second line of a vault's row — only what the
+ * registry holds (where the vault lives, and whether its root is on a relay).
+ */
+const vaults = {
+  picker: {
+    placeholder: 'Switch vault…',
+    empty: 'No vault matches',
+    open_now: 'open now',
+  },
+  kind: {
+    folder: 'Folder on this device',
+    browser: 'In this browser',
+    phone: 'On this phone',
+  },
+  share: {
+    devices: 'on your devices',
+    joined: 'shared with you',
+  },
+  commands: {
+    switch: 'Switch vault…',
+    last: 'Switch to the last vault',
+    open: 'Open vault: {name:string}',
+  },
+  opened_ms: '{name:string} opened in {ms:number} ms',
+  opened_s: '{name:string} opened in {seconds:string} s',
+}
+
+/**
  * Browser storage the browser may clear unless it promised to keep it. Chrome
  * and Edge refuse silently and often — never the user's fault — so the copy
  * stays calm.
@@ -3275,6 +3304,7 @@ const web = {
   manager,
   import_app,
   vault_switcher,
+  vaults,
   storage,
   downloads,
   settings,

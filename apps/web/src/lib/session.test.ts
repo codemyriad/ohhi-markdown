@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
-import { upsertVault, type VaultEntry } from './config.js'
+import { getVault, lastVault, upsertVault, type VaultEntry } from './config.js'
 import { createSession, type Session, type SessionHost } from './session.svelte.js'
 import { dropStorage, useMemStorage } from './storage.fixture.js'
 import type { Workspace, WorkspaceConfig } from './workspace.svelte.js'
@@ -22,22 +22,28 @@ interface Pending {
   reject(err: Error): void
 }
 
-function fakeWorkspace(room: string): Workspace & { disposed: boolean } {
+type FakeWorkspace = Workspace & { disposed: boolean; notices: { code: string; level: string; params?: Record<string, unknown> }[] }
+
+function fakeWorkspace(room: string): FakeWorkspace {
   const ws = {
     room,
     disposed: false,
+    notices: [] as FakeWorkspace['notices'],
     dispose() {
       ws.disposed = true
     },
     readAppFile: async () => null,
+    notify: (input: FakeWorkspace['notices'][number]) => void ws.notices.push(input),
   }
-  return ws as unknown as Workspace & { disposed: boolean }
+  return ws as unknown as FakeWorkspace
 }
 
 let pending: Pending[]
 let calls: string[]
 let renames: { room: string; from: string }[]
 let session: Session
+/** The injected clock: a test moves it by hand. */
+let clock: number
 
 function host(): SessionHost {
   return {
@@ -45,7 +51,8 @@ function host(): SessionHost {
     attachIndex: (ws) => calls.push(`index:${ws?.room ?? 'null'}`),
     attachPanes: (ws, room) => calls.push(`panes:${ws?.room ?? 'null'}:${room}`),
     onRenamed: (moves, room) => renames.push(...moves.map((m) => ({ room, from: m.from }))),
-    userName: () => 'chris',
+    userName: () => 'someone',
+    now: () => clock,
     lastVault: () => null,
     onOpened: (ws) => calls.push(`opened:${ws.room}`),
     setup: (cfg) =>
@@ -71,6 +78,7 @@ beforeEach(() => {
   pending = []
   calls = []
   renames = []
+  clock = 1_000
   session = createSession(host())
 })
 
@@ -221,6 +229,110 @@ describe('createSession', () => {
     expect(session.view).toBe('workspace')
   })
 
+  it('a switch requested while another is in flight: the first is never installed, and the open vault stays installed until the second lands (navigation-shaping N7)', async () => {
+    const C: VaultEntry = { name: 'C', room: 'room-c', vault: { kind: 'opfs', id: 'c' } }
+    upsertVault(C)
+    const h = host()
+    const held = new Set<string>()
+    h.claimVault = async (entry) => {
+      if (held.has(entry.room)) return null
+      held.add(entry.room)
+      return () => void held.delete(entry.room)
+    }
+    session = createSession(h)
+
+    const first = session.boot(A)
+    await tick()
+    await tick()
+    const wsA = fakeWorkspace('room-a')
+    pending[0]!.resolve(wsA)
+    await first
+    calls = []
+
+    // A → B is in flight when A → C is asked for.
+    const toB = session.boot(B)
+    await tick()
+    await tick()
+    const toC = session.boot(C)
+    await tick()
+    await tick()
+    expect(pending).toHaveLength(3)
+    expect(session.view).toBe('connecting')
+    expect(session.busy).toBe(true)
+    // Nothing of A has been torn down yet: it is still the open vault.
+    expect(session.workspace).toBe(wsA)
+    expect(wsA.disposed).toBe(false)
+
+    // B settles late: disposed, its claim given back, nothing installed, and
+    // the view is still the newer boot's.
+    const wsB = fakeWorkspace('room-b')
+    pending[1]!.resolve(wsB)
+    await toB
+    expect(wsB.disposed).toBe(true)
+    expect(held.has('room-b')).toBe(false)
+    expect(session.workspace).toBe(wsA)
+    expect(session.view).toBe('connecting')
+    expect(session.busy).toBe(true)
+    expect(calls.filter((c) => c.startsWith('panes:') || c.startsWith('opened:'))).toEqual([])
+
+    const wsC = fakeWorkspace('room-c')
+    pending[2]!.resolve(wsC)
+    await toC
+    expect(session.workspace).toBe(wsC)
+    expect(session.view).toBe('workspace')
+    expect(session.busy).toBe(false)
+    expect(wsA.disposed).toBe(true)
+    // One vault attached, one claim held, and only C counts as opened.
+    expect(calls.filter((c) => c.startsWith('panes:') || c.startsWith('opened:'))).toEqual(['panes:room-c:room-c', 'opened:room-c'])
+    expect([...held]).toEqual(['room-c'])
+    expect(lastVault()?.room).toBe('room-c')
+    expect(wsB.notices).toEqual([])
+  })
+
+  it('a failed switch changes nothing about which vault was opened last', async () => {
+    const first = session.boot(A)
+    await tick()
+    pending[0]!.resolve(fakeWorkspace('room-a'))
+    await first
+    clock = 5_000
+    const second = session.boot(B)
+    await tick()
+    pending[1]!.reject(new Error('folder moved'))
+    await second
+    expect(session.view).toBe('manager')
+    expect(session.failure).toEqual({ room: 'room-b', message: 'folder moved' })
+    expect(session.workspace?.room).toBe('room-a')
+    expect(lastVault()?.room).toBe('room-a')
+    expect(getVault('room-b')?.lastOpenedAt).toBeUndefined()
+  })
+
+  it('times a boot on the injected clock, from the request to the workspace being shown, into the vault’s own log', async () => {
+    clock = 10_000
+    const done = session.boot(A)
+    await tick()
+    clock = 11_240
+    const ws = fakeWorkspace('room-a')
+    pending[0]!.resolve(ws)
+    await done
+    expect(ws.notices).toEqual([{ level: 'info', code: 'vault_opened', params: { name: 'A', ms: 1240 } }])
+    // The same clock stamps the registry.
+    expect(getVault('room-a')?.lastOpenedAt).toBe(11_240)
+  })
+
+  it('a boot that fails or is cancelled is not timed', async () => {
+    const failed = session.boot(A)
+    await tick()
+    pending[0]!.reject(new Error('no'))
+    await failed
+    const cancelled = session.boot(B)
+    await tick()
+    session.cancel()
+    const ws = fakeWorkspace('room-b')
+    pending[1]!.resolve(ws)
+    await cancelled
+    expect(ws.notices).toEqual([])
+  })
+
   it('a rename is reported with the vault it happened in, not the one on screen', async () => {
     const first = session.boot(A)
     await tick()
@@ -324,7 +436,8 @@ describe('createSession — a vault theme the vault does not hold (Nord out of t
       room,
       dispose() {},
       readAppFile: async (path: string) => files[path] ?? null,
-      notify: (input: unknown) => void notices.push(input),
+      // The boot's own `vault_opened` line is another test's subject.
+      notify: (input: { code: string }) => void (input.code !== 'vault_opened' && notices.push(input)),
     }
     return { ws: ws as unknown as Workspace, notices }
   }
