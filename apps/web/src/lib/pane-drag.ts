@@ -7,16 +7,31 @@
  * owns the tree half (`zoneAt` for a pane body, `groupAtIndex` for "which
  * group did that land in").
  *
- * The rule the mock established and this reproduces: a drop lands INSIDE a
- * group only when it is unambiguously inside it — between two of its tabs,
- * immediately after its chip, or anywhere on a folded chip. Landing on a
- * group's leading edge leaves you outside it, which is what makes a group's
- * first tab draggable out at all.
+ * The rule (`navigation-shaping` N2): **a group is the shape it is drawn as,
+ * and a drop anywhere on that shape joins it.** The shape runs from the chip's
+ * leading edge to the trailing edge of the group's last visible tab:
  *
- * That rule is SYMMETRIC (shell-polish P1.1): the trailing half of a group's
- * last visible tab is its tail, mirroring its chip's trailing half as the
- * head. Without the mirror a one-tab group could not be joined from the right
- * at all — there was no "between two of its tabs" to aim at.
+ * - on the chip, folded or not, the tab is appended at the group's end — a
+ *   chip is the group's name, not a position inside it;
+ * - on one of the group's tabs it lands before or after that tab, by the tab's
+ *   midpoint, and is a member either way — the first tab's leading half and
+ *   the last tab's trailing half included.
+ *
+ * **Outside is everything the shape does not cover.** The strip draws a
+ * gutter on both sides of every group, so two adjacent groups have a visible
+ * seam between them, and a drop in that seam (or in the gutter before a group
+ * that opens the strip) lands between the two, ungrouped. A loose tab is never
+ * a way into a group: both of its halves are outside, so the near half of a
+ * group's loose neighbour is the wide target for "just outside", and anything
+ * past the last item appends ungrouped. Dragging a group's own first or last
+ * tab onto either of those is how it leaves.
+ *
+ * Every drop names its group outright (`groupId` is an id or `null`), so the
+ * tree never has to guess from the neighbours.
+ *
+ * **A whole group** (a chip drag) cannot join another group, so for that
+ * payload each shape is one item: the drop goes before or after it by the
+ * shape's midpoint, never into it.
  */
 
 /** One item as drawn in a strip, in draw order. */
@@ -47,12 +62,8 @@ export interface StripDrop {
   at: number
   /** Where to draw the 2 px insertion indicator, in client pixels. */
   indicatorX: number
-  /**
-   * The group the drop joins: an id forces that group, `null` forces
-   * ungrouped, `undefined` means "whatever `groupAtIndex` says" — the
-   * ordinary case of landing between two tabs.
-   */
-  groupId?: string | null
+  /** The group the drop joins, or `null` for a drop that lands ungrouped. */
+  groupId: string | null
 }
 
 /** The highlight a drop zone paints, in client pixels. */
@@ -83,52 +94,96 @@ export function zoneBox(r: Box, zone: 'center' | 'left' | 'right' | 'up' | 'down
   return { left, top: top + height / 2, width, height: height / 2 }
 }
 
+/** What is being dragged: one or more loose tabs, or a group as a whole. */
+export type Carrying = 'tab' | 'group'
+
+/**
+ * Half of the gutter the strip leaves beside a group's shape: where the
+ * indicator sits when a drop lands outside a group that has no neighbour on
+ * that side to share a seam with.
+ */
+const SEAM_INSET = 3
+
+/** One drop region: a group's whole shape, or a single loose tab. */
+interface Region {
+  groupId: string | null
+  /** Index of the region's first tab in `pane.tabs`, and one past its last. */
+  index: number
+  endIndex: number
+  left: number
+  right: number
+  slots: StripSlot[]
+}
+
+/** The strip as regions: a chip and the tabs of its group are one shape. */
+function regionsOf(slots: readonly StripSlot[]): Region[] {
+  const out: Region[] = []
+  for (const slot of slots) {
+    const last = out[out.length - 1]
+    if (slot.kind === 'tab' && slot.groupId && last?.groupId === slot.groupId) {
+      last.right = slot.right
+      last.endIndex = Math.max(last.endIndex, slot.index + 1)
+      last.slots.push(slot)
+      continue
+    }
+    out.push({
+      groupId: slot.groupId,
+      index: slot.index,
+      endIndex: slot.kind === 'chip' ? slot.endIndex : slot.index + 1,
+      left: slot.left,
+      right: slot.right,
+      slots: [slot],
+    })
+  }
+  return out
+}
+
 /**
  * The insertion point for a pointer at `x` over a strip of `slots`.
  *
  * `tabCount` is the pane's tab count: a pointer past the last item appends,
- * and an empty strip takes the first tab at `stripLeft`.
+ * and an empty strip takes the first tab at `stripLeft`. `carrying` says
+ * whether the payload could join a group at all (see the module comment).
  */
 export function stripDrop(
   slots: readonly StripSlot[],
   x: number,
   tabCount: number,
-  stripLeft: number
+  stripLeft: number,
+  carrying: Carrying = 'tab'
 ): StripDrop {
-  for (let i = 0; i < slots.length; i++) {
-    const slot = slots[i]
-    // A folded group is one box; anywhere on it means "put it in there".
-    if (slot.kind === 'chip' && slot.folded && x >= slot.left && x <= slot.right) {
-      return { at: slot.endIndex, indicatorX: slot.right, groupId: slot.groupId }
-    }
-    if (x < (slot.left + slot.right) / 2) {
-      return slot.kind === 'tab'
-        ? { at: slot.index, indicatorX: slot.left }
-        : { at: slot.index, indicatorX: slot.left, groupId: null }
-    }
-    // Between an open chip's middle and its trailing edge = the slot between
-    // the chip and its first tab, i.e. the head of the group. Past the edge
-    // the next item decides.
-    if (slot.kind === 'chip' && !slot.folded && x <= slot.right) {
-      return { at: slot.index, indicatorX: slot.right, groupId: slot.groupId }
-    }
-    // …and its mirror at the other end of the run. Past the tab's trailing
-    // edge the next item decides again, so the leading half of whatever
-    // follows stays outside and the boundary stays draggable (P1.1).
-    if (slot.kind === 'tab' && slot.groupId && x <= slot.right && endsGroup(slots, i)) {
-      return { at: slot.index + 1, indicatorX: slot.right, groupId: slot.groupId }
-    }
+  const regions = regionsOf(slots)
+  /** Between two regions (either may be missing at the strip's ends): ungrouped. */
+  const outside = (prev: Region | undefined, next: Region | undefined): StripDrop => {
+    const at = next ? next.index : tabCount
+    if (prev && next) return { at, indicatorX: (prev.right + next.left) / 2, groupId: null }
+    if (next) return { at, indicatorX: next.left - (next.groupId ? SEAM_INSET : 0), groupId: null }
+    if (prev) return { at, indicatorX: prev.right + (prev.groupId ? SEAM_INSET : 0), groupId: null }
+    return { at, indicatorX: stripLeft, groupId: null }
   }
-  const last = slots[slots.length - 1]
-  return { at: tabCount, indicatorX: last ? last.right : stripLeft }
-}
 
-/** Is the tab at `i` the last of its group as the strip is drawn right now? */
-function endsGroup(slots: readonly StripSlot[], i: number): boolean {
-  const slot = slots[i]
-  const next = slots[i + 1]
-  if (slot.kind !== 'tab' || !slot.groupId) return false
-  return !next || next.kind === 'chip' || next.groupId !== slot.groupId
+  for (let i = 0; i < regions.length; i++) {
+    const region = regions[i]
+    const mid = (region.left + region.right) / 2
+    // A group goes beside a shape, and a loose tab is never a way into one:
+    // both are a plain before/after by the midpoint.
+    if (carrying === 'group' || !region.groupId) {
+      if (x < mid) return outside(regions[i - 1], region)
+      if (carrying === 'tab' && x <= region.right) return outside(region, regions[i + 1])
+      continue
+    }
+    // The gutter before a group's shape.
+    if (x < region.left) return outside(regions[i - 1], region)
+    if (x > region.right) continue
+    // On the shape: a member wherever it lands.
+    const groupId = region.groupId
+    const slot = region.slots.find((s) => x <= s.right) ?? region.slots[region.slots.length - 1]
+    if (slot.kind === 'chip') return { at: region.endIndex, indicatorX: region.right, groupId }
+    return x < (slot.left + slot.right) / 2
+      ? { at: slot.index, indicatorX: slot.left, groupId }
+      : { at: slot.index + 1, indicatorX: slot.right, groupId }
+  }
+  return outside(regions[regions.length - 1], undefined)
 }
 
 /** Measured boxes for a pane's strip items, read off the DOM in draw order. */

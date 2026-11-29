@@ -536,9 +536,11 @@ export function carriedGroup(p: Pane | null, tabIds: readonly string[]): Group |
 }
 
 /**
- * The group a tab landing at `index` joins: only when it lands *between* two
- * tabs of one group. Dropping at a group's edge leaves it outside, which is
- * what makes a group's boundaries draggable at all (B10).
+ * The group a tab landing at `index` joins when the caller names none: only
+ * when it lands *between* two tabs of one group — an index at a group's edge
+ * cannot say which side of the boundary it means. The strip's hit test never
+ * relies on this: it knows where the pointer is and names the group outright
+ * (`pane-drag.ts`).
  *
  * `index` counts the strip WITHOUT `excludeTabId` (the tab being moved).
  */
