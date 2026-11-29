@@ -2513,6 +2513,24 @@ export type NamespaceWebTranslation = {
 		 * S​h​a​r​e​d
 		 */
 		title: string
+		waiting: {
+			/**
+			 * W​a​i​t​i​n​g​ ​f​o​r​ ​y​o​u
+			 */
+			title: string
+			/**
+			 * F​i​l​e​s​ ​t​h​a​t​ ​c​h​a​n​g​e​d​ ​o​u​t​s​i​d​e​ ​t​h​e​ ​a​p​p​ ​i​n​ ​b​u​l​k​.​ ​T​h​e​y​ ​a​r​e​ ​n​o​t​ ​t​a​k​e​n​ ​i​n​ ​o​r​ ​s​y​n​c​e​d​ ​u​n​t​i​l​ ​y​o​u​ ​a​p​p​l​y​ ​t​h​e​m​.
+			 */
+			blurb: string
+			/**
+			 * T​h​i​s​ ​v​a​u​l​t
+			 */
+			this_vault: string
+			/**
+			 * R​e​v​i​e​w​…
+			 */
+			review: string
+		}
 		actions: {
 			/**
 			 * S​h​a​r​e​ ​a​ ​f​o​l​d​e​r​…
@@ -6060,14 +6078,45 @@ export type NamespaceWebTranslation = {
 	}
 	breaker: {
 		/**
-		 * {​c​o​u​n​t​}​ ​f​i​l​e​s​ ​c​h​a​n​g​e​d​ ​a​t​ ​o​n​c​e
+		 * {​c​o​u​n​t​}​ ​f​i​l​e​{​{​s​}​}​ ​c​h​a​n​g​e​d​ ​a​t​ ​o​n​c​e​ ​i​n​ ​{​w​h​e​r​e​}
 		 * @param {number} count
+		 * @param {string} where
 		 */
-		title: RequiredParams<'count'>
+		title: RequiredParams<'count' | 'where'>
 		/**
-		 * T​h​i​s​ ​l​o​o​k​s​ ​l​i​k​e​ ​a​ ​b​u​l​k​ ​c​h​a​n​g​e​ ​(​a​ ​g​i​t​ ​b​r​a​n​c​h​ ​s​w​i​t​c​h​,​ ​a​ ​f​o​l​d​e​r​ ​d​r​o​p​)​.​ ​N​o​t​h​i​n​g​ ​h​a​s​ ​b​e​e​n​ ​s​y​n​c​e​d​ ​y​e​t​ ​—​ ​a​p​p​l​y​ ​i​t​,​ ​o​r​ ​d​i​s​m​i​s​s​ ​t​o​ ​l​e​a​v​e​ ​t​h​o​s​e​ ​f​i​l​e​s​ ​u​n​t​o​u​c​h​e​d​ ​f​o​r​ ​n​o​w​.
+		 * T​h​i​s​ ​l​o​o​k​s​ ​l​i​k​e​ ​a​ ​b​u​l​k​ ​c​h​a​n​g​e​:​ ​a​ ​g​i​t​ ​b​r​a​n​c​h​ ​s​w​i​t​c​h​,​ ​a​ ​f​o​l​d​e​r​ ​d​r​o​p​p​e​d​ ​i​n​,​ ​a​n​ ​a​g​e​n​t​’​s​ ​b​a​t​c​h​.​ ​N​o​n​e​ ​o​f​ ​i​t​ ​h​a​s​ ​b​e​e​n​ ​t​a​k​e​n​ ​i​n​ ​o​r​ ​s​y​n​c​e​d​ ​y​e​t​.
 		 */
 		description: string
+		summary: {
+			/**
+			 * {​c​o​u​n​t​}​ ​n​e​w
+			 * @param {number} count
+			 */
+			added: RequiredParams<'count'>
+			/**
+			 * {​c​o​u​n​t​}​ ​c​h​a​n​g​e​d
+			 * @param {number} count
+			 */
+			changed: RequiredParams<'count'>
+			/**
+			 * {​c​o​u​n​t​}​ ​t​o​ ​r​e​m​o​v​e
+			 * @param {number} count
+			 */
+			removed: RequiredParams<'count'>
+		}
+		/**
+		 * A​p​p​l​y​ ​t​a​k​e​s​ ​t​h​e​m​ ​i​n​ ​n​o​w​.​ ​N​o​t​ ​n​o​w​ ​l​e​a​v​e​s​ ​t​h​e​m​ ​w​a​i​t​i​n​g​:​ ​n​o​t​h​i​n​g​ ​i​s​ ​l​o​s​t​,​ ​a​n​d​ ​t​h​e​y​ ​s​t​a​y​ ​l​i​s​t​e​d​ ​i​n​ ​t​h​e​ ​S​h​a​r​e​d​ ​v​i​e​w​ ​u​n​t​i​l​ ​y​o​u​ ​a​p​p​l​y​ ​t​h​e​m​.
+		 */
+		choices: string
+		/**
+		 * {​c​o​u​n​t​}​ ​m​o​r​e​ ​f​o​l​d​e​r​{​{​s​}​}​ ​w​a​i​t​i​n​g​ ​a​f​t​e​r​ ​t​h​i​s​ ​o​n​e​.
+		 * @param {number} count
+		 */
+		queue: RequiredParams<'count'>
+		/**
+		 * t​h​i​s​ ​v​a​u​l​t
+		 */
+		this_vault: string
 		/**
 		 * …​ ​a​n​d​ ​{​c​o​u​n​t​}​ ​m​o​r​e
 		 * @param {number} count
@@ -11651,6 +11700,24 @@ export type TranslationFunctions = {
 			 * Shared
 			 */
 			title: () => LocalizedString
+			waiting: {
+				/**
+				 * Waiting for you
+				 */
+				title: () => LocalizedString
+				/**
+				 * Files that changed outside the app in bulk. They are not taken in or synced until you apply them.
+				 */
+				blurb: () => LocalizedString
+				/**
+				 * This vault
+				 */
+				this_vault: () => LocalizedString
+				/**
+				 * Review…
+				 */
+				review: () => LocalizedString
+			}
 			actions: {
 				/**
 				 * Share a folder…
@@ -15008,13 +15075,39 @@ export type TranslationFunctions = {
 		}
 		breaker: {
 			/**
-			 * {count} files changed at once
+			 * {count} file{{s}} changed at once in {where}
 			 */
-			title: (arg: { count: number }) => LocalizedString
+			title: (arg: { count: number, where: string }) => LocalizedString
 			/**
-			 * This looks like a bulk change (a git branch switch, a folder drop). Nothing has been synced yet — apply it, or dismiss to leave those files untouched for now.
+			 * This looks like a bulk change: a git branch switch, a folder dropped in, an agent’s batch. None of it has been taken in or synced yet.
 			 */
 			description: () => LocalizedString
+			summary: {
+				/**
+				 * {count} new
+				 */
+				added: (arg: { count: number }) => LocalizedString
+				/**
+				 * {count} changed
+				 */
+				changed: (arg: { count: number }) => LocalizedString
+				/**
+				 * {count} to remove
+				 */
+				removed: (arg: { count: number }) => LocalizedString
+			}
+			/**
+			 * Apply takes them in now. Not now leaves them waiting: nothing is lost, and they stay listed in the Shared view until you apply them.
+			 */
+			choices: () => LocalizedString
+			/**
+			 * {count} more folder{{s}} waiting after this one.
+			 */
+			queue: (arg: { count: number }) => LocalizedString
+			/**
+			 * this vault
+			 */
+			this_vault: () => LocalizedString
 			/**
 			 * … and {count} more
 			 */

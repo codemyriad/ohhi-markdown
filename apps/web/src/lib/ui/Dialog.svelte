@@ -68,6 +68,15 @@
      * container, which leaves a rename dialog's input one Tab away).
      */
     openFocus?: string
+    /**
+     * Focus the dialog's title on open, never a control. For a dialog that
+     * can appear while the person is typing (a review, a held batch): the key
+     * already on its way down must not land on a button and answer the
+     * question. The title becomes the first stop in the tab order, because
+     * that is the one place both Melt's `openFocus` and the focus trap's own
+     * initial focus agree on, whichever of the two runs last.
+     */
+    focusTitle?: boolean
     /** The body renders its own heading; keep the title for assistive tech only. */
     hideTitle?: boolean
     /** No body padding (the palette's edge-to-edge input, the review's header). */
@@ -96,6 +105,7 @@
     align = 'center',
     width = 'md',
     openFocus,
+    focusTitle = false,
     hideTitle = false,
     flush = false,
     showClose = false,
@@ -148,9 +158,11 @@
         ? 'inset-y-0 left-0 max-w-[calc(100%-2rem)] border-r border-base-300'
         : `left-1/2 max-h-[85vh] w-[calc(100%-2rem)] ${MAX[width]} -translate-x-1/2 rounded-lg border border-base-300 ${align === 'top' ? 'top-[12vh]' : 'top-1/2 -translate-y-1/2'}`}"
     >
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -- `focusTitle`: the title is where focus rests on open -->
       <h2
         use:melt={$titleEl}
-        class={hideTitle ? 'sr-only' : `px-4 pt-4 text-sm font-semibold ${flush ? 'pb-2' : ''}`}
+        tabindex={focusTitle ? 0 : undefined}
+        class="{hideTitle ? 'sr-only' : `px-4 pt-4 text-sm font-semibold ${flush ? 'pb-2' : ''}`} focus-visible:outline-none"
       >
         {title}
       </h2>
