@@ -381,6 +381,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.desktop-download`
 - `app.clear-notifications`
 - `favourite.toggle`
+- `vault.switch`
+- `vault.last`
 - `help.menu`
 - `help.start`
 - `help.shortcuts`

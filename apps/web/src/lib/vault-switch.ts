@@ -15,7 +15,7 @@ import type { TranslationFunctions } from '@ohhi/i18n'
 import type { Command } from './commands.js'
 import { roomTokenKind, rootShareKind, type VaultEntry } from './config.js'
 
-/** The prefix of the per-vault commands; the rest of the id is the vault's room. */
+/** The prefix of the per-vault commands; the rest of the id is the vault's room (`VAULT_OPEN_COMMAND_PATTERN`). */
 export const VAULT_OPEN_PREFIX = 'vault.open:'
 
 /** The picker's last row. Never a room: rooms are GUIDs. */
