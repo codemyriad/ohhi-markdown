@@ -421,6 +421,15 @@ test('the palette, a dialog, a menu and settings are accessible', async ({ page 
   await expectAccessible(page, 'vault menu')
   await page.keyboard.press('Escape')
 
+  // The vault picker (`vault.switch`, navigation-shaping N7): the palette in
+  // its `vaults` mode, with *Manage vaults…* as its last row.
+  await runCommand(page, 'Switch vault')
+  await expect(page.getByTestId('vault-picker-input')).toBeVisible()
+  await expect(page.locator('[data-testid="vault-picker-row"][data-row-id=":manage"]')).toBeVisible()
+  await expectAccessible(page, 'vault picker')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('vault-picker-input')).toHaveCount(0)
+
   // Settings is a view tab (settings-shaping ST1). Only the open section is
   // in the DOM, so every section is opened to be scanned — Keys above all
   // (a chip, a remove and an add for every command).

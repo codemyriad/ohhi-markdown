@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Switching vault has commands: *Switch vault…* (`vault.switch`) opens a picker of the vaults on this device — the open one first, then the most recently opened, each saying where it lives — *Switch to the last vault* (`vault.last`) goes back to the one before, and every other vault has its own *Open vault: …* command (`vault.open:<room>`). None has a default key; all can be bound in a keymap file or in Settings › Keys. The navigator's vault menu lists vaults in the same order with the same second line. Each open is written to the vault's Log with how long it took.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}
