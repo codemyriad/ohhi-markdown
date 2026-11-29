@@ -112,6 +112,38 @@ describe('InlineTitle', () => {
     expect(onRename).toHaveBeenCalledWith('Meeting notes')
   })
 
+  it('takes the focus back once when something else took it without the person acting', async () => {
+    // What a closing dialog does: it hands the focus to whatever had it before, a moment late.
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    const onRename = vi.fn(async (n: string) => `notes/${n}.md`)
+    render(InlineTitle, { props: { path: 'notes/untitled-1.md', onRename, onExit: vi.fn(), naming: true } })
+    const field = screen.getByTestId('inline-title-input') as HTMLInputElement
+    await vi.waitFor(() => expect(field).toHaveFocus())
+    opener.focus()
+    expect(field).not.toHaveFocus()
+
+    await vi.waitFor(() => expect(field).toHaveFocus())
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'untitled-1'.length])
+    // Losing the focus in between renamed nothing.
+    expect(onRename).not.toHaveBeenCalled()
+    opener.remove()
+  })
+
+  it('does not take the focus back from the person', async () => {
+    const elsewhere = document.createElement('button')
+    document.body.append(elsewhere)
+    render(InlineTitle, { props: { path: 'notes/untitled-1.md', onRename: vi.fn(), onExit: vi.fn(), naming: true } })
+    const field = screen.getByTestId('inline-title-input') as HTMLInputElement
+    await vi.waitFor(() => expect(field).toHaveFocus())
+
+    // A press somewhere else: the focus is theirs.
+    await userEvent.setup().click(elsewhere)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
   it('any other note leaves the focus where it was', async () => {
     const { field } = setup()
     await Promise.resolve()

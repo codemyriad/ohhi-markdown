@@ -39,6 +39,9 @@
 
   let { path, onRename, onExit, naming = false }: Props = $props()
 
+  /** Longer than a closing dialog takes to give the focus back; shorter than a person takes to act. */
+  const RECLAIM_MS = 60
+
   const title = $derived(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
 
   let input = $state<HTMLInputElement>()
@@ -55,14 +58,41 @@
     if (!editing) draft = next
   })
 
-  // Once, at mount, after the flush that puts the name in the field —
-  // selecting before it would select nothing.
+  /**
+   * Once, at mount, after the flush that puts the name in the field —
+   * selecting before it would select nothing.
+   *
+   * And once more a beat later if the focus was taken away without the
+   * person doing anything: a note made from the command palette mounts while
+   * the palette is closing, and a closing dialog hands the focus back to
+   * whatever had it before — a moment AFTER it closes, which can be after
+   * this. A key or a pointer press in between means the person has moved on,
+   * and the focus is theirs.
+   */
   $effect(() => {
     if (!naming) return
-    void tick().then(() => {
-      input?.focus()
-      input?.select()
-    })
+    let theirs = false
+    const claim = (): void => {
+      if (theirs || !input || document.activeElement === input) return
+      input.focus()
+      input.select()
+    }
+    const acted = (): void => {
+      theirs = true
+    }
+    window.addEventListener('keydown', acted, true)
+    window.addEventListener('pointerdown', acted, true)
+    void tick().then(claim)
+    const again = setTimeout(() => {
+      claim()
+      stop()
+    }, RECLAIM_MS)
+    function stop(): void {
+      clearTimeout(again)
+      window.removeEventListener('keydown', acted, true)
+      window.removeEventListener('pointerdown', acted, true)
+    }
+    return stop
   })
 
   /** True when there is nothing left to do (unchanged, or renamed); false when refused. */

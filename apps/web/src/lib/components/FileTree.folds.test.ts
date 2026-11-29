@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dropStorage, useMemStorage } from '../storage.fixture.js'
+import { defaultFolds, isFolded, loadFolds, renameStoredFolds, saveFolds, setFolded, unfoldTo } from '../tree-folds.js'
 import type { TreeOp } from '../tree-model.js'
 import type { FileRow } from '../workspace.svelte.js'
 import FileTree from './FileTree.svelte'
@@ -88,11 +89,67 @@ describe('FileTree folding', () => {
     expect(chevron()?.outerHTML).not.toBe(open)
   })
 
-  it('gives folder rows and note rows one height', () => {
+  it('gives folder rows and note rows one height — the note row’s, so no target shrinks', () => {
     tree()
     for (const row of [dir('notes'), screen.getByTestId('file-item:notes/welcome.md'), screen.getByTestId('file-item:todo.md')]) {
-      expect(row).toHaveClass('h-7')
+      expect(row).toHaveClass('h-8')
     }
+  })
+
+  it('keeps the folds of a folder whose rows arrive late, through every write in between', async () => {
+    // Stored on an earlier visit: inside the shared folder, one folder unfolded.
+    saveFolds('room-a', unfoldTo(setFolded(defaultFolds(), 'shared', true), 'shared/deep'))
+    const SHARED: FileRow[] = [
+      { path: 'shared', guid: 'm-shared', kind: 'mount' },
+      { path: 'shared/deep', guid: 'd-sdeep', kind: 'dir' },
+      { path: 'shared/deep/minutes.md', guid: 'g-minutes', kind: 'text' },
+    ]
+
+    // The vault's own rows first: the share has not attached yet.
+    const { user, view } = tree({ vaultKey: 'room-a' })
+    expect(screen.queryByTestId('dir-item:shared')).toBeNull()
+    // Writes while the listing is partial: a fold, a note opened, another fold.
+    await user.click(dir('work'))
+    await view.rerender({ selected: 'notes/deep/plan.md' })
+    await tick()
+    await user.click(dir('notes/deep'))
+
+    // The share's rows arrive: its folds are as they were left.
+    await view.rerender({ files: [...VAULT, ...SHARED] })
+    expect(expanded('shared')).toBe('true')
+    expect(expanded('shared/deep')).toBe('true')
+    expect(shown('shared/deep/minutes.md')).toBe(true)
+    // And they are still in storage for the next launch.
+    expect(isFolded(loadFolds('room-a'), 'shared/deep')).toBe(false)
+  })
+
+  it('reads the folds again when the host says a rename rewrote them', async () => {
+    const { user, view } = tree({ vaultKey: 'room-a' })
+    await user.click(dir('notes/deep'))
+    expect(expanded('notes/deep')).toBe('true')
+
+    // `notes` is renamed: the host follows it in storage, then the rows change.
+    expect(renameStoredFolds('room-a', [{ from: 'notes', to: 'journal' }, { from: 'notes/deep', to: 'journal/deep' }])).toBe(true)
+    const renamed = VAULT.map((f) => ({ ...f, path: f.path.replace(/^notes(?=\/|$)/, 'journal') }))
+    await view.rerender({ files: renamed, foldsEpoch: 1 })
+    expect(expanded('journal')).toBe('true')
+    expect(expanded('journal/deep')).toBe('true')
+    expect(shown('journal/deep/plan.md')).toBe(true)
+  })
+
+  it('starts again for another vault: its own folds, and no folder chosen', async () => {
+    saveFolds('room-b', setFolded(defaultFolds(), 'notes', true))
+    const { onOp, user, view } = tree({ vaultKey: 'room-a' })
+    await user.click(dir('work'))
+    expect(dir('work')).toHaveAttribute('aria-selected', 'true')
+
+    await view.rerender({ vaultKey: 'room-b' })
+    expect(expanded('work')).toBe('true')
+    expect(expanded('notes')).toBe('false')
+    // The folder chosen in the other vault is not this vault's New-note target.
+    expect(dir('work')).toHaveAttribute('aria-selected', 'false')
+    await user.click(screen.getByTestId('new-file'))
+    expect(onOp).toHaveBeenLastCalledWith({ type: 'new-file', dir: '' })
   })
 
   it('remembers the folds for the vault when the tree is mounted again', async () => {

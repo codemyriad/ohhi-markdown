@@ -50,6 +50,11 @@
      * only as long as this tree does.
      */
     vaultKey?: string
+    /**
+     * Bumped by the host when it rewrote this vault's stored folds — a rename
+     * followed (`renameStoredFolds`) — so the tree reads them again.
+     */
+    foldsEpoch?: number
     /** Shared subtrees (mount roots) — badges, rollups and the provenance filter (R3.2). */
     mounts: MountInfo[]
     /** The whole vault is shared (badge/filter treat everything as shared). */
@@ -91,6 +96,7 @@
     records,
     selected,
     vaultKey,
+    foldsEpoch = 0,
     mounts,
     rootShared,
     presenceByRoom = {},
@@ -133,33 +139,40 @@
   let folds = $state.raw<FoldState>(defaultFolds())
   /** True until the open note has been looked at once since this tree (or vault) came up. */
   let firstSelection = true
-  /** The vault `folds` was read for; null before the first read. */
-  let foldsOf: string | undefined | null = null
-  // Before the first render, and again only if the vault under the tree
-  // really changes — a re-read for the same vault would be harmless with a
-  // key (it is what was just written) and would drop the folds without one.
-  $effect.pre(() => {
-    const key = vaultKey
-    if (key === foldsOf) return
-    foldsOf = key
-    folds = key ? loadFolds(key) : defaultFolds()
-    firstSelection = true
-  })
-
-  function setFolds(next: FoldState): void {
-    if (next === folds) return
-    folds = next
-    // Pruned against the folders the vault holds — once it holds any: a vault
-    // still booting has none, and that must not forget every fold.
-    if (vaultKey) saveFolds(vaultKey, next, files.length > 0 ? dirPaths(files) : null)
-  }
-
   /**
    * The folder New note / New folder create in, when the person chose one:
    * the last folder clicked, `''` for the vault root (a click on the tree's
    * empty space), or null — nothing chosen, so the open note's folder.
    */
   let contextDir = $state<string | null>(null)
+  /** What `folds` was read for; null before the first read. */
+  let foldsOf: { key: string | undefined; epoch: number } | null = null
+  // Before the first render; again when the vault under the tree really
+  // changes — that is another vault's tree, so the chosen folder goes too —
+  // and when the host says the stored folds were rewritten under it.
+  $effect.pre(() => {
+    const key = vaultKey
+    const epoch = foldsEpoch
+    const switched = !foldsOf || foldsOf.key !== key
+    if (!switched && foldsOf?.epoch === epoch) return
+    foldsOf = { key, epoch }
+    if (switched) {
+      folds = key ? loadFolds(key) : defaultFolds()
+      firstSelection = true
+      contextDir = null
+    } else if (key) {
+      // Every change here was written as it was made, so what is stored is
+      // what this tree held, with the renames followed.
+      folds = loadFolds(key)
+    }
+  })
+
+  /** Never pruned against `files`: that list may still be filling (`tree-folds.ts`, *Pruning*). */
+  function setFolds(next: FoldState): void {
+    if (next === folds) return
+    folds = next
+    if (vaultKey) saveFolds(vaultKey, next)
+  }
 
   /** Where New note / New folder create. */
   const targetDir = $derived(contextDir !== null ? contextDir : containingDir(selected, 'text'))
@@ -522,7 +535,7 @@
           <!-- The shared subtree's extent, without a dot on every row (Fork 3 B3). -->
           <span
             aria-hidden="true"
-            class="pointer-events-none absolute top-7 bottom-0 w-0.5 {mountTone(
+            class="pointer-events-none absolute top-8 bottom-0 w-0.5 {mountTone(
               mount.provenance,
               mount.foreign
             ) === 'yours'
@@ -545,7 +558,7 @@
           ondragover={(e) => dragOver(e, node.path)}
           ondrop={(e) => drop(e, node.path)}
           style="padding-left: {indent(depth) - 2}px"
-          class="flex h-7 w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
+          class="flex h-8 w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
             {dropDir === node.path
             ? 'inset-ring-2 inset-ring-primary border-transparent bg-primary/10 text-base-content'
             : contextDir === node.path
@@ -641,7 +654,7 @@
           ondrop={(e) => drop(e, containingDir(node.path, 'text'))}
           aria-current={selected === node.path ? 'true' : undefined}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-7 w-full items-center justify-between gap-2 pr-3 text-left text-sm
+          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-left text-sm
             {selected === node.path
             ? 'bg-primary/10 font-medium text-base-content'
             : 'text-base-content hover:bg-base-200'}"
@@ -672,7 +685,7 @@
           ondragover={(e) => dragOver(e, containingDir(node.path, 'binary'))}
           ondrop={(e) => drop(e, containingDir(node.path, 'binary'))}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-7 w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
+          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
         >
           <span class="truncate">{node.name}</span>
           <span

@@ -51,6 +51,7 @@
   import { factsFromUi, readMountTable } from './lib/vault-facts.js'
   import { createShareActions } from './lib/share-actions.svelte.js'
   import { createFileActions } from './lib/file-actions.svelte.js'
+  import { renameStoredFolds } from './lib/tree-folds.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
   import { installShellCommands, layoutFileSource } from './lib/shell-commands.js'
   import { clearNotices } from './lib/notices.js'
@@ -169,6 +170,8 @@
    * workspace's single-selection entry point any more.
    */
   const panes = createPanes(realClock, nav.registry)
+  /** Bumped when a rename rewrote the vault's stored tree folds: the tree reads them again. */
+  let foldsEpoch = $state(0)
   nav.setOpener((path, opts) => openPath(path, opts))
   /**
    * Tab groups (W2). Everything a group needs from outside the pane tree —
@@ -207,6 +210,9 @@
       // The membership answers move first, so the remount on the new path draws its form at once.
       for (const { from, to } of moves) membership.renamed(from, to)
       panes.onRenamed(moves)
+      // The tree's folds follow the folder (N1) — in storage, so it holds
+      // with the navigator closed; an open tree is told to read them again.
+      if (workspace && renameStoredFolds(workspace.room, moves)) foldsEpoch++
     },
     userName: () => loadUser() ?? 'Anonymous',
     lastVault,
@@ -452,7 +458,13 @@
   setReadoutContext(readoutCtx)
   const fileOps = createFileActions({
     workspace: () => workspace,
-    open: (path) => openPath(path),
+    open: (path, tabId) => {
+      if (tabId === undefined) return openPath(path)
+      // Into the tab that asked (the empty tab's New note), never beside it.
+      panes.navigate(path, tabId)
+      if (workspace) touchPath(workspace.room, path)
+    },
+    now: () => realClock.now(),
     share: sharing,
     showHistory: () => layout.showSection('history'),
     reveal: (path) => (layout.revealDir = { path }),
@@ -515,6 +527,7 @@
   const navigatorProps = $derived({
     nav,
     layout,
+    foldsEpoch,
     vaults: manager.vaults,
     vaultName: currentVaultName,
     onOpen: openPath,
@@ -734,6 +747,7 @@
         {nav}
         now={() => realClock.now()}
         onCreateFromLink={(target) => void fileOps.createFromLink(target)}
+        onNewNote={(tabId) => void fileOps.createNote('', { tabId })}
         chrome={layout.paneChrome}
         editor={layout.spec.editor}
         {layout}

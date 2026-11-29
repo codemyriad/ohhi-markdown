@@ -539,12 +539,20 @@
    * out would commit another one. (`restore` on the way in, `capture` on the
    * way out, while the handle is still live — tab-groups B2.)
    */
+  /** The editor whose note is waiting to be named; its title mounts with the focus. */
+  let namingFor: MarkdownEditorHandle | null = null
   function onHandle(tabId: string, next: MarkdownEditorHandle | null): void {
     untrack(() => {
       if (next) {
         handle = next
         const resume = pane.tabs.find((t) => t.id === tabId)
         if (resume?.cursor) next.restore({ cursor: resume.cursor, scroll: resume.scroll })
+        // A note just made is waiting for its name (N1). Taken HERE, against
+        // the path of the tab this editor was mounted for, and remembered
+        // with this handle: the title effect below can run while `handle` is
+        // still the previous note's view (a tab navigated in place), and a
+        // request taken there would be spent on the wrong view.
+        if (resume?.path && takeNaming(resume.path, pasteClock.now())) namingFor = next
         return
       }
       if (handle) panes.setResume(tabId, handle.capture())
@@ -575,15 +583,18 @@
   // A collection's Source view has no inline title: its name is not a heading of a note.
   const titled = $derived(inlineTitle && !!doc && !!path && !!shell && !isCollectionPath(path))
   $effect(() => {
-    const view = handle?.view
+    const held = handle
+    const view = held?.view
     if (!view || !titled) return
     const scroller = view.scrollDOM
     const slot = document.createElement('div')
     slot.className = 'ed-inline-title'
     scroller.prepend(slot)
     scroller.classList.add('ed-titled')
-    // A note just made is waiting for its name (N1): the title takes the focus.
-    const naming = untrack(() => (path ? takeNaming(path) : false))
+    // A note just made is waiting for its name (N1): its title — this
+    // editor's, never another's — takes the focus.
+    const naming = namingFor !== null && namingFor === held
+    if (naming) namingFor = null
     const title = mount(InlineTitle, {
       target: slot,
       props: {

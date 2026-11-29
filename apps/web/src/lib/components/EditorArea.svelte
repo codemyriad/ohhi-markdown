@@ -36,8 +36,7 @@
   import type { Navigation } from '../navigation.svelte.js'
   import { findPane, type Group, type Pane as PaneNode, type Tab as PaneTab } from '../panes.js'
   import { tagQuery } from '../read.svelte.js'
-  import { requestNaming } from '../note-naming.js'
-  import { recentPaths, touchPath } from '../recent.js'
+  import { recentPaths } from '../recent.js'
   import { themeState } from '../theme.svelte.js'
   import type { ShellSpec } from '../layout-spec.js'
   import { getReadoutContext, inBar } from '../readouts.js'
@@ -67,6 +66,8 @@
     now: () => number
     /** Create the note an unresolved wikilink points at (`file-actions`). */
     onCreateFromLink: (target: string) => void
+    /** The empty tab's *New note*: made by `file-actions.createNote`, into THAT tab. */
+    onNewNote: (tabId: string) => void
     /** Which pane chrome the layout spec gives every pane (spike S21); absent → today's. */
     chrome?: PaneChrome
     /**
@@ -83,7 +84,7 @@
     layout?: ShellLayout
   }
 
-  let { workspace, panes, groups, nav, now, onCreateFromLink, chrome, editor, layout }: Props = $props()
+  let { workspace, panes, groups, nav, now, onCreateFromLink, onNewNote, chrome, editor, layout }: Props = $props()
 
   /** The positioned box the floating dock measures and hangs in. */
   let area = $state<HTMLElement | null>(null)
@@ -308,16 +309,7 @@
      * *New note* fills THIS tab (`navigate`), never a new one beside it:
      * an empty tab is a slot waiting for a note.
      */
-    newNote: (tabId) => {
-      void (async () => {
-        const created = await workspace.createFile('')
-        if (!created) return
-        // Its name is asked for in the inline title, where there is one (N1).
-        if (editor?.inlineTitle ?? true) requestNaming(created)
-        panes.navigate(created, tabId)
-        touchPath(workspace.room, created)
-      })()
-    },
+    newNote: onNewNote,
     openQuick: () => nav.open('quick-open'),
     bindings: {
       newNote: nav.registry.binding('file.new'),

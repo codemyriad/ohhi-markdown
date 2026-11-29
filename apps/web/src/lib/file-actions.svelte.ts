@@ -28,6 +28,7 @@ import { applyLinkEdits, collectMoveRefs, planLinkRewrites, type LinkEdit, type 
 import type { EngineDoc } from '@ohhi/sync'
 import type { FileRow } from '@ohhi/workspace'
 import { requestNaming } from './note-naming.js'
+import { realClock } from './real-clock.js'
 import type { ShareActions } from './share-actions.svelte.js'
 import type { TreeOp } from './tree-model.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -36,8 +37,14 @@ import type { Workspace } from './workspace.svelte.js'
 export interface FileHost {
   /** The open vault, or null between vaults. Read reactively — a getter, not a value. */
   workspace(): Workspace | null
-  /** Every "open this note" in the shell goes through one door (Fork 1-B). */
-  open(path: string): void
+  /**
+   * Every "open this note" in the shell goes through one door (Fork 1-B).
+   * With a `tabId` the note fills that tab in place (the empty tab's *New
+   * note*) instead of opening wherever the layout would put it.
+   */
+  open(path: string, tabId?: string): void
+  /** The host's clock, for how long a new note waits to be named. Absent: the real one. */
+  now?(): number
   share: Pick<ShareActions, 'move' | 'askUnshare' | 'askUnmount' | 'afterMove'> & {
     folderSharePath: string | null
     addShareOpen: { dir: string } | null
@@ -94,8 +101,10 @@ export interface FileActions {
    * (`navigation-shaping` N1): the focus lands in the inline title with the
    * placeholder name selected — or, in a layout without the inline title, the
    * rename dialog opens on it. Never silently left as `untitled-N.md`.
+   * `tabId` fills that tab with the note (the empty tab's *New note*) — the
+   * one path every "make a note" in the shell takes.
    */
-  createNote(dir: string): Promise<void>
+  createNote(dir: string, opts?: { tabId?: string }): Promise<void>
   /**
    * Create a collection over `dir` — a `.base` file beside its notes, one
    * table view, named `Collection.base` or the next free number — and open it.
@@ -301,14 +310,14 @@ export function createFileActions(host: FileHost): FileActions {
     }
   })
 
-  async function createNote(dir: string): Promise<void> {
+  async function createNote(dir: string, opts: { tabId?: string } = {}): Promise<void> {
     const created = await host.workspace()?.createFile(dir)
     if (!created) return
     const titled = host.inlineTitle?.() ?? true
-    // Asked for BEFORE the note opens: the pane takes the request as it
-    // mounts the title.
-    if (titled) requestNaming(created)
-    host.open(created)
+    // Asked for BEFORE the note opens: the pane takes the request as its
+    // editor mounts.
+    if (titled) requestNaming(created, host.now?.() ?? realClock.now())
+    host.open(created, opts.tabId)
     if (!titled) op = { type: 'rename', path: created, kind: 'text' }
   }
 

@@ -588,7 +588,9 @@ vault-adapter seam). Folds are remembered per vault on the device
 (`apps/web/src/lib/tree-folds.ts`, localStorage key `editor:tree-folds:<room>`):
 a vault with nothing stored shows its top-level folders unfolded and the
 folders below them folded, and opening a note unfolds only the folders on the
-way to it. The header's **+ file** / **+ folder** create in the
+way to it. A renamed or moved folder keeps its folds; a fold is never dropped
+because its folder is missing from the file list (a shared folder's rows
+arrive late). The header's **+ file** / **+ folder** create in the
 folder clicked last, else beside the open note; a click on the tree's empty
 space goes back to the vault root. A new note opens with the focus in its
 title, the placeholder name selected (the rename dialog, in a layout without

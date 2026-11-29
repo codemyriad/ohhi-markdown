@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { MemoryIndex } from '@ohhi/index'
 import { createFileActions, LINK_CONFIRM_THRESHOLD, type FileActions, type FileHost } from './file-actions.svelte.js'
-import { takeNaming } from './note-naming.js'
+import { NAMING_WINDOW_MS, takeNaming } from './note-naming.js'
 import {
   actionsWorkspace,
   fakeDoc,
@@ -21,6 +21,10 @@ let ws: ActionsWorkspace
 let harness: ActionsHarness<FileActions>
 let fileOps: FileActions
 let opened: string[]
+/** The tab each open was aimed at, when it was aimed at one. */
+let openedIn: string[]
+/** The host's clock, pinned. */
+const NOW = 1_000_000
 let revealed: string[]
 let history: number
 let share: FileHost['share'] & { moves: string[]; asked: string[] }
@@ -44,6 +48,7 @@ beforeEach(() => {
   ws = actionsWorkspace(['docs/a.md', 'notes/b.md'])
   index = new MemoryIndex()
   opened = []
+  openedIn = []
   revealed = []
   history = 0
   flashes = []
@@ -69,7 +74,11 @@ beforeEach(() => {
   harness = withActions(() =>
     createFileActions({
       workspace: () => ws.asWorkspace(),
-      open: (path) => opened.push(path),
+      open: (path, tabId) => {
+        opened.push(path)
+        if (tabId !== undefined) openedIn.push(tabId)
+      },
+      now: () => NOW,
       share,
       showHistory: () => {
         history++
@@ -381,11 +390,18 @@ describe('createNote (navigation-shaping N1)', () => {
     await fileOps.createNote('notes')
     harness.flush()
     expect(opened).toEqual(['notes/untitled-1.md'])
-    // The pane mounting the title takes the request; nobody else gets it.
-    expect(takeNaming('notes/b.md')).toBe(false)
-    expect(takeNaming('notes/untitled-1.md')).toBe(true)
-    expect(takeNaming('notes/untitled-1.md')).toBe(false)
+    // The pane mounting the note's editor takes the request; nobody else gets it.
+    expect(takeNaming('notes/b.md', NOW)).toBe(false)
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(true)
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(false)
     expect(fileOps.dialog).toBeNull()
+  })
+
+  it('the request runs out: a visit to that path later is not asked for a name', async () => {
+    await fileOps.createNote('notes')
+    expect(takeNaming('notes/untitled-1.md', NOW + NAMING_WINDOW_MS + 1)).toBe(false)
+    // And it is gone, not merely late.
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(false)
   })
 
   it('asks in the rename dialog when the layout draws no inline title', async () => {
@@ -394,13 +410,31 @@ describe('createNote (navigation-shaping N1)', () => {
     harness.flush()
     expect(opened).toEqual(['untitled-1.md'])
     expect(fileOps.dialog).toEqual({ mode: 'rename', path: 'untitled-1.md', kind: 'text' })
-    expect(takeNaming('untitled-1.md')).toBe(false)
+    expect(takeNaming('untitled-1.md', NOW)).toBe(false)
+  })
+
+  it('fills the tab that asked — the empty tab’s New note — and asks for the name the same way', async () => {
+    await fileOps.createNote('', { tabId: 't7' })
+    harness.flush()
+    expect(ws.calls).toEqual(['createFile()'])
+    expect(opened).toEqual(['untitled-1.md'])
+    expect(openedIn).toEqual(['t7'])
+    expect(takeNaming('untitled-1.md', NOW)).toBe(true)
+  })
+
+  it('from the empty tab with no inline title, the rename dialog opens too', async () => {
+    titled = false
+    await fileOps.createNote('', { tabId: 't7' })
+    harness.flush()
+    expect(openedIn).toEqual(['t7'])
+    expect(fileOps.dialog).toEqual({ mode: 'rename', path: 'untitled-1.md', kind: 'text' })
+    expect(takeNaming('untitled-1.md', NOW)).toBe(false)
   })
 
   it('a note made from a link already has its name: nothing is asked', async () => {
     await fileOps.createFromLink('Ideas')
     harness.flush()
-    expect(takeNaming('Ideas.md')).toBe(false)
+    expect(takeNaming('Ideas.md', NOW)).toBe(false)
     expect(fileOps.dialog).toBeNull()
   })
 })

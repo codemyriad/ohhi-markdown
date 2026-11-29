@@ -23,6 +23,7 @@ import { createYjsEngine, type EngineDoc } from '@ohhi/sync'
 import { SimClock } from '@ohhi/testkit'
 import { Awareness } from 'y-protocols/awareness'
 import { createMembership } from '../collection-membership.svelte.js'
+import { NAMING_WINDOW_MS, requestNaming, takeNaming } from '../note-naming.js'
 import { DENSE_CHROME } from '../pane-chrome.js'
 import { newTab, type Pane as PaneNode } from '../panes.js'
 import { fakeViewShell } from '../readouts.fixture.js'
@@ -102,7 +103,7 @@ function vault(files: Record<string, string>) {
   return { docs, index, ui, clock, membership, workspace, rename, opened }
 }
 
-function mountPane(v: ReturnType<typeof vault>, path: string) {
+function mountPane(v: ReturnType<typeof vault>, path: string, opts: { inlineTitle?: boolean } = {}) {
   // The caret at the end, off the frontmatter: a caret inside it shows the YAML, not the form.
   const end = v.docs.get(path)!.getText().length
   const pane = $state<PaneNode>({
@@ -140,7 +141,7 @@ function mountPane(v: ReturnType<typeof vault>, path: string) {
       panes,
       workspace: v.workspace,
       dark: false,
-      inlineTitle: false,
+      inlineTitle: opts.inlineTitle ?? false,
       chrome: { ...DENSE_CHROME, tabs: 'auto', statusbar: 'merged' },
       search: async () => [],
       recent: () => [],
@@ -342,5 +343,59 @@ describe('Pane — what a surgery or a new connection must not rebuild', () => {
     ;(v.ui as { frozen?: string[] }).frozen = ['team']
     flushSync()
     expect(document.querySelector('.cm-content')?.getAttribute('contenteditable')).toBe('true')
+  })
+})
+
+/**
+ * A note just made asks for its name (`navigation-shaping` N1): the pane
+ * takes the request as that note's editor mounts and gives its title — and
+ * no other — the focus.
+ */
+describe('Pane — naming a note just made', () => {
+  const title = (): HTMLInputElement => screen.getByTestId('inline-title-input') as HTMLInputElement
+
+  it('mounts the new note’s title with the focus and the placeholder name selected', async () => {
+    const v = vault({ 'untitled-1.md': '' })
+    requestNaming('untitled-1.md', v.clock.now())
+    mountPane(v, 'untitled-1.md', { inlineTitle: true })
+
+    await waitFor(() => expect(title()).toHaveFocus())
+    expect(title().value).toBe('untitled-1')
+    expect([title().selectionStart, title().selectionEnd]).toEqual([0, 'untitled-1'.length])
+    // Spent: nobody else is asked.
+    expect(takeNaming('untitled-1.md', v.clock.now())).toBe(false)
+  })
+
+  it('leaves the focus alone for a note nobody just made', async () => {
+    const v = vault({ 'n.md': 'text\n' })
+    mountPane(v, 'n.md', { inlineTitle: true })
+    await waitFor(() => expect(title().value).toBe('n'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(title()).not.toHaveFocus()
+  })
+
+  it('a tab navigated in place to the new note names THAT note, not the one it showed', async () => {
+    const v = vault({ 'old.md': 'was here\n', 'untitled-1.md': '' })
+    const pane = mountPane(v, 'old.md', { inlineTitle: true })
+    await waitFor(() => expect(title().value).toBe('old'))
+    expect(title()).not.toHaveFocus()
+
+    // The empty tab's New note, or `panes.open: "replace"`: same tab, new path.
+    requestNaming('untitled-1.md', v.clock.now())
+    pane.tabs[0].path = 'untitled-1.md'
+    flushSync()
+
+    await waitFor(() => expect(title().value).toBe('untitled-1'))
+    await waitFor(() => expect(title()).toHaveFocus())
+    expect(document.querySelectorAll('[data-testid="inline-title-input"]')).toHaveLength(1)
+  })
+
+  it('does not ask on a later visit: a request nobody took has run out', async () => {
+    const v = vault({ 'untitled-1.md': '' })
+    requestNaming('untitled-1.md', v.clock.now() - NAMING_WINDOW_MS - 1)
+    mountPane(v, 'untitled-1.md', { inlineTitle: true })
+    await waitFor(() => expect(title().value).toBe('untitled-1'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(title()).not.toHaveFocus()
   })
 })

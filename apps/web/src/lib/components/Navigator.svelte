@@ -42,6 +42,8 @@
     onSettings: () => void
     /** Set by the drawer: *Pin as a column* is offered (an icon in the header row). */
     onPin?: () => void
+    /** Bumped when the vault's stored tree folds were rewritten (a rename followed). */
+    foldsEpoch?: number
   }
 
   let {
@@ -56,6 +58,7 @@
     onManage,
     onSettings,
     onPin,
+    foldsEpoch = 0,
   }: Props = $props()
 
   const selectedPath = $derived(workspace.ui.selectedPath ?? null)
@@ -122,6 +125,7 @@
       records={workspace.ui.records}
       selected={selectedPath}
       vaultKey={workspace.room}
+      {foldsEpoch}
       mounts={workspace.ui.mounts}
       rootShared={workspace.ui.linked}
       presenceByRoom={workspace.ui.presenceByRoom}
