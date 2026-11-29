@@ -400,11 +400,11 @@ test('a note dragged out of the navigator lands as a tab, a pane, or inside a gr
   // the run — the shape a drop from the right could not reach before P1.1.
   await tabNamed(page, 'ideas').click({ button: 'right' })
   await page.getByTestId('tab-menu:new-group').click()
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('group-manage')).toHaveCount(0)
   const chip = page.locator('[data-testid^="group-chip:"]').first()
-  await expect(chip).toHaveText(/Edible/)
+  await expect(chip).toHaveText(/Research/)
 
   // Onto the TRAILING half of that grouped tab: inside the group.
   const grouped = (await tabNamed(page, 'ideas').boundingBox())!

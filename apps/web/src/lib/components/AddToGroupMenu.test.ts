@@ -21,7 +21,7 @@ const group = (id: string, name: string, color: Group['color']): Group => ({
   tabIds: [],
   lastActive: 0,
 })
-const OPTIONS = [group('g1', 'Edible', 3), group('g2', '', 5)]
+const OPTIONS = [group('g1', 'Research', 3), group('g2', '', 5)]
 
 afterEach(() => {
   cleanup()
@@ -61,7 +61,7 @@ describe('AddToGroupMenu', () => {
     expect(screen.getByRole('group', { name: t.add_menu.heading() })).toBeInTheDocument()
     // A group with no name yet is listed by the label its chip prints.
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent?.trim())).toEqual([
-      'Edible',
+      'Research',
       t.untitled(),
     ])
     expect(screen.getByLabelText(t.add_menu.label({ name: 'ideas' }))).toBeInTheDocument()

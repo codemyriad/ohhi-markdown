@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { slotsFrom, stripDrop, tabDragSource, zoneBox, type StripSlot } from './pane-drag.js'
 
 /**
- * `[a] ·[chip Edible][b][c]· [d]` — a group over tabs 1 and 2, 100 px tabs,
+ * `[a] ·[chip Research][b][c]· [d]` — a group over tabs 1 and 2, 100 px tabs,
  * an 80 px chip and the 6 px gutter the strip draws either side of a group.
  */
 function strip(folded = false): StripSlot[] {

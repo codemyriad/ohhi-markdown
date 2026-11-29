@@ -163,7 +163,7 @@ test('the tab-group chrome is accessible', async ({ page }) => {
   await page.locator('[data-slot-kind="tab"]').first().click({ button: 'right' })
   await page.getByTestId('tab-menu:new-group').click()
   await expect(page.getByTestId('group-manage')).toBeVisible()
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await expectAccessible(page, 'manage group popover')
   await page.keyboard.press('Escape')
 
@@ -211,7 +211,7 @@ test('the tab-group chrome is accessible', async ({ page }) => {
   await runCommand(page, 'Add tab to a group')
   const picker = page.getByTestId('group-add-menu')
   await expect(picker).toBeVisible()
-  await expect(picker.getByRole('menuitem')).toHaveText(['Edible', 'Drafts'])
+  await expect(picker.getByRole('menuitem')).toHaveText(['Research', 'Drafts'])
   await expectAccessible(page, 'add tab to group menu')
   // Reached from the palette, whose own focus return must not take the
   // keyboard out of the menu: the arrows and Enter still pick a row.

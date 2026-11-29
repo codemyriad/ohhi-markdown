@@ -96,7 +96,7 @@ describe('serialize / normalize', () => {
       ['Myriad', 3, false],
     ])
     expect(activeTab(top)?.path).toBe('Myriad Distribution Push.md')
-    expect(activeTab(paneAt(l, 3))?.path).toBe('Edible/Edible Distribution Push (Aug 2026).md')
+    expect(activeTab(paneAt(l, 3))?.path).toBe('Research/Research Distribution Push (Aug 2026).md')
     expect(l.focus).toBe('bl')
   })
 
@@ -756,7 +756,7 @@ describe('focus, rotate and zoom', () => {
     const zoomed = zoom(l, bl.id)
     expect(zoomed.zoom).toBe(bl.id)
     expect(liveGuidsInput(zoomed)).toEqual([
-      { paneId: bl.id, path: 'Edible/Edible Distribution WIP.md' },
+      { paneId: bl.id, path: 'Research/Research Distribution WIP.md' },
     ])
     expect(liveGuidsInput(zoom(zoomed, null))).toHaveLength(4)
     // A structural op cannot leave a hidden pane zoomed.

@@ -257,7 +257,7 @@ describe('the device-local store has one writer (M2)', () => {
     const restored: Layout | null = loadLayout(VAULT, idGen('r'))
     return {
       onStrip: restored ? panesOf(restored.tree).some((p) => p.groups.length > 0) : false,
-      inList: loadSavedGroups(VAULT).some((g) => g.name === 'Edible'),
+      inList: loadSavedGroups(VAULT).some((g) => g.name === 'Research'),
     }
   }
 
@@ -268,7 +268,7 @@ describe('the device-local store has one writer (M2)', () => {
     const second = p.tabs.find((t) => t.path === 'b.md')!.id
     const id = panes.newGroup(first, p.id)!
     panes.addToGroup(second, id)
-    panes.renameGroup(id, 'Edible')
+    panes.renameGroup(id, 'Research')
     harness.flush()
     return id
   }
@@ -742,7 +742,7 @@ describe('a whole group moves without a pointer (M8)', () => {
     openAll(['a.md', 'b.md'])
     const p = pane()
     const id = panes.newGroup(p.tabs.find((t) => t.path === 'a.md')!.id, p.id)!
-    panes.renameGroup(id, 'Edible')
+    panes.renameGroup(id, 'Research')
     run('workspace.split-right')
     harness.flush()
     const [from, to] = panesOf(panes.layout.tree)
@@ -752,7 +752,7 @@ describe('a whole group moves without a pointer (M8)', () => {
     harness.flush()
     const [after, landed] = panesOf(panes.layout.tree)
     expect(after.groups).toHaveLength(0)
-    expect(landed.groups.map((g) => g.name)).toEqual(['Edible'])
+    expect(landed.groups.map((g) => g.name)).toEqual(['Research'])
   })
 })
 

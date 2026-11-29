@@ -44,14 +44,14 @@ afterEach(() => {
 
 const pane = (): Pane => panesOf(panes.layout.tree)[0]
 
-/** `a  [Edible: b c]  d` — one group in the middle, loose tabs either side. */
+/** `a  [Research: b c]  d` — one group in the middle, loose tabs either side. */
 function stripWithGroup(): string {
   for (const path of FILES) panes.open(path)
   harness.flush()
   const p = pane()
   const id = panes.newGroup(p.tabs.find((x) => x.path === 'b.md')!.id, p.id)!
   panes.addToGroup(pane().tabs.find((x) => x.path === 'c.md')!.id, id)
-  panes.renameGroup(id, 'Edible')
+  panes.renameGroup(id, 'Research')
   harness.flush()
   return id
 }
@@ -67,7 +67,7 @@ describe('TabStrip', () => {
     const lists = screen.getAllByRole('tablist')
     expect(lists.map((el) => el.getAttribute('aria-label'))).toEqual([
       t.list_n({ index: 1, total: 2 }),
-      'Edible',
+      'Research',
       t.list_n({ index: 2, total: 2 }),
     ])
     // The chip is a SIBLING of its group's tablist, never a child of one:
