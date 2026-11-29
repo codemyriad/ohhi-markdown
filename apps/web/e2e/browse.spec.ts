@@ -137,7 +137,8 @@ test('narrow: the path collapses to the nearest folder with every level behind a
   expect(right.x + right.width).toBeLessThanOrEqual(390)
   expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1)
 
-  // The menu lists every level, top first; each opens the browser there.
+  // The menu lists every level, top first: the first is Home, the rest open
+  // the browser there.
   await path(page).getByTestId('path-levels').click()
   const items = page.getByTestId('path-menu').getByRole('menuitem')
   await expect(items).toHaveCount(2)
@@ -145,8 +146,8 @@ test('narrow: the path collapses to the nearest folder with every level behind a
   await expectAccessible(page, 'the collapsed path and its menu')
   await items.first().click()
   await expect(page.getByTestId('path-menu')).toHaveCount(0)
-  await expect(browser(page)).toHaveAttribute('data-folder', '')
-  // At the top there is one level, and nothing to collapse.
+  await expect(page.locator('[data-testid^="empty-tab:"]').first()).toBeVisible()
+  // On Home there is one level, and nothing to collapse.
   await expect(path(page)).toHaveAttribute('data-collapsed', 'false')
   await expectAccessible(page, 'the folder browser on a small screen')
 })
