@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SimClock } from '@ohhi/testkit'
 import { CommandRegistry, type Command } from './commands.js'
 import { createGroupUi } from './group-ui.svelte.js'
-import { activeTab, findPane, panes as panesOf, visibleTabs, type Layout } from './panes.js'
+import { activeTab, findPane, panes as panesOf, stripItems, visibleTabs, type Layout } from './panes.js'
 import { ids as idGen } from './panes.fixture.js'
 import { fakeWorkspace, withPanes, type FakeWorkspace, type PanesHarness } from './panes-shell.fixture.svelte.js'
 import { setDefaultMode } from './read.svelte.js'
@@ -753,6 +753,232 @@ describe('a whole group moves without a pointer (M8)', () => {
     const [after, landed] = panesOf(panes.layout.tree)
     expect(after.groups).toHaveLength(0)
     expect(landed.groups.map((g) => g.name)).toEqual(['Edible'])
+  })
+})
+
+/**
+ * What a drop on a strip DOES once the hit test has named its group
+ * (`navigation-shaping` N2). `stripDrop` is tested on its own; this is the
+ * seam after it — the controller measuring a strip, handing the answer to the
+ * tree, and the tree honouring the explicit group.
+ *
+ * jsdom lays nothing out, so each strip is drawn here from `stripItems` with
+ * the geometry the real one has: 100 px tabs, an 80 px chip, a 6 px gutter
+ * either side of a group, one 30 px strip per pane stacked 100 px apart.
+ */
+describe('a drop on a strip lands in the group the pointer was on (navigation-shaping N2)', () => {
+  type Span = { left: number; right: number }
+
+  /** Draw every pane's strip; answers where each chip (`chip:<id>`) and tab (its path) is. */
+  function drawStrips(): Map<string, Span> {
+    document.body.innerHTML = ''
+    const where = new Map<string, Span>()
+    const strips: { el: HTMLElement; top: number }[] = []
+    const rectOf = (left: number, right: number, top: number): DOMRect => {
+      const r = { left, right, top, bottom: top + 30, width: right - left, height: 30, x: left, y: top }
+      return { ...r, toJSON: () => r } as DOMRect
+    }
+    panesOf(panes.layout.tree).forEach((p, i) => {
+      const top = i * 100
+      const el = document.createElement('section')
+      el.dataset.paneId = p.id
+      const strip = document.createElement('div')
+      strip.setAttribute('data-strip', '')
+      strip.getBoundingClientRect = () => rectOf(0, 1100, top)
+      const scroller = document.createElement('div')
+      scroller.setAttribute('data-strip-tabs', '')
+      scroller.getBoundingClientRect = () => rectOf(0, 1000, top)
+      let x = 0
+      let open: string | null = null
+      for (const item of stripItems(p)) {
+        const gid = item.kind === 'chip' ? item.group.id : (item.group?.id ?? null)
+        // A gutter where a group's shape starts, and another where it ends.
+        if (item.kind === 'chip' || gid !== open) x += open || gid ? 6 : 0
+        open = gid
+        const width = item.kind === 'chip' ? 80 : 100
+        const span = { left: x, right: x + width }
+        x += width
+        const slot = document.createElement('div')
+        slot.dataset.slotIndex = String(item.index)
+        slot.dataset.slotKind = item.kind
+        if (gid) slot.dataset.slotGroup = gid
+        if (item.kind === 'chip') {
+          slot.dataset.slotEnd = String(item.endIndex)
+          slot.dataset.slotFolded = String(item.group.collapsed)
+          where.set(`chip:${item.group.id}`, span)
+        } else if (item.tab.path) {
+          where.set(item.tab.path, span)
+        }
+        slot.getBoundingClientRect = () => rectOf(span.left, span.right, top)
+        scroller.append(slot)
+      }
+      strip.append(scroller)
+      el.append(strip)
+      document.body.append(el)
+      strips.push({ el: strip, top })
+    })
+    document.elementFromPoint = (_x, y) => strips.find((s) => y >= s.top && y <= s.top + 30)?.el ?? null
+    return where
+  }
+
+  const paneOf = (path: string) => panesOf(panes.layout.tree).find((p) => p.tabs.some((t) => t.path === path))!
+  const tabId = (path: string): string => paneOf(path).tabs.find((t) => t.path === path)!.id
+  const members = (groupId: string): (string | null)[] => {
+    const p = panesOf(panes.layout.tree).find((q) => q.groups.some((g) => g.id === groupId))
+    const g = p?.groups.find((x) => x.id === groupId)
+    return (g?.tabIds ?? []).map((id) => p!.tabs.find((t) => t.id === id)!.path)
+  }
+
+  /** Hold a payload, carry it to `x` on the strip of pane `row`, and let go. */
+  function drop(payload: Parameters<PaneShell['beginDrag']>[1], x: number, row = 0): void {
+    const y = row * 100 + 10
+    panes.beginDrag(new MouseEvent('pointerdown', { button: 0, clientX: 500, clientY: 500 }) as unknown as PointerEvent, payload)
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y }))
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y }))
+    harness.flush()
+  }
+  const dropTab = (path: string, x: number, row = 0): void =>
+    drop({ tabIds: [tabId(path)], fromPaneId: paneOf(path).id, groupId: null, label: path, color: null }, x, row)
+
+  /** `[Reading: a b c] d` — or fewer members — with `d.md` focused. */
+  function grouped(paths: string[] = ['a.md', 'b.md', 'c.md']): string {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    const id = panes.newGroup(tabId(paths[0]), pane().id)!
+    for (const path of paths.slice(1)) panes.addToGroup(tabId(path), id)
+    panes.renameGroup(id, 'Reading')
+    harness.flush()
+    return id
+  }
+
+  it('reorders inside a group without leaving it', () => {
+    const id = grouped()
+    const at = drawStrips()
+    // The last member onto the leading half of the first: the head of the group.
+    dropTab('c.md', at.get('a.md')!.left + 10)
+    expect(pathsIn()).toEqual(['c.md', 'a.md', 'b.md', 'd.md'])
+    expect(members(id)).toEqual(['c.md', 'a.md', 'b.md'])
+  })
+
+  it('lets the first and the last tab out through the gutter beside the shape', () => {
+    const id = grouped()
+    let at = drawStrips()
+    // The gutter after the group's last tab: outside, in the same place.
+    dropTab('c.md', at.get('c.md')!.right + 3)
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'c.md', 'd.md'])
+    expect(members(id)).toEqual(['a.md', 'b.md'])
+
+    at = drawStrips()
+    // The gutter before the chip of a group that opens the strip.
+    dropTab('a.md', at.get(`chip:${id}`)!.left - 3)
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'c.md', 'd.md'])
+    expect(members(id)).toEqual(['b.md'])
+    // The strip redraws with the loose tab in front of the shape.
+    expect(drawStrips().get('a.md')!.left).toBeLessThan(drawStrips().get(`chip:${id}`)!.left)
+  })
+
+  it('dissolves a one-tab group when its only tab is dragged out', () => {
+    const id = grouped(['a.md'])
+    const at = drawStrips()
+    dropTab('a.md', at.get('d.md')!.right + 40)
+    expect(pathsIn()).toEqual(['b.md', 'c.md', 'd.md', 'a.md'])
+    // No empty chip is left behind: a group with no tabs is not a group.
+    expect(panes.findGroup(id)).toBeNull()
+    expect(pane().groups).toEqual([])
+  })
+
+  it('joins a tab dropped on the chip at the group’s end, and unfolds a folded group to show it', () => {
+    const id = grouped(['a.md', 'b.md'])
+    let at = drawStrips()
+    dropTab('d.md', at.get(`chip:${id}`)!.left + 2)
+    expect(members(id)).toEqual(['a.md', 'b.md', 'd.md'])
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+
+    // Folded, the chip is the whole shape. A drop on it joins AND unfolds: the
+    // tab was just put somewhere, so it is shown there rather than swallowed.
+    panes.activate(pane().id, tabId('c.md'))
+    panes.toggleGroup(id)
+    harness.flush()
+    expect(panes.findGroup(id)!.collapsed).toBe(true)
+    at = drawStrips()
+    dropTab('c.md', at.get(`chip:${id}`)!.left + 40)
+    expect(members(id)).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+    expect(panes.findGroup(id)!.collapsed).toBe(false)
+    // An unfocused tab dropped on a folded chip unfolds it just the same.
+    panes.removeFromGroup(tabId('a.md'))
+    panes.activate(pane().id, tabId('a.md'))
+    panes.toggleGroup(id)
+    harness.flush()
+    panes.removeFromGroup(tabId('c.md'))
+    harness.flush()
+    at = drawStrips()
+    expect(panes.findGroup(id)!.collapsed).toBe(true)
+    dropTab('c.md', at.get(`chip:${id}`)!.left + 40)
+    expect(members(id)).toContain('c.md')
+    expect(panes.findGroup(id)!.collapsed).toBe(false)
+    expect(activeTab(pane())?.path).toBe('a.md')
+  })
+
+  it('opens a note dragged from the file tree inside the group it was dropped on', () => {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md'])
+    const id = panes.newGroup(tabId('a.md'), pane().id)!
+    panes.addToGroup(tabId('b.md'), id)
+    harness.flush()
+    let at = drawStrips()
+
+    // A note that is not open: a new tab, a member, on the group's first tab's
+    // leading half — so it is the head of the group.
+    panes.hoverExternal(at.get('a.md')!.left + 10, 10)
+    panes.dropExternal('d.md')
+    harness.flush()
+    expect(pathsIn()).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(members(id)).toEqual(['d.md', 'a.md', 'b.md'])
+    expect(activeTab(pane())?.path).toBe('d.md')
+
+    // A note ALREADY open in the pane, loose: it moves into the group rather
+    // than opening twice (R3), at the end because the drop was on the chip.
+    at = drawStrips()
+    panes.hoverExternal(at.get(`chip:${id}`)!.left + 40, 10)
+    panes.dropExternal('c.md')
+    harness.flush()
+    expect(pathsIn()).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(members(id)).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(activeTab(pane())?.path).toBe('c.md')
+  })
+
+  it('puts a group dragged by its chip beside another pane’s group, never inside it', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    const carried = panes.newGroup(tabId('a.md'), pane().id)!
+    panes.addToGroup(tabId('b.md'), carried)
+    panes.renameGroup(carried, 'Reading')
+    run('workspace.split-right')
+    harness.flush()
+    openAll(['c.md', 'd.md'])
+    const there = panes.newGroup(tabId('c.md'), paneOf('c.md').id)!
+    panes.addToGroup(tabId('d.md'), there)
+    panes.renameGroup(there, 'Drafts')
+    harness.flush()
+    expect(panesOf(panes.layout.tree)).toHaveLength(2)
+
+    const at = drawStrips()
+    const from = paneOf('a.md')
+    const group = panes.findGroup(carried)!
+    // Onto the far half of the other pane's group — its tabs, where a single
+    // tab would have joined it.
+    drop(
+      { tabIds: [...group.tabIds], fromPaneId: from.id, groupId: carried, label: 'Reading', color: group.color },
+      at.get('d.md')!.right - 10,
+      1
+    )
+    // The emptied pane closed behind it; both groups arrived whole.
+    expect(panesOf(panes.layout.tree)).toHaveLength(1)
+    expect(pathsIn().filter(Boolean)).toEqual(['c.md', 'd.md', 'a.md', 'b.md'])
+    expect(members(there)).toEqual(['c.md', 'd.md'])
+    const landed = pane().groups.find((g) => g.name === 'Reading')!
+    expect(landed.tabIds.map((id) => pane().tabs.find((t) => t.id === id)!.path)).toEqual(['a.md', 'b.md'])
+    expect(pane().groups.map((g) => g.name).sort()).toEqual(['Drafts', 'Reading'])
   })
 })
 
