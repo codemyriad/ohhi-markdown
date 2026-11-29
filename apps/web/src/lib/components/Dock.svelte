@@ -66,7 +66,8 @@
   import { RAIL_SECTIONS, railForm } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
   import type { ShellLayout } from '../shell-layout.svelte.js'
-  import { COARSE_POINTER, sizeTokenPx } from '../size-tokens.js'
+  import { coarsePointerQuery, sizeTokenPx } from '../size-tokens.js'
+  import { themeState } from '../theme.svelte.js'
   import IconButton from '../ui/IconButton.svelte'
   import { currentInsets } from '../ui/visual-viewport.js'
   import type { Workspace } from '../workspace.svelte.js'
@@ -150,8 +151,15 @@
   }
   let place = $state<Place>({ top: 0, bottom: 0, right: 0, panelTop: 0, panelBottom: 0, compact: false })
 
-  /** The closed strip's width as drawn now: the scale's control inside the strip's padding. */
-  const stripPx = (): number => sizeTokenPx(area, '--ed-size-control', CONTROL_FALLBACK_PX) + STRIP_PAD_PX
+  /**
+   * The scale's control as the stylesheet resolves it where the dock stands.
+   * Read when the effect below starts and when the pointer or the theme
+   * changes — never per measure: reading it adds a probe node, which the
+   * mutation observer would answer with another measure.
+   */
+  let controlPx = CONTROL_FALLBACK_PX
+  /** The closed strip's width as drawn now: the control inside the strip's padding. */
+  const stripPx = (): number => controlPx + STRIP_PAD_PX
 
   function measure(): void {
     if (!area) return
@@ -221,6 +229,9 @@
   $effect(() => {
     if (form !== 'float' || !area) return
     void position
+    // A theme may restate the sizes: a change of theme is a change of the strip's width.
+    void themeState.name
+    controlPx = sizeTokenPx(area, '--ed-size-control', CONTROL_FALLBACK_PX)
     let frame = 0
     const schedule = (): void => {
       cancelAnimationFrame(frame)
@@ -245,15 +256,19 @@
     mutations.observe(area, { childList: true, subtree: true })
     // The pointer changing (a tablet docked, a mouse plugged in) changes the
     // strip's width without resizing anything this observes.
-    const pointer = window.matchMedia(COARSE_POINTER)
-    pointer.addEventListener('change', schedule)
+    const pointer = coarsePointerQuery()
+    const onPointer = (): void => {
+      controlPx = sizeTokenPx(area, '--ed-size-control', CONTROL_FALLBACK_PX)
+      schedule()
+    }
+    pointer?.addEventListener('change', onPointer)
     observeBodies()
     schedule()
     return () => {
       cancelAnimationFrame(frame)
       resize.disconnect()
       mutations.disconnect()
-      pointer.removeEventListener('change', schedule)
+      pointer?.removeEventListener('change', onPointer)
     }
   })
 
