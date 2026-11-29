@@ -268,7 +268,7 @@
   const hasFavourites = $derived((favourites?.items.length ?? 0) > 0)
   const hasGroups = $derived(groupRows.length > 0)
 
-  const row = 'flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left'
+  const row = 'flex w-full items-baseline gap-2 rounded px-2 py-[calc((var(--ed-size-row)-1.25rem)/2)] text-left'
   const pressable = 'hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary'
 </script>
 
@@ -328,14 +328,14 @@
         autocomplete="off"
         spellcheck="false"
         data-testid="{testid}-input"
-        class="w-full {CARD} py-2 pr-3 pl-9 text-sm text-base-content placeholder:text-base-content/70 focus:outline-2 focus:outline-primary"
+        class="min-h-ed-control w-full {CARD} py-2 pr-3 pl-9 text-sm text-base-content placeholder:text-base-content/70 focus:outline-2 focus:outline-primary"
       />
     </div>
     <button
       type="button"
       data-testid="{testid}-new"
       onclick={onNew}
-      class="flex shrink-0 items-center justify-center gap-2 {CARD} px-3 py-2 text-sm font-medium text-base-content {pressable}"
+      class="flex min-h-ed-control shrink-0 items-center justify-center gap-2 {CARD} px-3 py-2 text-sm font-medium text-base-content {pressable}"
     >
       <FilePlus size={16} strokeWidth={1.75} aria-hidden="true" class="text-base-content/70" />
       <span class="truncate @max-[18rem]:sr-only">{t.new_note()}</span>
@@ -393,7 +393,7 @@
             type="button"
             data-testid="{testid}-browse-all"
             onclick={() => browse('')}
-            class="shrink-0 rounded px-1.5 py-0.5 text-xs text-base-content/80 hover:text-base-content {pressable}"
+            class="inline-flex min-h-ed-control shrink-0 items-center rounded px-1.5 text-xs text-base-content/80 hover:text-base-content {pressable}"
           >
             {t.folders.browse_all({ count: ranked.length })}
           </button>
@@ -413,7 +413,7 @@
                 data-testid="{testid}-folder:{folder.path}"
                 title={$LL.web.browse.path.open({ name: folder.name })}
                 onclick={() => browse(folder.path)}
-                class="flex h-full w-full min-w-0 items-start gap-2 {CARD} p-3 text-left {pressable}"
+                class="flex h-full min-h-ed-row w-full min-w-0 items-start gap-2 {CARD} p-3 text-left {pressable}"
               >
                 <Folder size={16} strokeWidth={1.75} aria-hidden="true" class="mt-0.5 shrink-0 text-base-content/70" />
                 <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -457,7 +457,7 @@
                     data-testid="{testid}-group:{entry.row.id}"
                     data-open={entry.row.open ? 'true' : 'false'}
                     onclick={() => groups.openRow(entry.row, paneId)}
-                    class="flex w-full min-w-0 flex-col gap-0.5 rounded px-2 py-1.5 text-left {pressable}"
+                    class="flex w-full min-w-0 flex-col gap-0.5 rounded px-2 py-[calc((var(--ed-size-row)-1.25rem)/2)] text-left {pressable}"
                   >
                     <span class="flex w-full min-w-0 items-center gap-2">
                       <GroupDot color={entry.row.color} />
@@ -484,7 +484,7 @@
                 data-testid="{testid}-groups-all"
                 aria-expanded={groupsOpen}
                 onclick={() => (groupsOpen = !groupsOpen)}
-                class="mx-1 mb-1 rounded px-2 py-1.5 text-left text-xs text-base-content/80 hover:text-base-content {pressable}"
+                class="mx-1 mb-1 rounded px-2 py-[calc((var(--ed-size-control)-1rem)/2)] text-left text-xs text-base-content/80 hover:text-base-content {pressable}"
               >
                 {groupsOpen ? t.fewer() : t.all({ count: groupRows.length })}
               </button>
@@ -503,7 +503,7 @@
           data-testid="{testid}-recent"
           aria-expanded={recentOpen}
           onclick={() => (recentOpen = !recentOpen)}
-          class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left {HEADING} hover:bg-base-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          class="flex min-h-ed-row w-full items-center gap-2 rounded-lg px-3 py-2 text-left {HEADING} hover:bg-base-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         >
           <span class="flex-1">{t.recent()}</span>
           <ChevronDown
@@ -557,7 +557,7 @@
     type="button"
     data-testid="{testid}-{id}"
     {onclick}
-    class="flex w-full min-w-0 items-baseline gap-2 rounded px-2 py-1.5 text-left text-xs text-base-content/80 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+    class="flex w-full min-w-0 items-baseline gap-2 rounded px-2 py-[calc((var(--ed-size-row)-1rem)/2)] text-left text-xs text-base-content/80 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
   >
     <Icon size={14} strokeWidth={1.75} aria-hidden="true" class="shrink-0 self-center text-base-content/70" />
     <span class="shrink-0 font-medium">{label}</span>
