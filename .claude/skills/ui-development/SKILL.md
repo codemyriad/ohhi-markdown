@@ -141,7 +141,17 @@ the **folder browser** — the `browse` view tab (`components/FolderBrowser.svel
 over the pure `lib/folder-browse.ts`), whose argument is the folder and which
 moves between folders in place on the tab's own Back trail
 (`panes.ts` `navigateViewInTab`); crumbs are cut by `folderLevels`
-(`lib/path-names.ts`), which the header's `Breadcrumb` shares. **Every readout bar renders through one
+(`lib/path-names.ts`), which the header's `Breadcrumb` shares. The path's
+first level, the vault's name, is **Home** (`components/Home.svelte`,
+`navigation-shaping` N5; `ViewShell.home`, the `nav.home` command): what a
+tab with no note and no view in it draws — never a view kind, so launch and
+the layout's `views` do not know it. One find-or-create field over quick
+open's provider, a one-row shelf of the top folders ordered by the pure,
+clock-injected `lib/folder-usage.ts` (drawn only where `ViewShell.offersView('browse')`),
+`FavouritesList` with `surface="home"` beside the tab groups (a container
+query on the pane; headings, never landmarks — two panes can both be on
+Home), Recent folded. Its root keeps the launcher's testids
+(`empty-tab:<pane>` and suffixes); its own are `home-*`. **Every readout bar renders through one
 `components/BarItems.svelte`** — the toolbar's three groups and the per-pane
 `StatusBar`'s `spec.bars.statusbar` alike, so the sync state everywhere *is*
 the `sync` readout (`readouts/Sync.svelte`: the Shared view's glyph stroked

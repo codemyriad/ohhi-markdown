@@ -635,6 +635,37 @@ overwritten: an older build shows an empty list and keeps what you add for
 that session only. State and rules:
 `apps/web/src/lib/favourites.svelte.ts`.
 
+**Home.** A tab with no note in it shows Home: a new tab (`Mod+T`), and a pane
+in which nothing is open. Launch does not show it over your tabs — they come
+back as they were. The command `nav.home` (no default key) and the first level
+of the toolbar's folder path (the vault's name) go to the focused pane's Home
+tab, or open one. From the top: one field that filters every note in the vault
+with quick open's own matching — Enter opens the top result, and when nothing
+matches the field offers to create a note of that name at the top of the vault
+(Enter makes it; the caret lands in its text, since it has its name) — with
+*New note* beside it for an untitled one, named in its title as from anywhere
+else. Then a single row of the vault's top-level folders, the most used first;
+a tile opens the folder browser there and *Browse all N* opens it at the top.
+A wide pane draws as many tiles as fit; a narrow one scrolls the row sideways.
+Then your favourites and your tab groups — side by side in a wide pane,
+stacked in a narrow one, by the pane's own width, so a split pane stacks — six
+rows each, then *All N*. A favourite behaves as in the navigator, except that
+a folder opens in the browser. A saved group reopens in the pane; a group
+already open says *Open* and is gone to. Last, *Recent*, folded. The folder
+row and *Browse all* are drawn only where the layout offers the `browse` view;
+so are the file tree's two doors to it, the *Browse* button in its header (the
+folder New note would create in, else the top of the vault) and *Browse this
+folder* in a folder's menu.
+
+"Most used" counts the notes you opened in each top-level folder over the last
+14 days, on this device, per vault (`apps/web/src/lib/folder-usage.ts`,
+localStorage key `editor:folder-usage:<room>`; one small number per folder per
+day, and a day older than the window is dropped on the next write). An open is
+counted where the pane tree puts a note in front of you: a foreground open or
+a followed link. A background open, switching tabs, Back and Forward, a
+reopened group and the tabs restored at launch are not counted. With nothing
+counted the row is in the file tree's order. It is never synced.
+
 **Right-click anything in the tree (2026-09-07).** The context menu replaced
 the old inline row of text buttons, and it is now the only route to sharing:
 
