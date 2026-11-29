@@ -519,9 +519,14 @@ Settings › AI, as `inspector` draws nothing while developer tools are off.
 `path` is the focused note's folders as crumbs (the default layout draws it
 in `toolbar.left`, after `nav`): the vault's name first, then each folder the
 note lives in — never the note's own name. Each crumb opens the folder
-browser (the `browse` view) at that level; on a small screen, or for a deep
-path, it collapses to the nearest folder with every level behind one menu.
-With the folder browser focused it shows the browser's own folder. It is not
+browser (the `browse` view) at that level; on a small screen, or for a path
+more than four levels deep (the vault's name counted), it collapses to the
+nearest folder with every level behind one menu. It is the toolbar's one
+shrinkable item: its names truncate before anything beside it moves, and the
+right-hand group is never pushed out. With the folder browser focused it
+shows the browser's own folder. A layout whose `views` does not offer
+`browse` still draws the levels, as plain text: no crumb opens a view the
+layout took away. It is not
 `breadcrumb`, which is the header layout's line (folders and the note's name,
 a crumb opening a popover about the folder); a layout that lists neither
 draws neither.
@@ -585,7 +590,9 @@ Entries of `views` — the views whose palette commands a layout offers; an empt
 `browse` is the folder browser — one folder shown as a place: its sub-folders
 (each with how many notes are under it), then its notes, as a grid or a list.
 A folder opens in place and Back (`nav.back`) returns to the one before; a
-note opens as it does from the file tree. Its commands are `nav.browse-vault`
+note opens as it does from the file tree. A pane holds one browser: opening
+another folder from a note brings that tab forward and moves it, rather than
+adding a tab. Its commands are `nav.browse-vault`
 (the top of the vault) and `nav.browse-folder` (the open note's folder; from
 a browser, the folder around it). Neither has a default key.
 

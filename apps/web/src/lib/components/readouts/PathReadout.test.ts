@@ -3,7 +3,8 @@ import { getLL } from '@ohhi/i18n'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createLayout, openView } from '../../panes.js'
+import { PRESETS } from '../../layout-spec.js'
+import { createLayout, openView, panes as panesOf } from '../../panes.js'
 import { ids, strip } from '../../panes.fixture.js'
 import type { ReadoutContext } from '../../readouts.js'
 import { fakeViewShell } from '../../readouts.fixture.js'
@@ -20,7 +21,7 @@ afterEach(() => {
 })
 
 /** The readout over one pane: a note open (`note`), a folder browser (`browsing`), or an empty tab. */
-function setup(opts: { note?: string; browsing?: string; small?: boolean } = {}) {
+function setup(opts: { note?: string; browsing?: string; small?: boolean; views?: string[]; ownPane?: boolean } = {}) {
   if (opts.small) setSmallScreenForTest(true)
   const gen = ids()
   const layout =
@@ -30,11 +31,18 @@ function setup(opts: { note?: string; browsing?: string; small?: boolean } = {})
         ? strip(opts.note).l
         : strip().l
   const shell = fakeViewShell()
-  const ctx = { panes: { layout } as unknown as PaneShell, merged: false } as unknown as ReadoutContext
+  const spec = { ...PRESETS.default, ...(opts.views ? { views: opts.views } : {}) }
+  const paneId = panesOf(layout.tree)[0]!.id
+  const ctx = {
+    panes: { layout } as unknown as PaneShell,
+    layout: { spec },
+    merged: false,
+    ...(opts.ownPane ? { pane: { id: paneId, focused: false, lead: false } } : {}),
+  } as unknown as ReadoutContext
   render(PathReadout, { props: { ctx }, context: viewShellContext(shell) })
   const nav = screen.getByRole('navigation', { name: t.label() })
   const levels = (): string[] => within(nav).getAllByRole('listitem').map((li) => li.textContent!.trim())
-  return { shell, nav, levels, user: userEvent.setup() }
+  return { shell, nav, levels, paneId, user: userEvent.setup() }
 }
 
 describe('the path readout (navigation-shaping N4, D5)', () => {
@@ -107,5 +115,33 @@ describe('the path readout (navigation-shaping N4, D5)', () => {
     expect(nav.dataset.collapsed).toBe('true')
     expect(within(nav).getByTestId('path-level:Areas/Projects/Plans/Drafts')).toHaveTextContent('Drafts')
     expect(screen.getByTestId('path-levels')).toHaveAttribute('aria-haspopup', 'menu')
+  })
+})
+
+describe('the path readout where the layout or the bar changes what a level does', () => {
+  it('a layout that does not offer the browser draws the levels as text: no buttons, no menu', () => {
+    const { nav, levels, shell } = setup({ note: 'Projects/Plans/Draft.md', views: ['log', 'shared'] })
+    expect(levels()).toEqual(['Notes', 'Projects', 'Plans'])
+    expect(within(nav).queryAllByRole('button')).toEqual([])
+    expect(screen.getByTestId('path-level:Projects').tagName).toBe('SPAN')
+    expect(shell.browse).not.toHaveBeenCalled()
+  })
+
+  it('…and narrow, the nearest folder alone, still text', () => {
+    const { nav, levels } = setup({ note: 'Projects/Plans/Draft.md', views: ['log'], small: true })
+    expect(levels()).toEqual(['Plans'])
+    expect(within(nav).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByTestId('path-levels')).toBeNull()
+  })
+
+  it('an empty `views` offers every view, the browser included', () => {
+    const { nav } = setup({ note: 'Projects/Draft.md', views: [] })
+    expect(within(nav).getAllByRole('button')).toHaveLength(2)
+  })
+
+  it('in a pane’s own status bar a level acts on that pane, not the focused one', async () => {
+    const { shell, paneId, user } = setup({ note: 'Projects/Draft.md', ownPane: true })
+    await user.click(screen.getByRole('button', { name: 'Projects' }))
+    expect(shell.browse).toHaveBeenLastCalledWith('Projects', { paneId })
   })
 })

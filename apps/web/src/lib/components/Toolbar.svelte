@@ -11,8 +11,11 @@
    * (`FormatBar.svelte`), placed by the host.
    *
    * The centre is centred on the BAR, not on what is left between the ends:
-   * a three-column grid whose ends never shrink below their content and
-   * whose middle gives way first, truncating the title at a narrow width.
+   * a three-column grid whose middle gives way first, truncating the title
+   * at a narrow width. The RIGHT end never shrinks below its content — it
+   * carries the sync readout, which nothing may push out (golden rule 4).
+   * The left end may: its buttons hold their size and its one long item, the
+   * `path` readout, truncates (`navigation-shaping` N4).
    *
    * One tab stop (`role=toolbar`, roving focus — arrows, Home, End).
    * `spec.toolbar.position` only says where the HOST renders this; the bar
@@ -49,10 +52,10 @@
   aria-orientation="horizontal"
   data-testid="toolbar"
   data-position={spec.toolbar.position}
-  class="grid h-9 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 bg-base-100 px-2 text-xs text-base-content/70
+  class="grid h-9 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 bg-base-100 px-2 text-xs text-base-content/70
     {bottom ? 'border-t' : 'border-b'} border-base-300"
 >
-  <div data-testid="toolbar-left" class="flex items-center gap-1">
+  <div data-testid="toolbar-left" class="flex min-w-0 items-center gap-1">
     {#if spec.regions.navigator !== 'off'}
       <IconButton
         label={ctx.layout.treeOpen ? $LL.web.shell.hide_navigator() : $LL.web.shell.show_navigator()}
