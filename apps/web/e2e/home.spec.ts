@@ -34,7 +34,17 @@ const IDEAS = 'notes/ideas.md'
 /** Home in a pane (the first, unless told): its root keeps the launcher's testid, `empty-tab:<pane>`, and says how it is laid out. */
 const home = (page: Page, pane = 0): Locator =>
   panes(page).nth(pane).locator('[data-testid^="empty-tab:"][data-wide]')
-const field = (page: Page, pane = 0): Locator => panes(page).nth(pane).locator('[data-testid$="-input"]')
+/**
+ * A part of Home in a pane, by its testid's suffix: every testid on Home hangs
+ * off the pane's own (`empty-tab:<pane>-shelf`, `…-folder:notes`), so two
+ * panes on Home never share one.
+ */
+const part = (page: Page, suffix: string, pane = 0): Locator =>
+  panes(page).nth(pane).locator(`[data-testid^="empty-tab:"][data-testid$="${suffix}"]`)
+const field = (page: Page, pane = 0): Locator => part(page, '-input', pane)
+/** The field's list has the matcher's answer to what is typed: Enter acts only then. */
+const settled = (page: Page): Promise<void> =>
+  expect(page.getByRole('listbox', { name: 'Results' })).toHaveAttribute('aria-busy', 'false')
 const browser = (page: Page): Locator => page.getByTestId('folder-browser')
 
 /** A folder at the top of the vault, from the tree's own menu — asked for on the tree's empty space, under its rows. */
@@ -58,32 +68,52 @@ test('a new tab shows Home: the field finds a note and fills the tab, or makes t
   await expect(home(page)).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(1)
   await expect(paneTabs(page, { selected: true })).toContainText('Home')
-  await expect(page.getByTestId('home-folder:notes')).toContainText('2 notes')
-  await expect(page.getByTestId('home-nothing-kept')).toBeVisible()
-  await expect(home(page).locator('[data-testid$="-recent"]')).toHaveAttribute('aria-expanded', 'false')
+  await expect(part(page, '-folder:notes')).toContainText('2 notes')
+  await expect(part(page, '-nothing-kept')).toBeVisible()
+  await expect(part(page, '-recent')).toHaveAttribute('aria-expanded', 'false')
+  // Home that merely appears does not take the keyboard.
+  await expect(field(page)).not.toBeFocused()
   await expectAccessible(page, 'Home on a fresh vault')
 
   // Type to find: quick open's matcher, the results in place of everything below.
+  // A note is called exactly this, so it is the one row and nothing offers a second.
   await field(page).fill('ideas')
-  await expect(home(page).locator('[data-testid$="-row"]')).toHaveCount(1)
-  await expect(home(page).locator('[data-testid$="-row"]')).toContainText('ideas')
-  await expect(page.getByTestId('home-folders')).toHaveCount(0)
+  await settled(page)
+  await expect(field(page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(part(page, '-row')).toContainText('ideas')
+  await expect(part(page, '-create')).toHaveCount(0)
+  await expect(part(page, '-folders')).toHaveCount(0)
   await expectAccessible(page, 'Home with results')
+  // Escape clears the field and the sections come back.
+  await field(page).press('Escape')
+  await expect(field(page)).toHaveValue('')
+  await expect(part(page, '-folders')).toBeVisible()
+
+  // A name that only partly matches: the note it matched is the top result,
+  // and the last row would make a note of that name.
+  await field(page).fill('idea')
+  await settled(page)
+  await expect(page.getByRole('option').first()).toContainText('ideas')
+  await expect(page.getByRole('option').last()).toContainText('Create “idea”')
   // Enter opens the top result IN this tab.
   await field(page).press('Enter')
   await expect(tabNamed(page, 'ideas')).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(1)
   await expect(home(page)).toHaveCount(0)
 
-  // A new tab is Home again.
+  // A new tab is Home again, and — asked for — its field has the keyboard.
   await page.keyboard.press('ControlOrMeta+t')
   await expect(paneTabs(page)).toHaveCount(2)
   await expect(home(page)).toBeVisible()
+  await expect(field(page)).toBeFocused()
 
-  // A name nothing matches: the field offers to make it, and Enter does.
-  await field(page).fill('Reading list')
-  const create = home(page).locator('[data-testid$="-create"]')
+  // A name nothing matches: the one row makes it, and Enter does.
+  await page.keyboard.type('Reading list')
+  await settled(page)
+  const create = part(page, '-create')
   await expect(create).toContainText('Create “Reading list”')
+  await expect(create).toHaveAttribute('aria-selected', 'true')
   await expectAccessible(page, 'Home offering to create a note')
   await field(page).press('Enter')
   await expect(page.getByTestId('file-item:Reading list.md')).toBeVisible()
@@ -93,7 +123,7 @@ test('a new tab shows Home: the field finds a note and fills the tab, or makes t
 
   // New note, for a click: an untitled note in this tab, its title asked for.
   await page.keyboard.press('ControlOrMeta+t')
-  await home(page).locator('[data-testid$="-new"]').click()
+  await part(page, '-new').click()
   await expect(page.getByTestId('file-item:untitled-1.md')).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(3)
   await expect(home(page)).toHaveCount(0)
@@ -104,14 +134,14 @@ test('a folder tile opens the browser there, Browse all at the top; the tree has
   await expect(home(page)).toBeVisible()
 
   // A tile: the folder browser at that folder.
-  await page.getByTestId('home-folder:notes').click()
+  await part(page, '-folder:notes').click()
   await expect(browser(page)).toHaveAttribute('data-folder', 'notes')
 
   // Home again, by its command; Browse all opens the top of the vault.
   await runCommand(page, 'Home')
   await expect(home(page)).toBeVisible()
-  await expect(page.getByTestId('home-browse-all')).toHaveText('Browse all 1')
-  await page.getByTestId('home-browse-all').click()
+  await expect(part(page, '-browse-all')).toHaveText('Browse all 1')
+  await part(page, '-browse-all').click()
   await expect(browser(page)).toHaveAttribute('data-folder', '')
 
   // The tree's header: the top of the vault with no New-note folder, then that folder.
@@ -151,44 +181,49 @@ test('a favourite and a saved group are on Home and open from it; side by side w
 
   // The group was the whole strip, so the pane is on Home — with both lists.
   await expect(home(page)).toBeVisible()
-  const favourites = page.getByTestId('home-favourites')
-  const groups = page.getByTestId('home-groups')
-  const saved = page.locator('[data-testid^="home-group:saved:"]')
-  await expect(page.getByTestId(`home-favourite:${IDEAS}`)).toHaveText('ideas')
+  const favourites = part(page, '-favourites')
+  const groups = part(page, '-groups')
+  const saved = panes(page).first().locator('[data-testid*="-group:saved:"]')
+  await expect(part(page, `-favourite:${IDEAS}`)).toHaveText('ideas')
   await expect(saved).toContainText('Research')
   await expect(saved).toContainText('1 note')
   await expect(saved).toContainText('welcome')
-  await expect(page.getByTestId('home-nothing-kept')).toHaveCount(0)
+  await expect(part(page, '-nothing-kept')).toHaveCount(0)
   await expectAccessible(page, 'Home with a favourite and a saved group')
 
-  // Wide: the two lists side by side.
+  // Wide — the pane itself is 40rem or more, whatever the columns beside it take: the two lists side by side.
+  expect((await panes(page).first().boundingBox())!.width).toBeGreaterThanOrEqual(640)
   await expect(home(page)).toHaveAttribute('data-wide', 'true')
   const wideFav = (await favourites.boundingBox())!
   const wideGroups = (await groups.boundingBox())!
   expect(Math.abs(wideFav.y - wideGroups.y)).toBeLessThan(2)
   expect(wideGroups.x).toBeGreaterThan(wideFav.x + wideFav.width - 1)
 
-  // A split pane on the same wide window is narrow: the pane decides, not the window.
+  // A split pane is narrow though the window is not a phone's: the pane
+  // decides, not the window. 1100px less the navigator leaves each half well
+  // under 40rem whether or not the rail's column is open.
   await splitRight(page)
+  await page.setViewportSize({ width: 1100, height: 900 })
+  expect((await panes(page).first().boundingBox())!.width).toBeLessThan(560)
   await expect(home(page, 0)).toHaveAttribute('data-wide', 'false')
   const first = panes(page).first()
-  const narrowFav = (await first.getByTestId('home-favourites').boundingBox())!
-  const narrowGroups = (await first.getByTestId('home-groups').boundingBox())!
+  const narrowFav = (await part(page, '-favourites').boundingBox())!
+  const narrowGroups = (await part(page, '-groups').boundingBox())!
   expect(Math.abs(narrowFav.x - narrowGroups.x)).toBeLessThan(2)
   expect(narrowGroups.y).toBeGreaterThan(narrowFav.y + narrowFav.height - 1)
   await expectAccessible(page, 'Home in two panes, stacked')
 
   // The saved group reopens in the pane it was asked from, and leaves the list.
-  await first.locator('[data-testid^="home-group:saved:"]').click()
+  await first.locator('[data-testid*="-group:saved:"]').click()
   await expect(chips(page).first()).toHaveText(/Research/)
   await expect(tabNamed(page, 'welcome')).toBeVisible()
   // The other pane's Home now lists it as open.
-  const open = panes(page).nth(1).locator('[data-testid^="home-group:open:"]')
+  const open = panes(page).nth(1).locator('[data-testid*="-group:open:"]')
   await expect(open).toHaveAttribute('data-open', 'true')
   await expect(open).toContainText('Open')
 
   // The favourite opens in the pane its row was pressed in.
-  await panes(page).nth(1).getByTestId(`home-favourite:${IDEAS}`).click()
+  await part(page, `-favourite:${IDEAS}`, 1).click()
   await expect(tabNamed(page, 'ideas')).toBeVisible()
   await expect(home(page, 1)).toHaveCount(0)
 })
@@ -204,13 +239,13 @@ test('narrow: the folder shelf is one row that scrolls sideways, the next tile c
   for (const name of ['Archive', 'Projects', 'Reading']) await newTopFolder(page, name)
   await page.getByTestId('toggle-tree').click()
   await expect(page.getByTestId('file-tree')).toHaveCount(0)
-  await expect(page.getByTestId('home-browse-all')).toHaveText('Browse all 4')
+  await expect(part(page, '-browse-all')).toHaveText('Browse all 4')
 
   // A phone's width.
   await page.setViewportSize({ width: 390, height: 780 })
   await expect(home(page)).toHaveAttribute('data-wide', 'false')
 
-  const shelf = page.getByTestId('home-shelf')
+  const shelf = part(page, '-shelf')
   const tiles = shelf.getByRole('button')
   await expect(tiles).toHaveCount(4)
   const box = (await shelf.boundingBox())!

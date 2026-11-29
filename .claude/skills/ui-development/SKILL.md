@@ -145,13 +145,17 @@ moves between folders in place on the tab's own Back trail
 first level, the vault's name, is **Home** (`components/Home.svelte`,
 `navigation-shaping` N5; `ViewShell.home`, the `nav.home` command): what a
 tab with no note and no view in it draws — never a view kind, so launch and
-the layout's `views` do not know it. One find-or-create field over quick
-open's provider, a one-row shelf of the top folders ordered by the pure,
+the layout's `views` do not know it, and never a group's member. One
+find-or-create field — a combobox over quick open's provider, whose list
+(what is created, and when) is the pure `lib/home-field.ts`, decided from
+`ui.files` — a one-row shelf of the top folders ordered by the pure,
 clock-injected `lib/folder-usage.ts` (drawn only where `ViewShell.offersView('browse')`),
-`FavouritesList` with `surface="home"` beside the tab groups (a container
-query on the pane; headings, never landmarks — two panes can both be on
-Home), Recent folded. Its root keeps the launcher's testids
-(`empty-tab:<pane>` and suffixes); its own are `home-*`. **Every readout bar renders through one
+`FavouritesList` with `surface="home"` beside the tab groups (wide from 40rem
+of measured PANE width; headings, never landmarks — two panes can both be on
+Home), Recent folded. `Pane.svelte` keys it on the vault and the tab. Every
+testid hangs off the root's, per pane (`empty-tab:<pane>`, `…-shelf`,
+`…-folder:<path>`). An open is recorded in ONE place, the pane shell's
+`setOpenListener` (Recent, and the usage count when `fresh`). **Every readout bar renders through one
 `components/BarItems.svelte`** — the toolbar's three groups and the per-pane
 `StatusBar`'s `spec.bars.statusbar` alike, so the sync state everywhere *is*
 the `sync` readout (`readouts/Sync.svelte`: the Shared view's glyph stroked
