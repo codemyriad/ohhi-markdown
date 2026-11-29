@@ -132,8 +132,8 @@ describe('TabStrip', () => {
     expect(open.map((s) => s.kind)).toEqual(['tab', 'chip', 'tab', 'tab', 'tab'])
     expect(open[1]).toMatchObject({ kind: 'chip', index: 1, endIndex: 3, groupId: id, folded: false })
     expect(open.filter((s) => s.kind === 'tab').map((s) => s.index)).toEqual([0, 1, 2, 3])
-    // A tab says which group it is in, which is what lets the hit test find
-    // the END of a run and treat its trailing half as the group's tail (P1.1).
+    // A tab says which group it is in, which is what lets the hit test read a
+    // chip and its tabs as ONE shape that a drop anywhere on joins (N2).
     expect(open.filter((s) => s.kind === 'tab').map((s) => s.groupId)).toEqual([null, id, id, null])
 
     cleanup()
@@ -145,6 +145,79 @@ describe('TabStrip', () => {
     // which is what makes "drop anywhere on it" mean "append to that group".
     expect(folded.map((s) => s.kind)).toEqual(['tab', 'chip', 'tab'])
     expect(folded[1]).toMatchObject({ folded: true, index: 1, endIndex: 3 })
+  })
+
+  it('draws a group as one shape: its chip and its tabs inside, loose tabs outside (N2)', () => {
+    const id = stripWithGroup()
+    show()
+    const shape = screen.getByTestId(`group-shape:${id}`)
+    // The chip's slot and the group's tablist are the shape's two children —
+    // still siblings, which is what keeps the chip out of the tablist.
+    expect([...shape.children].map((el) => el.getAttribute('data-slot-kind') ?? el.getAttribute('role'))).toEqual([
+      'chip',
+      'tablist',
+    ])
+    expect(shape).not.toHaveAttribute('role')
+    const inside = [...document.querySelectorAll<HTMLElement>('[data-slot-kind="tab"]')].filter((el) =>
+      shape.contains(el)
+    )
+    expect(inside.map((el) => el.dataset.path)).toEqual(['b.md', 'c.md'])
+    // The shape is painted from the group's own colour slot.
+    expect(shape.getAttribute('style')).toContain(`var(--ed-group-${pane().groups[0].color})`)
+  })
+
+  it('keeps the selected tab inside its group’s shape, marked as a member', () => {
+    const id = stripWithGroup()
+    const p = pane()
+    panes.activate(p.id, p.tabs.find((x) => x.path === 'c.md')!.id)
+    harness.flush()
+    show()
+    const selected = screen.getByRole('tab', { selected: true }).closest<HTMLElement>('[data-slot-kind="tab"]')!
+    expect(screen.getByTestId(`group-shape:${id}`).contains(selected)).toBe(true)
+    // It wears the group's tint (`.group-tab`), never the loose tab's own
+    // background, which is what made it look detached from the group.
+    expect(selected).toHaveClass('group-tab')
+    expect(selected).toHaveAttribute('data-selected', 'true')
+    expect(selected).not.toHaveClass('bg-ed-tab-active-bg')
+  })
+
+  it('folds to a shape that is the chip alone', () => {
+    const id = stripWithGroup()
+    panes.toggleGroup(id)
+    harness.flush()
+    show()
+    const shape = screen.getByTestId(`group-shape:${id}`)
+    expect(shape.querySelector('[role="tablist"]')).toBeNull()
+    expect(shape.querySelector('[data-slot-kind="chip"]')).not.toBeNull()
+  })
+
+  it('lights the whole group while a held tab would join it, and only then', () => {
+    const id = stripWithGroup()
+    const p = pane()
+    const held = p.tabs.find((x) => x.path === 'd.md')!
+    const payload = { tabIds: [held.id], fromPaneId: p.id, groupId: null, label: 'd', color: null }
+    const strip = { kind: 'strip' as const, paneId: p.id, at: 3, x: 0, top: 0, height: 0 }
+    /** The shell with a drag in flight over `groupId` (jsdom has no hit test). */
+    const dragging = (groupId: string | null): PaneShell =>
+      new Proxy(panes, {
+        get: (target, key) =>
+          key === 'drag'
+            ? { payload, x: 0, y: 0, target: { ...strip, groupId } }
+            : Reflect.get(target, key),
+      })
+
+    render(TabStrip, { pane: p, focused: true, panes: dragging(id), uid: 'u' })
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'true')
+    cleanup()
+
+    // Over the strip but outside the group: the shape stays quiet.
+    render(TabStrip, { pane: p, focused: true, panes: dragging(null), uid: 'u' })
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'false')
+    cleanup()
+
+    // No drag at all.
+    show()
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'false')
   })
 
   it('gives focus back to the tab a context menu acted on, not to the body', async () => {

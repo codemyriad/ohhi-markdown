@@ -310,3 +310,47 @@ test('a chip drag moves the whole group — onto an edge, and back onto a strip'
   await expect(chips(page).first()).toHaveText(/Edible/)
   await expect(paneTabs(page)).toHaveCount(3)
 })
+
+test('a tab dropped anywhere on a group joins it, its chip included, and leaves by a drop outside (navigation-shaping N2)', async ({
+  page,
+}) => {
+  await openApp(page, 'groups-drop')
+  await newNote(page, 1)
+  for (const path of [WELCOME, IDEAS, 'untitled-1.md']) {
+    await page.getByTestId(`file-item:${path}`).click()
+  }
+  await expect(paneTabs(page)).toHaveCount(3)
+
+  await tabNamed(page, 'ideas').click({ button: 'right' })
+  await page.getByTestId('tab-menu:new-group').click()
+  await page.getByTestId('group-name').fill('Edible')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('group-manage')).toHaveCount(0)
+
+  // The group is one shape: the chip and its tabs inside, everything else out.
+  const shape = page.locator('[data-testid^="group-shape:"]')
+  const members = shape.locator('[data-slot-kind="tab"]')
+  await expect(shape).toHaveCount(1)
+  await expect(members).toHaveCount(1)
+
+  // Onto the chip's LEADING edge — the drop that used to land outside. It
+  // joins, at the group's end.
+  const chip = (await chips(page).first().boundingBox())!
+  await dragTo(page, tabNamed(page, 'welcome'), chip.x + 3, chip.y + chip.height / 2)
+  await expect(members).toHaveCount(2)
+  await expect(members.nth(1)).toContainText('welcome')
+
+  // Onto the leading half of the group's FIRST tab: inside too, at the head.
+  const first = (await members.first().boundingBox())!
+  await dragTo(page, tabNamed(page, 'untitled-1'), first.x + first.width * 0.2, first.y + first.height / 2)
+  await expect(members).toHaveCount(3)
+  await expect(members.first()).toContainText('untitled-1')
+  await expect(paneTabs(page)).toHaveCount(3)
+
+  // Past the last item is outside every shape: the tab leaves the group.
+  const strip = (await panes(page).first().locator('[data-strip]').boundingBox())!
+  await dragTo(page, tabNamed(page, 'welcome'), strip.x + strip.width - 40, strip.y + strip.height / 2)
+  await expect(members).toHaveCount(2)
+  await expect(shape.locator('[data-slot-kind="tab"]', { hasText: 'welcome' })).toHaveCount(0)
+  await expect(paneTabs(page)).toHaveCount(3)
+})

@@ -4,6 +4,10 @@
    * group's own `--ed-group-N`, its name, and — when the group is folded —
    * how many tabs are behind it.
    *
+   * It is the head of the group's shape (`navigation-shaping` N2): the strip
+   * draws the tinted, outlined box around the chip and the group's tabs, so
+   * the chip itself carries no box of its own — folded, it is the whole shape.
+   *
    * It is a real button with `aria-expanded`, because that is what it does:
    * click folds and unfolds the run to its right. Managing the group is the
    * second gesture — right-click, `Shift+F10` or the context-menu key, the
@@ -79,10 +83,8 @@
     e.preventDefault()
     onManage(group.id)
   }}
-  style="--ed-chip: var(--ed-group-{group.color});
-    background: color-mix(in srgb, var(--ed-chip) 22%, transparent);
-    border: 1px solid color-mix(in srgb, var(--ed-chip) 45%, transparent)"
-  class="my-1 ml-1.5 flex shrink-0 touch-none items-center gap-1.5 rounded-md px-2 text-xs font-medium text-base-content select-none focus-visible:outline-2 focus-visible:outline-primary
+  style="--ed-chip: var(--ed-group-{group.color})"
+  class="group-chip flex shrink-0 touch-none items-center gap-1.5 px-2 text-xs font-medium text-base-content select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
     {lifted ? 'opacity-35' : ''}"
 >
   <GroupDot color={group.color} />
@@ -90,9 +92,15 @@
   {#if group.collapsed}
     <!-- The count stands in for the tabs the fold hid; spelled out for a
          screen reader, since "5" on its own says nothing. -->
-    <span aria-hidden="true" class="font-ed-mono text-[10px] text-base-content/70">
+    <span aria-hidden="true" class="font-ed-mono text-[10px] text-base-content/80">
       {group.tabIds.length}
     </span>
     <span class="sr-only">{t.chip.tabs({ count: group.tabIds.length })}</span>
   {/if}
 </button>
+
+<style>
+  .group-chip:hover {
+    background: color-mix(in srgb, var(--ed-chip) 16%, transparent);
+  }
+</style>

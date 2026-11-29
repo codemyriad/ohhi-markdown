@@ -102,7 +102,10 @@ Colour is never the only channel: `SyncPill.svelte` also carries a `title`, an
 ## Group colours (`--ed-group-1..8`)
 
 The eight colours a **tab group** can be painted in (W2, tab-groups-shaping
-Fork 5-B): a chip's dot, its tint, and the 2 px cap over its tabs. A group
+Fork 5-B): the dot on its chip, and the group's shape in the strip — the
+outline around its chip and tabs, the tint inside it, the deeper tint and the
+2 px cap on its selected tab. Every one of those is the slot's colour mixed
+down with `color-mix`, so there is no second token to keep in step. A group
 stores the slot *number*, never a hex, so switching theme retints every group
 and a device-local group keeps its identity.
 
@@ -164,9 +167,9 @@ painted before the tokens existed, so no built-in theme restates them.
 | `--ed-pane-focus` | `var(--color-primary)` | the focused pane's mark: the strip's bottom inset, and the top edge drawn when two or more panes are on screen. **Must clear 3:1 against `--color-base-100`** (`theme-contract.test.ts`, WCAG 1.4.11) |
 | `--ed-pane-focus-width` | `2px` | both focus marks |
 | `--ed-pane-mode` | `var(--color-accent)` | the outline on the focused pane while a pane mode (`Mod+P`) is live |
-| `--ed-group-cap` | `2px` | the group's colour rule over its tabs |
+| `--ed-group-cap` | `2px` | the colour rule over a group's selected tab |
 | `--ed-strip-bg` | `var(--color-base-200)` | the tab strip |
-| `--ed-tab-active-bg` | `var(--ed-surface)` | the selected tab, so it merges with the page under it |
+| `--ed-tab-active-bg` | `var(--ed-surface)` | the selected tab, so it merges with the page under it; inside a group it is the base the group's tint is mixed over |
 | `--ed-tab-live` | `var(--color-primary)` | the dot on the selected tab |
 
 Not here, on purpose: the **off-focus sync dot** an unfocused pane shows when
