@@ -225,6 +225,22 @@ export interface PaneShell {
    */
   browse(folder: string, target?: BrowseTarget): void
   /**
+   * Home (`navigation-shaping` N5, D5): the tab with no note and no view in
+   * it — what a new tab shows. A pane (the one named, else the focused one)
+   * that already holds one brings it forward; a pane with none gets a new
+   * tab. Either way that pane takes the focus.
+   */
+  home(paneId?: string): void
+  /**
+   * Told each time a note is OPENED into view: a foreground `open` /
+   * `openBeside`, or an in-place `navigate` (a followed link, Home's field,
+   * a new note). Never for a background open, a tab brought forward, Back /
+   * Forward, a reopened group, or the tabs restored at launch — so what the
+   * listener counts is what the person asked to see (`folder-usage.ts`, D8).
+   * One listener; null removes it.
+   */
+  setOpenListener(listener: ((path: string) => void) | null): void
+  /**
    * A COMPANION view beside the focused pane — the harness's Session, which
    * is about the note it was opened from, so the note stays on screen
    * (Chris, 2026-10-15). Already open anywhere → that tab is activated. The
@@ -397,6 +413,10 @@ export function createPanes(
   let cancelSave: (() => void) | null = null
 
   const now = (): number => clock.now()
+
+  /** `PaneShell.setOpenListener`: the one place an open is reported from. */
+  let openListener: ((path: string) => void) | null = null
+  const opened = (path: string): void => openListener?.(path)
 
   /**
    * Pull every live view's cursor and scroll into the tree, before something
@@ -663,12 +683,14 @@ export function createPanes(
     // for), so a foreground open fills it rather than leaving it behind.
     if (!opts.background && p && slot && slot.path === null && !slot.view) {
       commit(tree.navigateInTab(current, slot.id, path, now()))
+      opened(path)
       return
     }
     // Replacing leaves the note on the tab's Back trail: where the view is
     // NOW is what that trail entry keeps, exactly as `navigate` does.
     if (opts.replace && !opts.background) captureLive()
     commit(tree.openPath(current, path, opts, ids, now()))
+    if (!opts.background) opened(path)
   }
 
   const actions = {
@@ -1185,6 +1207,7 @@ export function createPanes(
         return
       }
       commit(tree.splitWithTab(current, current.focus, besideDirOfFocused(), tree.newTab(ids, path), ids))
+      opened(path)
     },
 
     navigate(path, tabId) {
@@ -1194,6 +1217,18 @@ export function createPanes(
       // Back lands on the line the link was followed from (R2.3).
       captureLive()
       commit(tree.navigateInTab(current, t, path, now()))
+      opened(path)
+    },
+
+    home(paneId) {
+      const p = (paneId ? tree.findPane(current, paneId) : null) ?? focused()
+      const held = p.tabs.find((t) => t.path === null && !t.view)
+      if (held) commit(tree.activate(current, p.id, held.id, now()))
+      else newTabIn(p.id)
+    },
+
+    setOpenListener(listener) {
+      openListener = listener
     },
 
     travel(delta) {

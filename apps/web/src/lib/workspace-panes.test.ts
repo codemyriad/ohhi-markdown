@@ -1229,3 +1229,117 @@ describe('the folder browser (navigation-shaping N4)', () => {
     expect(view()).toEqual(['browse', 'Work/Plans'])
   })
 })
+
+describe('Home (navigation-shaping N5, D5)', () => {
+  const isHome = (i = 0): boolean => {
+    const t = activeTab(pane(i))
+    return t !== null && t.path === null && !t.view
+  }
+
+  it('opens a tab from a note, and brings that tab forward the second time', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(3)
+    expect(isHome()).toBe(true)
+
+    const home = activeTab(pane())!.id
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    harness.flush()
+    expect(isHome()).toBe(false)
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(3)
+    expect(activeTab(pane())?.id).toBe(home)
+  })
+
+  it('is where a fresh pane already is: nothing is added', () => {
+    boot()
+    expect(isHome()).toBe(true)
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(1)
+    expect(isHome()).toBe(true)
+  })
+
+  it('acts on the pane named and gives it the focus', () => {
+    boot()
+    openAll(['a.md'])
+    run('workspace.split-right')
+    harness.flush()
+    openAll(['b.md'])
+    const first = pane(0).id
+    expect(panes.layout.focus).toBe(pane(1).id)
+    panes.home(first)
+    harness.flush()
+    expect(panes.layout.focus).toBe(first)
+    expect(isHome(0)).toBe(true)
+    expect(activeTab(pane(1))?.path).toBe('b.md')
+  })
+})
+
+describe('what counts as opening a note (navigation-shaping N5, D8)', () => {
+  let seen: string[]
+  beforeEach(() => {
+    seen = []
+    panes.setOpenListener((path) => seen.push(path))
+  })
+
+  it('a foreground open and an in-place navigation are told; a background open is not', () => {
+    boot()
+    panes.open('a.md')
+    panes.open('b.md', { background: true })
+    panes.navigate('c.md')
+    harness.flush()
+    expect(seen).toEqual(['a.md', 'c.md'])
+  })
+
+  it('a note opened in place of the active one is told', () => {
+    boot()
+    openAll(['a.md'])
+    panes.open('b.md', { replace: true })
+    harness.flush()
+    expect(seen).toEqual(['a.md', 'b.md'])
+  })
+
+  it('bringing a tab forward, Back, and Home are not opens', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.navigate('c.md')
+    harness.flush()
+    seen.length = 0
+    panes.activate(pane().id, pane().tabs[0].id)
+    panes.activate(pane().id, pane().tabs[1].id)
+    panes.travel(-1)
+    panes.home()
+    harness.flush()
+    expect(seen).toEqual([])
+  })
+
+  it('the tabs a vault comes back with are not opens', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    clock.advance(1000)
+    seen.length = 0
+    panes.attach(ws.asWorkspace(), VAULT)
+    harness.flush()
+    expect(pathsIn()).toContain('a.md')
+    expect(seen).toEqual([])
+  })
+
+  it('reopening a saved group is not an open, and no listener is no error', () => {
+    boot()
+    openAll(['a.md'])
+    const groupId = panes.newGroup(activeTab(pane())!.id, pane().id)!
+    panes.closeGroup(groupId)
+    harness.flush()
+    seen.length = 0
+    panes.openSavedGroup(panes.savedGroups[0].id)
+    harness.flush()
+    expect(seen).toEqual([])
+    panes.setOpenListener(null)
+    panes.open('d.md')
+    expect(seen).toEqual([])
+  })
+})
