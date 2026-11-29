@@ -4,6 +4,14 @@
    * assistive tech, a tooltip for the eyes — shown on hover and on keyboard
    * focus alike. With `showLabel` the text sits beside the icon and the
    * tooltip is dropped (it would only repeat the label).
+   *
+   * Its box and glyph are the size scale's (`navigation-shaping` N6):
+   * `--ed-size-control` and `--ed-size-icon`, which grow under a coarse
+   * pointer. A host that is a strip-height row narrows the control for its
+   * subtree (`--ed-size-strip-control`), and a toolbar too narrow for full
+   * widths sets `--ed-control-width`; nothing here knows which bar it is in.
+   * `fixed` takes a button off the scale — the floating bars, whose look is
+   * the same at every pointer.
    */
   import type { LucideIcon } from '@lucide/svelte'
   import type { HTMLButtonAttributes } from 'svelte/elements'
@@ -16,7 +24,10 @@
     icon: LucideIcon
     placement?: Placement
     showLabel?: boolean
+    /** `md`: a glyph 2px larger in the same box. */
     size?: 'sm' | 'md'
+    /** Off the size scale: a 16px (`md`: 18px) glyph in a padded box, whatever the pointer. */
+    fixed?: boolean
     /** Toggle buttons: rendered as `aria-pressed`. */
     pressed?: boolean
     testid?: string
@@ -42,6 +53,7 @@
     placement = 'bottom',
     showLabel = false,
     size = 'sm',
+    fixed = false,
     pressed,
     testid,
     iconClass,
@@ -54,20 +66,29 @@
 
   const base =
     'inline-flex shrink-0 items-center gap-1.5 rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40'
-  const cls = $derived(
-    `${base} ${size === 'sm' ? 'p-1' : 'p-1.5'} ${pressed ? 'bg-base-200 text-base-content' : ''} ${klass}`
+  const box = $derived(
+    fixed
+      ? size === 'sm'
+        ? 'p-1'
+        : 'p-1.5'
+      : `min-h-ed-control min-w-[var(--ed-control-width,var(--ed-size-control))] ${showLabel ? 'px-1.5' : 'justify-center'}`
   )
+  const cls = $derived(`${base} ${box} ${pressed ? 'bg-base-200 text-base-content' : ''} ${klass}`)
+  /** The glyph's attribute size; on the scale the class below decides. */
   const px = $derived(size === 'sm' ? 16 : 18)
+  const glyph = $derived(
+    `${fixed ? '' : size === 'sm' ? 'size-ed-icon shrink-0' : 'size-[calc(var(--ed-size-icon)+2px)] shrink-0'} ${iconClass ?? ''}`
+  )
 </script>
 
 {#if showLabel}
   <button type="button" aria-pressed={pressed} data-testid={testid} class={cls} {...rest}>
-    <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={iconClass} />
+    <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={glyph} />
     <span class="text-xs">{label}</span>
   </button>
 {:else if !tooltip}
   <button type="button" aria-label={label} aria-pressed={pressed} data-testid={testid} class={cls} {...rest}>
-    <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={iconClass} />
+    <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={glyph} />
   </button>
 {:else}
   <Tooltip text={hint ?? label} {placement} portal={tooltipPortal}>
@@ -81,7 +102,7 @@
         class={cls}
         {...rest}
       >
-        <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={iconClass} />
+        <Icon size={px} strokeWidth={1.75} aria-hidden="true" class={glyph} />
       </button>
     {/snippet}
   </Tooltip>
