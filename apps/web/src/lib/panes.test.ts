@@ -46,6 +46,7 @@ import {
   stripItems,
   swapPanes,
   tabOf,
+  TRAIL_MAX,
   travelTab,
   viewTabOf,
   visibleTabs,
@@ -1366,5 +1367,90 @@ describe('the folder browser tab against the vault (navigation-shaping N4)', () 
     const top = openView(createLayout(gen), 'browse', { arg: '' }, gen)
     const restored = normalize(JSON.parse(JSON.stringify(serialize(top))), gen)!
     expect(activeTab(paneAt(restored, 0))).toMatchObject({ view: 'browse', viewArg: '' })
+  })
+})
+
+describe('a trail that visits one place twice (navigation-shaping N4)', () => {
+  /** A browser that walked Projects → the top → Projects, then went Back twice: standing on the FIRST Projects. */
+  function revisited() {
+    const gen = ids('r')
+    let l = openView(createLayout(gen), 'browse', { arg: 'Projects' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    l = navigateViewInTab(l, t, '', 1)
+    l = navigateViewInTab(l, t, 'Projects', 2)
+    l = travelTab(travelTab(l, t, -1), t, -1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Projects', historyAt: 0 })
+    return { l, gen, t }
+  }
+
+  it('keeps its place through a prune, a rename and a delete elsewhere, so Forward still goes on', () => {
+    let { l, gen, t } = revisited()
+    l = prune(l, new Set(['a.md']), gen)
+    expect(tabOf(l, t)?.historyAt).toBe(0)
+    l = rename(l, 'Projects', 'Work', gen)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Work', historyAt: 0 })
+    l = closeUnder(l, 'Elsewhere', gen)
+    expect(tabOf(l, t)?.historyAt).toBe(0)
+    expect(canTravel(tabOf(l, t), 1)).toBe(true)
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: '', historyAt: 1 })
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Work', historyAt: 2 })
+  })
+
+  it('keeps its place through a save and a load', () => {
+    const { l, gen, t } = revisited()
+    const back = normalize(JSON.parse(JSON.stringify(serialize(l))), gen)!
+    expect(tabOf(back, t)).toMatchObject({ view: 'browse', viewArg: 'Projects', historyAt: 0 })
+    expect(tabOf(back, t)?.history.map((w) => w.viewArg)).toEqual(['Projects', '', 'Projects'])
+    expect(canTravel(tabOf(back, t), 1)).toBe(true)
+  })
+
+  it('a note returned to keeps its place the same way', () => {
+    const gen = ids('r')
+    let l = createLayout(gen)
+    const t = paneAt(l, 0).tabs[0].id
+    for (const p of ['a.md', 'b.md', 'a.md']) l = navigateInTab(l, t, p, 1)
+    l = travelTab(travelTab(l, t, -1), t, -1)
+    l = prune(l, new Set(['a.md', 'b.md']), gen)
+    expect(tabOf(l, t)).toMatchObject({ path: 'a.md', historyAt: 0 })
+    // An entry dropped BEFORE where the tab stands moves the position with it.
+    l = travelTab(l, t, 1)
+    l = navigateInTab(l, t, 'c.md', 2)
+    l = travelTab(l, t, -1)
+    expect(trailOf(tabOf(l, t))).toEqual(['a.md', 'b.md', 'c.md'])
+    l = prune(l, new Set(['b.md', 'c.md']), gen)
+    expect(tabOf(l, t)).toMatchObject({ path: 'b.md', historyAt: 0 })
+    expect(canTravel(tabOf(l, t), 1)).toBe(true)
+  })
+
+  it('a stored position that does not match what the tab shows falls back to the last entry that does', () => {
+    const { l, gen, t } = revisited()
+    const raw = JSON.parse(JSON.stringify(serialize(l))) as { tree: { tabs: { historyAt: number }[] } }
+    raw.tree.tabs[0]!.historyAt = 1
+    expect(tabOf(normalize(raw, gen)!, t)?.historyAt).toBe(2)
+  })
+})
+
+describe('the trail is bounded (TRAIL_MAX)', () => {
+  it('a note trail drops its oldest entries, and Back still walks what is left', () => {
+    const gen = ids('c')
+    let l = createLayout(gen)
+    const t = paneAt(l, 0).tabs[0].id
+    for (let i = 0; i < TRAIL_MAX + 10; i++) l = navigateInTab(l, t, `n${i}.md`, i)
+    const trail = trailOf(tabOf(l, t))
+    expect(trail).toHaveLength(TRAIL_MAX)
+    expect(trail[0]).toBe('n10.md')
+    expect(tabOf(l, t)).toMatchObject({ path: `n${TRAIL_MAX + 9}.md`, historyAt: TRAIL_MAX - 1 })
+    expect(tabOf(travelTab(l, t, -1), t)?.path).toBe(`n${TRAIL_MAX + 8}.md`)
+  })
+
+  it('a folder trail is bounded by the same rule', () => {
+    const gen = ids('c')
+    let l = openView(createLayout(gen), 'browse', { arg: '' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    for (let i = 0; i < TRAIL_MAX + 5; i++) l = navigateViewInTab(l, t, `f${i}`, i)
+    expect(tabOf(l, t)?.history).toHaveLength(TRAIL_MAX)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: `f${TRAIL_MAX + 4}`, historyAt: TRAIL_MAX - 1 })
   })
 })

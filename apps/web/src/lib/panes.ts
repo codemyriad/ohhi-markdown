@@ -1375,14 +1375,50 @@ export function navigateInTab(
   })
 }
 
+/**
+ * How many entries a tab's trail keeps. Neither the note trail nor the
+ * folder browser's had a bound, and both are stored with the layout; past
+ * this the oldest entries are dropped, the way a browser forgets the far end
+ * of Back. Fifty is far more than anyone walks back, and small on disk.
+ */
+export const TRAIL_MAX = 50
+
+/**
+ * The ONE place a trail grows: what is ahead of the tab is dropped (a new
+ * turn, the browser rule), `entries` are appended and the tab stands on the
+ * last of them; the oldest go once the trail is longer than `TRAIL_MAX`.
+ */
+function pushTrail(t: Tab, ...entries: Waypoint[]): void {
+  const trail = [...t.history.slice(0, t.historyAt + 1), ...entries]
+  t.history = trail.slice(Math.max(0, trail.length - TRAIL_MAX))
+  t.historyAt = t.history.length - 1
+}
+
+/**
+ * Drop the trail entries `keep` refuses, leaving the tab standing on the
+ * SAME entry when that one stays — by position, never by looking the path
+ * up again, because a trail may hold one place twice (a folder revisited).
+ */
+function filterTrail(t: Tab, keep: (w: Waypoint) => boolean): void {
+  let at = -1
+  const kept: Waypoint[] = []
+  t.history.forEach((w, i) => {
+    if (!keep(w)) return
+    if (i === t.historyAt) at = kept.length
+    kept.push(w)
+  })
+  t.history = kept
+  if (at >= 0) t.historyAt = at
+  fixHistoryAt(t)
+}
+
 /** Move tab `t` (in pane `p`, inside an edit) to `path`, pushing its trail. */
 function navigateIn(d: Layout, p: Pane, t: Tab, path: string, now: number): void {
   // Going somewhere new truncates the forward trail, exactly as a browser's
   // does — and the resume point belongs to the entry being LEFT, so Back
   // lands on the line the link was followed from.
   parkResume(t)
-  t.history = [...t.history.slice(0, t.historyAt + 1), { path, cursor: null, scroll: 0 }]
-  t.historyAt = t.history.length - 1
+  pushTrail(t, { path, cursor: null, scroll: 0 })
   t.path = path
   t.cursor = null
   t.scroll = 0
@@ -1471,10 +1507,8 @@ export function navigateViewInTab(l: Layout, tabId: string, arg: string, now = D
       activateIn(d, p, dup.id, now)
       return
     }
-    let trail = t.history.slice(0, t.historyAt + 1)
-    if (!isViewAt(trail.at(-1), t.view, t.viewArg)) trail = [...trail, viewWaypoint(t.view, t.viewArg)]
-    t.history = [...trail, viewWaypoint(t.view, arg)]
-    t.historyAt = t.history.length - 1
+    const standing = isViewAt(t.history[t.historyAt], t.view, t.viewArg)
+    pushTrail(t, ...(standing ? [] : [viewWaypoint(t.view, t.viewArg)]), viewWaypoint(t.view, arg))
     t.viewArg = arg
     t.cursor = null
     t.scroll = 0
@@ -1489,11 +1523,16 @@ function fixHistoryAt(t: Tab): void {
     t.historyAt = -1
     return
   }
-  // `findLastIndex` needs es2023; the lib target here is older, and the loop is
-  // the same answer: the LAST entry on this path is where the tab is standing.
+  const standsOn = (w: Waypoint | undefined): boolean =>
+    !!w && (t.view ? isViewAt(w, t.view, t.viewArg) : !w.view && t.path !== null && w.path === t.path)
+  // Where the tab says it is, when that entry is what it shows: a trail may
+  // hold one place twice (a folder revisited, a note returned to), and
+  // snapping to the last of them would throw away everything ahead.
+  if (standsOn(t.history[t.historyAt])) return
+  // Otherwise the LAST entry that matches (`findLastIndex` needs es2023; the
+  // lib target here is older, and the loop is the same answer).
   let here = -1
-  if (t.path) for (let i = 0; i < t.history.length; i++) if (t.history[i].path === t.path) here = i
-  if (t.view) for (let i = 0; i < t.history.length; i++) if (isViewAt(t.history[i], t.view, t.viewArg)) here = i
+  for (let i = 0; i < t.history.length; i++) if (standsOn(t.history[i])) here = i
   t.historyAt = here >= 0 ? here : Math.min(Math.max(t.historyAt, 0), t.history.length - 1)
 }
 
@@ -1508,8 +1547,7 @@ export function prune(
       const dead = p.tabs.filter((t) => t.path !== null && !live.has(t.path)).map((t) => t.id)
       if (dead.length) detachTabs(p, dead)
       for (const t of p.tabs) {
-        t.history = t.history.filter((w) => !!w.view || live.has(w.path))
-        fixHistoryAt(t)
+        filterTrail(t, (w) => !!w.view || live.has(w.path))
       }
     }
     closeEmptyPanes(d, ids)
@@ -1564,8 +1602,7 @@ export function closeUnder(l: Layout, prefix: string, ids: () => string = nextId
       const dead = p.tabs.filter((t) => t.path !== null && inside(t.path)).map((t) => t.id)
       if (dead.length) detachTabs(p, dead)
       for (const t of p.tabs) {
-        t.history = t.history.filter((w) => !inside(w.path))
-        fixHistoryAt(t)
+        filterTrail(t, (w) => !inside(w.path))
       }
     }
     closeEmptyPanes(d, ids)
