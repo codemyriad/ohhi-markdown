@@ -32,7 +32,12 @@ export interface Clock {
 export interface SessionEvents {
   onReview?: (review: DivergenceReview) => void
   onReviewCleared?: (guid: string) => void
-  onBreaker?: (paths: string[]) => void
+  /**
+   * A watch batch over the mass-change limit is held. `paths` is the whole
+   * batch; `fresh` names the ones in it that are new files (the rest are
+   * known notes that changed).
+   */
+  onBreaker?: (paths: string[], fresh: string[]) => void
   /** Fired after any reconcile that changed disk or CRDT state. */
   onActivity?: (guid: string, action: string) => void
   /**
@@ -462,19 +467,24 @@ export class VaultSession {
    * One watch batch, split: `known` paths are reconciled, `fresh` files are
    * enrolled. The breaker counts both — an agent's 21 new notes are as much a
    * mass change as a branch switch rewriting 21 old ones.
+   *
+   * A held batch holds its own paths and nothing else: a later batch under
+   * the limit is handled as usual, minus any path already waiting (which
+   * stays held, and is read again at the confirm). Holding everything that
+   * came afterwards froze the folder for as long as the question went
+   * unanswered — a note an agent wrote days later never appeared.
    */
   private async handleWatch(known: string[], fresh: string[]): Promise<void> {
     if (known.length + fresh.length > this.ctx.thresholds.massChangePaths) {
       this.paused = true
       for (const p of known) this.queuedPaths.add(p)
       for (const p of fresh) this.queuedNew.add(p)
-      this.events.onBreaker?.([...known, ...fresh])
+      this.events.onBreaker?.([...known, ...fresh], [...fresh])
       return
     }
     if (this.paused) {
-      for (const p of known) this.queuedPaths.add(p)
-      for (const p of fresh) this.queuedNew.add(p)
-      return
+      known = known.filter((p) => !this.queuedPaths.has(p))
+      fresh = fresh.filter((p) => !this.queuedNew.has(p))
     }
     // A new file is quiesced like a known one before it is enrolled: a writer
     // that is not atomic must not have its first half synced to every peer.

@@ -90,6 +90,16 @@ export interface DocPeer {
 }
 
 /** UI-facing events; every mutation the host must mirror into its view state. */
+/** What a held mass-change batch would do if applied, in files. */
+export interface HeldBatchDetail {
+  /** New files that would be enrolled. */
+  added: number
+  /** Known notes whose file changed and would be reconciled. */
+  changed: number
+  /** Entries that would be removed (a deletion replayed from another device). */
+  removed: number
+}
+
 export interface MountEvents {
   /** Full row list after any folder-map change (sorted by path). */
   onFiles?: (rows: FileRow[]) => void
@@ -165,8 +175,13 @@ export interface MountEvents {
    * (git-branch-switch shape). The batch is HELD until the host calls
    * confirmBreaker() or dismissBreaker(). Unhandled (no listener), it
    * auto-confirms with a console warning (headless parity).
+   *
+   * Called again whenever another batch joins the held one, each time with
+   * EVERYTHING this session holds — the host replaces what it shows, so the
+   * count on screen is the count held. `detail` splits it by what applying
+   * would do.
    */
-  onBreaker?: (paths: string[]) => void
+  onBreaker?: (paths: string[], detail: HeldBatchDetail) => void
   /**
    * Paths changed identity (rename/move, local or remote, incl. every child
    * of a directory move). Hosts MUST re-key per-path state by MOVING the

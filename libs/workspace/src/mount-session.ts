@@ -2508,7 +2508,7 @@ export class MountSession {
       }
     }
     const threshold = this.cfg.thresholds?.massChangePaths ?? DEFAULT_THRESHOLDS.massChangePaths
-    if (rels.length > threshold) this.holdBatch('ghost', [...rels], apply)
+    if (rels.length > threshold) this.holdBatch('ghost', { removed: rels }, apply)
     else await apply()
   }
 
@@ -2877,7 +2877,10 @@ export class MountSession {
           }
           this.events.onPathsRenamed?.(moves)
         },
-        onBreaker: (paths) => this.holdBatch('watch', paths),
+        onBreaker: (paths, fresh) => {
+          const isNew = new Set(fresh)
+          this.holdBatch('watch', { added: fresh, changed: paths.filter((p) => !isNew.has(p)) })
+        },
         onError: (err) => this.pushError(err),
       },
     })
@@ -2886,18 +2889,36 @@ export class MountSession {
   // ---- mass-change breaker (M3): one held batch, watch- or boot-shaped ----
 
   /**
-   * Which machinery holds what is behind the dialog (empty = nothing held).
-   * More than one when a batch arrived while another was held: it joins the
-   * held one rather than raising a second dialog over it, and the one confirm
-   * or dismiss covers every kind here.
+   * Which machinery holds what is waiting (empty = nothing held). More than
+   * one when a batch arrived while another was held: it joins the held one,
+   * and the one confirm or dismiss covers every kind here.
    */
   private heldKinds = new Set<'watch' | 'boot' | 'ghost'>()
   /** The held ghost-replay batch's work (N1) — see replayDeletes. */
   private pendingGhostBatch: (() => Promise<void>) | null = null
-  /** How many paths are held, every joined batch included — what a dismissal logs. */
-  private pendingBatchCount = 0
+  /** What is held, every joined batch included, by what applying would do. */
+  private readonly heldPaths = {
+    added: new Set<string>(),
+    changed: new Set<string>(),
+    removed: new Set<string>(),
+  }
 
-  private holdBatch(kind: 'watch' | 'boot' | 'ghost', paths: string[], apply?: () => Promise<void>): void {
+  private heldCount(): number {
+    return this.heldPaths.added.size + this.heldPaths.changed.size + this.heldPaths.removed.size
+  }
+
+  private clearHeldPaths(): void {
+    this.heldPaths.added.clear()
+    this.heldPaths.changed.clear()
+    this.heldPaths.removed.clear()
+  }
+
+  private holdBatch(
+    kind: 'watch' | 'boot' | 'ghost',
+    batch: { added?: readonly string[]; changed?: readonly string[]; removed?: readonly string[] },
+    apply?: () => Promise<void>
+  ): void {
+    const paths = [...(batch.added ?? []), ...(batch.changed ?? []), ...(batch.removed ?? [])]
     if (kind === 'ghost') {
       const before = this.pendingGhostBatch
       const next = apply ?? null
@@ -2918,12 +2939,27 @@ export class MountSession {
       payload: { count: paths.length },
     })
     if (this.events.onBreaker) {
-      const raised = this.heldKinds.size > 0
       this.heldKinds.add(kind)
-      this.pendingBatchCount += paths.length
-      // One dialog at a time: a second batch is never raised over the first
-      // (which would also strand the first's kind, and its confirm with it).
-      if (!raised) this.events.onBreaker(paths)
+      for (const p of batch.added ?? []) this.heldPaths.added.add(p)
+      for (const p of batch.changed ?? []) this.heldPaths.changed.add(p)
+      for (const p of batch.removed ?? []) this.heldPaths.removed.add(p)
+      // A known note waiting here differs from its file until the confirm:
+      // its record says so (golden rule 4), never "matches" by default.
+      for (const p of batch.changed ?? []) {
+        const guid = this.guidFor(p)
+        if (guid) void this.refreshDiskMatch(p, guid).catch((err) => this.pushError(err))
+      }
+      // One held batch per session: a batch that arrives while another is
+      // held joins it (one confirm covers every kind), and the host is told
+      // the whole held list again so what it shows is what is held.
+      this.events.onBreaker(
+        [...this.heldPaths.added, ...this.heldPaths.changed, ...this.heldPaths.removed],
+        {
+          added: this.heldPaths.added.size,
+          changed: this.heldPaths.changed.size,
+          removed: this.heldPaths.removed.size,
+        }
+      )
     } else {
       // No host affordance (headless/tests): keep the historical auto-confirm.
       console.warn('[workspace] mass-change breaker tripped — auto-confirming', paths)
@@ -2937,7 +2973,7 @@ export class MountSession {
   async confirmBreaker(): Promise<void> {
     const kinds = new Set(this.heldKinds)
     this.heldKinds.clear()
-    this.pendingBatchCount = 0
+    this.clearHeldPaths()
     // The watch queue first: confirming a boot batch restarts the session.
     if (kinds.has('watch')) await this.sessionRef?.confirmPendingBatch()
     if (kinds.has('ghost')) await this.confirmGhostBatch()
@@ -2948,18 +2984,17 @@ export class MountSession {
   dismissBreaker(): void {
     const kinds = new Set(this.heldKinds)
     this.heldKinds.clear()
-    // The log keeps what the dialog's "Not now" let go of (info, like the
-    // hold: the dialog was its surface).
+    // The log keeps what was let go of (info, like the hold).
     if (kinds.size > 0) {
       this.logEvent({
         kind: 'breaker.dismissed',
         level: 'info',
         scope: this.scopeFor(),
         actor: { kind: kinds.size === 1 && kinds.has('ghost') ? 'app' : 'disk' },
-        payload: { count: this.pendingBatchCount },
+        payload: { count: this.heldCount() },
       })
     }
-    this.pendingBatchCount = 0
+    this.clearHeldPaths()
     if (kinds.has('watch')) this.sessionRef?.dismissPendingBatch()
     if (kinds.has('boot')) this.dismissBootBatch()
     // Dismissing a ghost batch keeps the mount's files: the parent keys were
@@ -3365,7 +3400,7 @@ export class MountSession {
     if (held) {
       this.pendingBootBatch = { additions: additions.map((s) => s.path), changed }
       this.pendingBootAdditions = new Set(this.pendingBootBatch.additions)
-      this.holdBatch('boot', touched)
+      this.holdBatch('boot', { added: this.pendingBootBatch.additions, changed })
       // Unchanged docs still reconcile below (doc-ahead-of-LCA is our own
       // durable state, not an external change — safe while the batch is held).
       await this.reconcileKnown(new Set(changed))
