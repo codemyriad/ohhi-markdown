@@ -9,7 +9,7 @@
  * `notes/ideas.md` and the binary `notes/img.png`.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { appUrl, dismissToasts, expectAccessible, openByQuickOpen, paneTabs, seedProvider } from './fixtures.js'
+import { appUrl, dismissToasts, expectAccessible, openByQuickOpen, paneTabs, runCommand, seedProvider } from './fixtures.js'
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Note toolbar' })
 const path = (page: Page) => toolbar(page).getByTestId('path')
@@ -45,8 +45,9 @@ test('the path opens the browser; a folder goes in place, Back returns, a note o
   await expect(path(page).getByTestId('path-level:notes')).toHaveAttribute('aria-current', 'page')
   await expectAccessible(page, 'the folder browser, grid')
 
-  // The vault's name goes to the top IN PLACE: still two tabs.
-  await path(page).getByTestId('path-level:').click()
+  // Up goes to the top IN PLACE: still two tabs. (The vault's name in the
+  // path is Home since N5 — `home.spec.ts`.)
+  await page.getByTestId('browse-up').click()
   await expect(browser(page)).toHaveAttribute('data-folder', '')
   await expect(paneTabs(page)).toHaveCount(2)
   await expect(page.getByTestId('browse-folder:notes')).toContainText('2 notes')
@@ -85,8 +86,8 @@ test('the path opens the browser; a folder goes in place, Back returns, a note o
   await expect(paneTabs(page, { selected: true })).toContainText('ideas')
   await expect(path(page).getByTestId('path-level:notes')).not.toHaveAttribute('aria-current', 'page')
 
-  // From the note, another crumb reuses the pane's browser tab: never a second one.
-  await path(page).getByTestId('path-level:').click()
+  // From the note, a browse command reuses the pane's browser tab: never a second one.
+  await runCommand(page, 'Browse the vault')
   await expect(browser(page)).toHaveAttribute('data-folder', '')
   await expect(paneTabs(page)).toHaveCount(3)
   await expect(page.getByTestId('editor-area').getByTestId('folder-browser')).toHaveCount(1)
