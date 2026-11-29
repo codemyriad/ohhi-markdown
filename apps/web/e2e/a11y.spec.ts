@@ -423,9 +423,14 @@ test('the palette, a dialog, a menu and settings are accessible', async ({ page 
 
   // The vault picker (`vault.switch`, navigation-shaping N7): the palette in
   // its `vaults` mode, with *Manage vaults…* as its last row.
-  await runCommand(page, 'Switch vault')
+  // Run by its id, not by where its title ranks in the palette; and scanned
+  // with whatever rows this session's registry gives it — only the last row
+  // is certain.
+  await page.keyboard.press('ControlOrMeta+Shift+p')
+  await page.getByTestId('command-palette-input').fill('vault')
+  await page.locator('[data-testid="command-palette-row"][data-row-id="vault.switch"]').click()
   await expect(page.getByTestId('vault-picker-input')).toBeVisible()
-  await expect(page.locator('[data-testid="vault-picker-row"][data-row-id=":manage"]')).toBeVisible()
+  await expect(page.getByTestId('vault-picker-row').last()).toHaveAttribute('data-row-id', ':manage')
   await expectAccessible(page, 'vault picker')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('vault-picker-input')).toHaveCount(0)

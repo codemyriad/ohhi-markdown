@@ -2,7 +2,7 @@
   "changes": [
     {
       "packageName": "@ohhi/web",
-      "comment": "Switching vault has commands: *Switch vault…* (`vault.switch`) opens a picker of the vaults on this device — the open one first, then the most recently opened, each saying where it lives — *Switch to the last vault* (`vault.last`) goes back to the one before, and every other vault has its own *Open vault: …* command (`vault.open:<room>`). None has a default key; all can be bound in a keymap file or in Settings › Keys. The navigator's vault menu lists vaults in the same order with the same second line. Each open is written to the vault's Log with how long it took.",
+      "comment": "Switching vault has commands: *Switch vault…* (`vault.switch`) opens a picker of the vaults on this device — the open one first, then the most recently opened, each saying where it lives — *Switch to the last vault* (`vault.last`) goes back to the one before, and every vault has its own *Open vault: …* command (`vault.open:<room>`). None has a default key; all can be bound in a keymap file or in Settings › Keys. The keymap schema (`spec/ohhi.keymap.v1.schema.json`) now also accepts `vault.open:<room>` keys; a tool pinned to the previous schema file rejects them. The navigator's vault menu lists vaults in the same order with the same second line. Each open is written to the vault's Log with how long it took. Leaving a vault now writes the notes being edited to their files before it closes, and a switch that fails or is cancelled leaves the open vault's quick open, search and links working.",
       "type": "minor"
     }
   ],

@@ -306,11 +306,13 @@ Bind `template.insert` instead.
 `vault.switch` opens a picker of the vaults this device knows (the open one
 first, then the most recently opened; type to filter; *Manage vaults…* at the
 end), `vault.last` goes back to the vault that was open before this one — the
-back-and-forth key — and every other vault has a command of its own,
+back-and-forth key — and every vault has a command of its own,
 `vault.open:<room>`, listed in the palette as *Open vault: <its name>*. That
 last id is not in the list below, because the set of vaults is this device's,
 but it is stable — the room is the vault's own id — so a keymap file may bind
-it, and the schema accepts it:
+it, and the schema accepts it. `spec/ohhi.keymap.v1.schema.json` gained that
+key shape with these commands: a tool pinned to the schema file from before
+them rejects a `vault.open:<room>` key, though the app loads it.
 
 ```json
 {
@@ -327,7 +329,13 @@ it, and the schema accepts it:
 Settings › Keys lists each vault's command by name, so recording a key there
 writes the id for you. A key bound to a vault that this device does not hold
 does nothing. A vault's own command is never a bar item in a layout: a
-layout file travels with a vault, the list of vaults does not.
+layout file travels with a vault, the list of vaults does not. The second
+line of a vault's row says where it lives and, for a folder someone shared
+that you opened as a vault, *shared with you* — only what this device's
+list of vaults holds for certain.
+
+Leaving a vault writes the notes you were editing to their files first, so
+a switch never leaves the last second of typing out of the markdown.
 
 ---
 
