@@ -430,7 +430,7 @@
     clock: realClock,
     openPath: (path, opts) => openPath(path, opts),
     openView: (id, arg) => openView(id, arg),
-    browse: (folder, tabId) => panes.browse(folder, tabId),
+    browse: (folder, target) => panes.browse(folder, target),
     vaultName: () => currentVaultName,
     runCommand: (id) => {
       const command = nav.registry.get(id)

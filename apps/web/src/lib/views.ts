@@ -24,6 +24,7 @@ import type { ShellSpec } from './layout-spec.js'
 import { VIEW_KINDS, type Tab, type TabView } from './panes.js'
 import { splitPath } from './path-names.js'
 import { realClock } from './real-clock.js'
+import type { BrowseTarget } from './workspace-panes.svelte.js'
 import type { Workspace } from './workspace.svelte.js'
 import FolderBrowser from './components/FolderBrowser.svelte'
 import Inspector from './components/Inspector.svelte'
@@ -68,12 +69,12 @@ export interface ViewShell {
   openView(id: TabView, arg?: string): void
   /**
    * The folder browser at `folder` ('' = the top of the vault;
-   * `navigation-shaping` N4): a browser already in hand — `tabId`'s, else the
-   * focused tab — goes there in place and keeps the folder it left on its
-   * Back trail; from anywhere else it opens as a tab (`PaneShell.browse`).
-   * `openView('browse', folder)` says the same.
+   * `navigation-shaping` N4): a browser already in hand — the tab named, else
+   * one the pane (named, else focused) already holds — goes there in place
+   * and keeps the folder it left on its Back trail; a pane with none gets a
+   * tab (`PaneShell.browse`). `openView('browse', folder)` says the same.
    */
-  browse(folder: string, tabId?: string): void
+  browse(folder: string, target?: BrowseTarget): void
   /** The open vault's name, as the page's heading and the navigator say it. */
   vaultName(): string
   /**

@@ -19,8 +19,9 @@
    */
   import { ArrowUp, File, FileText, Folder, LayoutGrid, List, Table2 } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
-  import { browseLayout, setBrowseLayout } from '../config.js'
-  import { folderContents, nearestFolder, type BrowseFile, type BrowseLayout } from '../folder-browse.js'
+  import { untrack } from 'svelte'
+  import { browsePref } from '../browse-layout.svelte.js'
+  import { folderContents, nearestFolder, type BrowseFile } from '../folder-browse.js'
   import { parentFolder, splitPath } from '../path-names.js'
   import { buildTree } from '../tree-model.js'
   import IconButton from '../ui/IconButton.svelte'
@@ -39,13 +40,34 @@
   /** Where *Up* goes; from a folder that is not there, the nearest one that is. */
   const up = $derived(contents.exists ? parentFolder(folder) : nearestFolder(tree, folder))
 
-  let layout = $state<BrowseLayout>(browseLayout())
-  function choose(next: BrowseLayout): void {
-    layout = next
-    setBrowseLayout(next)
-  }
+  /** One value for every browser on screen, kept on the device (`browse-layout.svelte.ts`). */
+  const layout = $derived(browsePref.layout)
 
-  const go = (to: string): void => shell?.browse(to, tab.id)
+  const go = (to: string): void => shell?.browse(to, { tabId: tab.id })
+
+  /**
+   * A folder change is a new place in the same tab: start at its top, and
+   * put the keyboard on its name. The control that was pressed is gone with
+   * the folder it belonged to, so without this the focus falls to the page.
+   * Only when the focus was in here (or already lost): Back pressed in the
+   * toolbar keeps the toolbar's focus.
+   */
+  let scroller = $state<HTMLElement | null>(null)
+  let heading = $state<HTMLElement | null>(null)
+  let shownFolder: string | null = null
+  $effect(() => {
+    const next = folder
+    const first = shownFolder === null
+    const moved = shownFolder !== next
+    shownFolder = next
+    if (first || !moved) return
+    untrack(() => {
+      if (!scroller) return
+      scroller.scrollTop = 0
+      const active = document.activeElement
+      if (!active || active === document.body || scroller.contains(active)) heading?.focus({ preventScroll: true })
+    })
+  })
   const open = (file: BrowseFile, e: MouseEvent): void =>
     shell?.openPath(file.path, { background: e.metaKey || e.ctrlKey })
 
@@ -70,6 +92,7 @@
   data-folder={folder}
   data-layout={layout}
   aria-labelledby={titleId}
+  bind:this={scroller}
   class="h-full min-h-0 overflow-y-auto bg-base-200 text-sm text-base-content"
 >
   <div class="mx-auto flex max-w-5xl flex-col gap-4 p-4">
@@ -82,7 +105,13 @@
           onclick={() => go(up)}
         />
       {/if}
-      <h2 id={titleId} data-testid="browse-title" class="m-0 mr-auto min-w-0 truncate text-base font-semibold">
+      <h2
+        id={titleId}
+        bind:this={heading}
+        tabindex="-1"
+        data-testid="browse-title"
+        class="m-0 mr-auto min-w-0 truncate rounded text-base font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+      >
         {nameOf(folder)}
       </h2>
       <div role="group" aria-label={t.layout()} class="flex shrink-0 items-center gap-0.5">
@@ -91,14 +120,14 @@
           icon={LayoutGrid}
           pressed={grid}
           testid="browse-layout:grid"
-          onclick={() => choose('grid')}
+          onclick={() => (browsePref.layout = 'grid')}
         />
         <IconButton
           label={t.list()}
           icon={List}
           pressed={!grid}
           testid="browse-layout:list"
-          onclick={() => choose('list')}
+          onclick={() => (browsePref.layout = 'list')}
         />
       </div>
     </header>
@@ -121,8 +150,9 @@
       <p data-testid="browse-empty" class="m-0 text-base-content/80">{t.empty()}</p>
     {:else}
       {#if contents.folders.length > 0}
-        <section aria-labelledby="{titleId}:folders">
-          <h3 id="{titleId}:folders" class={sectionHeading}>{t.folders()}</h3>
+        <!-- A heading, not a landmark: a region named "Notes" inside a folder named "notes" is two landmarks of one name. -->
+        <div>
+          <h3 class={sectionHeading}>{t.folders()}</h3>
           <ul data-testid="browse-folders" class={listClass}>
             {#each contents.folders as entry (entry.path)}
               <li class="min-w-0">
@@ -141,11 +171,11 @@
               </li>
             {/each}
           </ul>
-        </section>
+        </div>
       {/if}
       {#if contents.files.length > 0}
-        <section aria-labelledby="{titleId}:notes">
-          <h3 id="{titleId}:notes" class={sectionHeading}>{t.notes()}</h3>
+        <div>
+          <h3 class={sectionHeading}>{t.notes()}</h3>
           <ul data-testid="browse-notes" class={listClass}>
             {#each contents.files as entry (entry.path)}
               <li class="min-w-0">
@@ -175,7 +205,7 @@
               </li>
             {/each}
           </ul>
-        </section>
+        </div>
       {/if}
     {/if}
   </div>

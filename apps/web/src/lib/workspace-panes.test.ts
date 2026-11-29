@@ -1175,10 +1175,49 @@ describe('the folder browser (navigation-shaping N4)', () => {
     const browser = activeTab(pane())!.id
     openAll(['a.md'])
     expect(activeTab(pane())?.path).toBe('a.md')
-    panes.browse('Reading', browser)
+    panes.browse('Reading', { tabId: browser })
     harness.flush()
     expect(pane().tabs).toHaveLength(2)
     expect(activeTab(pane())).toMatchObject({ id: browser, view: 'browse', viewArg: 'Reading' })
+  })
+
+  it('from a note, a second folder reuses the pane’s browser tab instead of opening another', () => {
+    boot()
+    openAll(['a.md'])
+    panes.browse('Projects')
+    harness.flush()
+    const browser = activeTab(pane())!.id
+    // Back on the note, then another crumb.
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    harness.flush()
+    expect(activeTab(pane())?.path).toBe('a.md')
+    panes.browse('Reading')
+    harness.flush()
+    expect(pane().tabs.filter((t) => t.view === 'browse')).toHaveLength(1)
+    expect(activeTab(pane())).toMatchObject({ id: browser, view: 'browse', viewArg: 'Reading' })
+    // The folder it left is one Back away.
+    panes.travel(-1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects'])
+    // The same folder again only brings the tab forward.
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    panes.browse('Projects')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(activeTab(pane())?.id).toBe(browser)
+  })
+
+  it('a pane named gets the browser, whichever pane has the focus', () => {
+    boot()
+    openAll(['a.md'])
+    run('workspace.split-right')
+    harness.flush()
+    const [left, right] = panesOf(panes.layout.tree)
+    panes.focusPane(right!.id)
+    panes.browse('Projects', { paneId: left!.id })
+    harness.flush()
+    expect(activeTab(pane(0))).toMatchObject({ view: 'browse', viewArg: 'Projects' })
+    expect(pane(1).tabs.some((t) => t.view === 'browse')).toBe(false)
   })
 
   it('follows a folder renamed while it is open', () => {

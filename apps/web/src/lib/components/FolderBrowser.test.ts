@@ -4,6 +4,8 @@ import type { FileRow } from '@ohhi/workspace'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { tick } from 'svelte'
+import { resetBrowsePrefForTest } from '../browse-layout.svelte.js'
 import { browseLayout } from '../config.js'
 import type { Tab } from '../panes.js'
 import { fakeViewShell } from '../readouts.fixture.js'
@@ -18,6 +20,7 @@ beforeEach(() => useMemStorage())
 afterEach(() => {
   cleanup()
   dropStorage()
+  resetBrowsePrefForTest()
 })
 
 const text = (path: string): FileRow => ({ path, guid: `g:${path}`, kind: 'text' })
@@ -76,9 +79,9 @@ describe('the folder browser (navigation-shaping N4)', () => {
   it('a folder goes in place, in this tab; Up goes to the folder around it', async () => {
     const { shell, user } = setup('Projects')
     await user.click(screen.getByTestId('browse-folder:Projects/Plans'))
-    expect(shell.browse).toHaveBeenLastCalledWith('Projects/Plans', 't1')
+    expect(shell.browse).toHaveBeenLastCalledWith('Projects/Plans', { tabId: 't1' })
     await user.click(screen.getByRole('button', { name: t.up({ name: 'Notes' }) }))
-    expect(shell.browse).toHaveBeenLastCalledWith('', 't1')
+    expect(shell.browse).toHaveBeenLastCalledWith('', { tabId: 't1' })
   })
 
   it('a note opens as a tree row opens it; Mod+click in the background', async () => {
@@ -117,6 +120,50 @@ describe('the folder browser (navigation-shaping N4)', () => {
     expect(screen.getByTestId('folder-browser').dataset.layout).toBe('list')
   })
 
+  it('two browsers share the choice at once, without a remount', async () => {
+    const { user } = setup('Projects')
+    setup('Reading')
+    const [first, second] = screen.getAllByTestId('folder-browser')
+    await user.click(within(second!).getByRole('button', { name: t.list() }))
+    expect(first!.dataset.layout).toBe('list')
+    expect(second!.dataset.layout).toBe('list')
+  })
+
+  it('a folder change starts at the top with the keyboard on the folder’s name', async () => {
+    const { view, user } = setup('Projects')
+    const section = screen.getByTestId('folder-browser')
+    section.scrollTop = 240
+    const pressed = screen.getByTestId('browse-folder:Projects/Plans')
+    await user.click(pressed)
+    expect(pressed).toHaveFocus()
+    // The shell moves the tab; the button that was pressed goes with its folder.
+    await view.rerender({
+      workspace: { ui: { files: FILES } } as unknown as Workspace,
+      tab: { id: 't1', path: null, view: 'browse', viewArg: 'Projects/Plans' } as Tab,
+    })
+    await tick()
+    const heading = screen.getByRole('heading', { level: 2 })
+    expect(heading).toHaveTextContent('Plans')
+    expect(heading).toHaveAttribute('tabindex', '-1')
+    expect(heading).toHaveFocus()
+    expect(section.scrollTop).toBe(0)
+  })
+
+  it('a folder change driven from outside (Back in the toolbar) leaves the focus where it is', async () => {
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    const { view } = setup('Projects/Plans')
+    outside.focus()
+    await view.rerender({
+      workspace: { ui: { files: FILES } } as unknown as Workspace,
+      tab: { id: 't1', path: null, view: 'browse', viewArg: 'Projects' } as Tab,
+    })
+    await tick()
+    expect(screen.getByTestId('browse-title')).toHaveTextContent('Projects')
+    expect(outside).toHaveFocus()
+    outside.remove()
+  })
+
   it('an empty folder says so', () => {
     setup('Projects/Empty')
     expect(screen.getByTestId('browse-empty')).toHaveTextContent(t.empty())
@@ -129,7 +176,7 @@ describe('the folder browser (navigation-shaping N4)', () => {
     expect(missing).toHaveTextContent(t.missing.title())
     expect(missing).toHaveTextContent('Projects/Gone/Deeper')
     await user.click(within(missing).getByRole('button', { name: t.missing.up({ name: 'Projects' }) }))
-    expect(shell.browse).toHaveBeenLastCalledWith('Projects', 't1')
+    expect(shell.browse).toHaveBeenLastCalledWith('Projects', { tabId: 't1' })
   })
 
   it('follows the file list: a note that arrives is listed', async () => {

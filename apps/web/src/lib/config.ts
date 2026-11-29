@@ -791,7 +791,7 @@ export function browseLayout(): BrowseLayout {
 
 export function setBrowseLayout(layout: BrowseLayout): void {
   const cfg = loadConfig()
-  cfg.browse = { layout }
+  cfg.browse = { ...cfg.browse, layout }
   save(cfg)
 }
 

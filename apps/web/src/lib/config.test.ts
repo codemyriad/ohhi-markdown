@@ -262,6 +262,12 @@ describe('the folder browser’s layout (navigation-shaping N4)', () => {
     seed('editor:config', { ...loadConfig(), browse: { layout: 'board' } })
     expect(browseLayout()).toBe('grid')
   })
+
+  it('writes its own field and leaves the rest of `browse` alone', () => {
+    seed('editor:config', { ...loadConfig(), browse: { layout: 'grid', later: 1 } })
+    setBrowseLayout('list')
+    expect(loadConfig().browse).toEqual({ layout: 'list', later: 1 })
+  })
 })
 
 describe('typing aids (Settings › Editor)', () => {

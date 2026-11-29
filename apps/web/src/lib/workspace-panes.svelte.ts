@@ -171,6 +171,12 @@ export interface DragState {
   target: DropTarget | null
 }
 
+/** Which browser `PaneShell.browse` means: a tab, or a pane; neither → the focused pane. */
+export interface BrowseTarget {
+  tabId?: string
+  paneId?: string
+}
+
 export interface PaneShell {
   readonly layout: Layout
   readonly savedGroups: readonly SavedGroup[]
@@ -209,12 +215,15 @@ export interface PaneShell {
   openView(view: TabView, arg?: string): void
   /**
    * The folder browser at `folder` ('' = the top of the vault;
-   * `navigation-shaping` N4). A browser already in hand — the tab named, else
-   * the focused pane's active tab — goes there IN PLACE, the folder it leaves
-   * staying on that tab's Back trail (`panes.ts` `navigateViewInTab`); from
-   * anywhere else it opens as a `browse` tab, as `openView` does.
+   * `navigation-shaping` N4). A browser already in hand goes there IN PLACE,
+   * the folder it leaves staying on that tab's Back trail (`panes.ts`
+   * `navigateViewInTab`): the tab named, else the pane's active tab when it
+   * is a browser, else any browser tab the pane already holds — which is
+   * brought forward, so walking the crumbs from a note never piles up
+   * browser tabs. Only a pane with none gets a new `browse` tab. The pane is
+   * the one named, else the focused one.
    */
-  browse(folder: string, tabId?: string): void
+  browse(folder: string, target?: BrowseTarget): void
   /**
    * A COMPANION view beside the focused pane — the harness's Session, which
    * is about the note it was opened from, so the note stays on screen
@@ -1124,10 +1133,14 @@ export function createPanes(
       commit(tree.openView(current, view, arg === undefined ? {} : { arg }, ids, now()))
     },
 
-    browse(folder, tabId) {
-      const held = tabId ? tree.tabOf(current, tabId) : active()
-      if (held?.view === 'browse') commit(tree.navigateViewInTab(current, held.id, folder, now()))
-      else commit(tree.openView(current, 'browse', { arg: folder }, ids, now()))
+    browse(folder, target = {}) {
+      const p = (target.paneId ? tree.findPane(current, target.paneId) : null) ?? focused()
+      const isBrowser = (t: Tab | null | undefined): t is Tab => t?.view === 'browse'
+      const named = target.tabId ? tree.tabOf(current, target.tabId) : null
+      const shown = tree.activeTab(p)
+      const held = isBrowser(named) ? named : isBrowser(shown) ? shown : p.tabs.find(isBrowser)
+      if (held) commit(tree.navigateViewInTab(current, held.id, folder, now()))
+      else commit(tree.openView(current, 'browse', { arg: folder, paneId: p.id }, ids, now()))
     },
 
     openViewBeside(view, arg) {
