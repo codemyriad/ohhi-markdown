@@ -36,6 +36,7 @@ function fakeWorkspace(room: string): Workspace & { disposed: boolean } {
 
 let pending: Pending[]
 let calls: string[]
+let renames: { room: string; from: string }[]
 let session: Session
 
 function host(): SessionHost {
@@ -43,7 +44,7 @@ function host(): SessionHost {
     index: {} as SessionHost['index'],
     attachIndex: (ws) => calls.push(`index:${ws?.room ?? 'null'}`),
     attachPanes: (ws, room) => calls.push(`panes:${ws?.room ?? 'null'}:${room}`),
-    onRenamed: () => {},
+    onRenamed: (moves, room) => renames.push(...moves.map((m) => ({ room, from: m.from }))),
     userName: () => 'chris',
     lastVault: () => null,
     onOpened: (ws) => calls.push(`opened:${ws.room}`),
@@ -69,6 +70,7 @@ beforeEach(() => {
   upsertVault(B)
   pending = []
   calls = []
+  renames = []
   session = createSession(host())
 })
 
@@ -217,6 +219,32 @@ describe('createSession', () => {
     expect(wsA.disposed).toBe(true)
     expect(session.workspace).toBe(wsB)
     expect(session.view).toBe('workspace')
+  })
+
+  it('a rename is reported with the vault it happened in, not the one on screen', async () => {
+    const first = session.boot(A)
+    await tick()
+    pending[0]!.resolve(fakeWorkspace('room-a'))
+    await first
+
+    // B boots while A is still the open workspace, and renames as it reconciles.
+    const second = session.boot(B)
+    await tick()
+    expect(session.workspace?.room).toBe('room-a')
+    pending[1]!.cfg.onPathsRenamed?.([{ from: 'notes/old.md', to: 'notes/new.md' }])
+    pending[0]!.cfg.onPathsRenamed?.([{ from: 'a.md', to: 'b.md' }])
+    pending[1]!.resolve(fakeWorkspace('room-b'))
+    await second
+
+    expect(renames).toEqual([
+      { room: 'room-b', from: 'notes/old.md' },
+      { room: 'room-a', from: 'a.md' },
+    ])
+
+    void session.start({ kind: 'memory', room: 'room-m', role: 'seed', relay: '', token: '', user: 'u' } as never, false)
+    await tick()
+    pending[2]!.cfg.onPathsRenamed?.([{ from: 'x.md', to: 'y.md' }])
+    expect(renames.at(-1)).toEqual({ room: 'room-m', from: 'x.md' })
   })
 
   it('pull progress is only taken from the boot in flight', async () => {

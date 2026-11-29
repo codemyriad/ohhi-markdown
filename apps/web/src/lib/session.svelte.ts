@@ -60,8 +60,14 @@ export interface SessionHost {
   attachIndex(ws: Workspace | null): void
   /** After `ui.files` exists, so the restored tree is pruned first (B6). */
   attachPanes(ws: Workspace | null, room: string): void
-  /** A rename must reach the tabs in the same turn the file list changes (B6, S9-Q4). */
-  onRenamed(moves: { from: string; to: string }[]): void
+  /**
+   * A rename must reach the tabs in the same turn the file list changes (B6, S9-Q4).
+   * `room` is the vault the moves happened in — NOT always the one on screen:
+   * a vault reports renames while it is still booting, before it is installed
+   * and while the previous vault is still the open one. Anything kept per
+   * vault must follow by this room, never by "the open workspace".
+   */
+  onRenamed(moves: { from: string; to: string }[], room: string): void
   userName(): string
   /** The vault to reopen on a plain launch, if any. */
   lastVault(): VaultEntry | null
@@ -169,7 +175,7 @@ export function createSession(host: SessionHost): Session {
       const ws = await host.setup({
         ...(await host.configForSession(entry, host.userName())),
         index: host.index,
-        onPathsRenamed: (moves) => host.onRenamed(moves),
+        onPathsRenamed: (moves) => host.onRenamed(moves, entry.room),
         onPull: (progress) => {
           if (gen === bootGen) pull = progress
         },
@@ -206,7 +212,7 @@ export function createSession(host: SessionHost): Session {
       const ws = await host.setup({
         ...(await host.configForMemory(cfg)),
         index: host.index,
-        onPathsRenamed: (moves) => host.onRenamed(moves),
+        onPathsRenamed: (moves) => host.onRenamed(moves, cfg.room),
       })
       if (gen !== bootGen) {
         ws.dispose()

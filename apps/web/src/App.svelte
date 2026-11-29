@@ -51,7 +51,7 @@
   import { factsFromUi, readMountTable } from './lib/vault-facts.js'
   import { createShareActions } from './lib/share-actions.svelte.js'
   import { createFileActions } from './lib/file-actions.svelte.js'
-  import { renameStoredFolds } from './lib/tree-folds.js'
+  import { followStoredRenames } from './lib/tree-folds.js'
   import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
   import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
@@ -218,13 +218,14 @@
       panes.attach(ws, room)
       favourites.attach(ws ? room : null)
     },
-    onRenamed: (moves) => {
+    onRenamed: (moves, room) => {
       // The membership answers move first, so the remount on the new path draws its form at once.
       for (const { from, to } of moves) membership.renamed(from, to)
       panes.onRenamed(moves)
-      // The tree's folds follow the folder (N1) — in storage, so it holds
-      // with the navigator closed; an open tree is told to read them again.
-      if (workspace && renameStoredFolds(workspace.room, moves)) foldsEpoch++
+      // The tree's folds follow the folder (N1) — in storage, under the vault
+      // the moves happened in (a booting vault reports renames while another
+      // is still open); an open tree over that vault is told to read them again.
+      if (followStoredRenames(room, moves, workspace?.room ?? null)) foldsEpoch++
       // So do the favourites (N3): the note, the folder, or anything inside a moved folder.
       favourites.renamed(moves)
     },

@@ -196,3 +196,21 @@ export function renameStoredFolds(vaultKey: string, moves: readonly { from: stri
   saveFolds(vaultKey, next)
   return true
 }
+
+/**
+ * The host's rename hook, whole: follow `moves` in the stored folds of the
+ * vault they happened in (`room`), and say whether the tree ON SCREEN — the
+ * one over `openRoom` — has to read its folds again.
+ *
+ * The two rooms differ while a vault boots: it reports renames before it is
+ * installed, with the previous vault (or none) still open. Those moves belong
+ * to the booting vault's folds — a tree mounted for it later reads them from
+ * storage — and must neither be applied to the open vault's folds nor be lost.
+ */
+export function followStoredRenames(
+  room: string,
+  moves: readonly { from: string; to: string }[],
+  openRoom: string | null
+): boolean {
+  return renameStoredFolds(room, moves) && room === openRoom
+}
