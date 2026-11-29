@@ -71,15 +71,18 @@
   /** `path-level:Projects/Plans`; the vault's own level is `path-level:`. */
   const testid = (prefix: string, level: FolderLevel): string => `${prefix}:${level.path}`
   const crumb =
-    'min-w-0 truncate rounded px-1 py-[calc((var(--ed-size-control)-1rem)/2)] text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary'
+    'min-w-0 truncate rounded px-1 py-[calc((var(--ed-size-control)-1rem)/2)] text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
 </script>
 
 <nav
   aria-label={t.label()}
   data-testid="path"
   data-collapsed={crumbs.menu ? 'true' : 'false'}
-  class="flex min-w-0 shrink items-center text-xs {crumbs.menu ? 'max-w-[28vw]' : 'max-w-[32vw]'}"
+  class="flex min-w-0 shrink items-center overflow-hidden text-xs {crumbs.menu ? 'max-w-[28vw]' : 'max-w-[32vw]'}"
 >
+  <!-- The path clips itself (`navigation-shaping` N6): squeezed, it gives way
+       and never paints over the bar's right group, where the sync readout
+       is. Its focus rings are drawn inside the controls for that reason. -->
   <ol class="m-0 flex min-w-0 list-none items-center gap-0.5 p-0">
     {#if crumbs.menu && shell}
       <!-- Every level, the vault's (Home) first; only that one where the layout offers no browser. -->
@@ -94,7 +97,7 @@
                 aria-label={t.levels()}
                 title={t.levels()}
                 data-testid="path-levels"
-                class="inline-flex h-ed-control w-[var(--ed-control-width,var(--ed-size-control))] shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+                class="inline-flex h-ed-control w-[var(--ed-control-width,var(--ed-size-control))] shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
                 <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" class="size-ed-icon shrink-0" />
               </button>

@@ -121,7 +121,7 @@
   style="width: {layout.treeWidth}px"
   class="relative flex shrink-0 flex-col border-r border-base-300 bg-base-100"
 >
-  <!-- The header row (Chris, 2026-10-06): the tab strip's height
+  <!-- The header row: the tab strip's height
        (`--ed-size-strip`, as the dock panel's tab row), so the two sidebars'
        tops line up with the panes'; pin (the drawer) or unpin (a column this
        device pinned) at its right end, at the strip's control size. -->
