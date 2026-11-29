@@ -18,8 +18,8 @@
    */
   import { Bot, ChevronDown, FilePlus, FileSearch, Search, SlidersHorizontal } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
-  import { displayName } from '../collection-cells.js'
   import { segments, within, type Span } from '../highlight.js'
+  import { pickerName } from '../path-names.js'
   import { CARD, HEADING } from '../ui/styles.js'
 
   export interface PickerRow {
@@ -183,7 +183,7 @@
         <ul class="max-h-72 overflow-y-auto px-1 pb-1">
           {#each visible as row, i (row.path)}
             {@const cut = row.path.lastIndexOf('/')}
-            {@const name = displayName(row.path)}
+            {@const name = pickerName(row.path)}
             <li>
               <button
                 type="button"

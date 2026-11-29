@@ -10,6 +10,8 @@
  * the line naming the note can never disagree with the sections under it.
  */
 
+import { nameAndFolder } from './path-names.js'
+
 /** The note the dock is about; `lastFocused` when the focus has since moved off it to a non-note. */
 export interface DockNote {
   path: string
@@ -44,7 +46,5 @@ export function renamedNote(note: DockNote | null, from: string, to: string): Do
 
 /** How the context line names a note: its name (no `.md` / `.base`) and its folder ('' at the vault root). */
 export function noteContext(path: string): { name: string; folder: string } {
-  const slash = path.lastIndexOf('/')
-  const base = slash === -1 ? path : path.slice(slash + 1)
-  return { name: base.replace(/\.(md|base)$/i, ''), folder: slash === -1 ? '' : path.slice(0, slash) }
+  return nameAndFolder(path)
 }

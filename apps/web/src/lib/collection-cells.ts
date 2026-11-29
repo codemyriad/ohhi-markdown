@@ -236,21 +236,10 @@ export function newRowText(propertyKeys: readonly string[]): string {
   return `---\n${propertyKeys.map((k) => `${k}:\n`).join('')}---\n\n`
 }
 
-/** What a tab, a title or a crumb calls a file: the basename without `.md` or `.base`. */
-export function displayName(path: string): string {
-  const slash = path.lastIndexOf('/')
-  return (slash === -1 ? path : path.slice(slash + 1)).replace(/\.(md|base)$/i, '')
-}
-
-/**
- * A whole path as a picker prints it (`navigation-shaping` N1): the folders
- * kept, the file's name as `displayName` gives it. A prefix of `path`, so
- * match spans into the path still land on the right characters.
- */
-export function displayPath(path: string): string {
-  const slash = path.lastIndexOf('/')
-  return path.slice(0, slash + 1) + displayName(path)
-}
+// What a tab, a title or a crumb calls a file. It lives with the shell's
+// other names for a path (`path-names.ts`); re-exported because the
+// collection surfaces and the tab strip import it from here.
+export { displayName } from './path-names.js'
 
 /** `Collection.base`, then `Collection 2.base`, … — the first name not taken in `dir`. */
 export function uniqueName(taken: ReadonlySet<string>, dir: string, stem: string, ext: string): string {
