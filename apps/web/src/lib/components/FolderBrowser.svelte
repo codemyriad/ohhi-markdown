@@ -1,0 +1,182 @@
+<script lang="ts">
+  /**
+   * The folder browser (`navigation-shaping` N4, D3): the `browse` view tab —
+   * one folder shown as a place. Its sub-folders first, then its files, in
+   * the file tree's own order (`folder-browse.ts` reads them off `buildTree`);
+   * a grid or a list, the choice kept on the device (`config.browse`).
+   *
+   * The folder is the tab's argument, so the tab comes back on it after a
+   * reload and follows a rename (`panes.ts` `rename`, `FOLDER_VIEWS`). A
+   * folder goes IN PLACE — the same tab, the folder left on its Back trail
+   * (`ViewShell.browse`); a note opens the way a tree row opens it, Mod+click
+   * in the background. A binary is listed as the tree lists it: named, marked
+   * "not synced", not openable.
+   *
+   * It is for moving around, nothing more (D3): no filter, no columns, no
+   * preview — a folder as a table is a collection. A row says only what the
+   * app knows without asking: a folder's name and how many notes are under
+   * it, a file's name.
+   */
+  import { ArrowUp, File, FileText, Folder, LayoutGrid, List, Table2 } from '@lucide/svelte'
+  import { LL } from '@ohhi/i18n/i18n-svelte'
+  import { browseLayout, setBrowseLayout } from '../config.js'
+  import { folderContents, nearestFolder, type BrowseFile, type BrowseLayout } from '../folder-browse.js'
+  import { parentFolder, splitPath } from '../path-names.js'
+  import { buildTree } from '../tree-model.js'
+  import IconButton from '../ui/IconButton.svelte'
+  import { getViewShell, type ViewProps } from '../views.js'
+
+  let { workspace, tab }: ViewProps = $props()
+
+  const shell = getViewShell()
+  const t = $derived($LL.web.browse)
+
+  const folder = $derived(tab.viewArg ?? '')
+  const tree = $derived(buildTree(workspace.ui.files))
+  const contents = $derived(folderContents(tree, folder))
+  /** A folder's name as a heading or a destination says it: its own, or the vault's at the top. */
+  const nameOf = (path: string): string => (path ? splitPath(path).base : (shell?.vaultName() ?? $LL.common.vault_root()))
+  /** Where *Up* goes; from a folder that is not there, the nearest one that is. */
+  const up = $derived(contents.exists ? parentFolder(folder) : nearestFolder(tree, folder))
+
+  let layout = $state<BrowseLayout>(browseLayout())
+  function choose(next: BrowseLayout): void {
+    layout = next
+    setBrowseLayout(next)
+  }
+
+  const go = (to: string): void => shell?.browse(to, tab.id)
+  const open = (file: BrowseFile, e: MouseEvent): void =>
+    shell?.openPath(file.path, { background: e.metaKey || e.ctrlKey })
+
+  const grid = $derived(layout === 'grid')
+  const titleId = $derived(`browse-title:${tab.id}`)
+  /** One list's shape: cards that wrap, or rows. */
+  const listClass = $derived(
+    grid ? 'm-0 grid list-none grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2 p-0' : 'm-0 flex list-none flex-col p-0'
+  )
+  /** One entry's shape, shared by a folder, a note and a binary. */
+  const entryClass = $derived(
+    grid
+      ? 'flex h-full w-full min-w-0 items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 text-left'
+      : 'flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
+  )
+  const pressable = 'hover:bg-base-300/60 focus-visible:outline-2 focus-visible:outline-primary'
+  const sectionHeading = 'm-0 mb-2 text-xs font-medium text-base-content/70'
+</script>
+
+<section
+  data-testid="folder-browser"
+  data-folder={folder}
+  data-layout={layout}
+  aria-labelledby={titleId}
+  class="h-full min-h-0 overflow-y-auto bg-base-200 text-sm text-base-content"
+>
+  <div class="mx-auto flex max-w-5xl flex-col gap-4 p-4">
+    <header class="flex items-center gap-2">
+      {#if folder !== ''}
+        <IconButton
+          label={t.up({ name: nameOf(up) })}
+          icon={ArrowUp}
+          testid="browse-up"
+          onclick={() => go(up)}
+        />
+      {/if}
+      <h2 id={titleId} data-testid="browse-title" class="m-0 mr-auto min-w-0 truncate text-base font-semibold">
+        {nameOf(folder)}
+      </h2>
+      <div role="group" aria-label={t.layout()} class="flex shrink-0 items-center gap-0.5">
+        <IconButton
+          label={t.grid()}
+          icon={LayoutGrid}
+          pressed={grid}
+          testid="browse-layout:grid"
+          onclick={() => choose('grid')}
+        />
+        <IconButton
+          label={t.list()}
+          icon={List}
+          pressed={!grid}
+          testid="browse-layout:list"
+          onclick={() => choose('list')}
+        />
+      </div>
+    </header>
+
+    {#if !contents.exists}
+      <!-- A restored tab whose folder was deleted, moved or renamed away. -->
+      <div data-testid="browse-missing" class="flex flex-col items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-4">
+        <h3 class="m-0 text-base font-semibold">{t.missing.title()}</h3>
+        <p class="m-0 text-base-content/80">{t.missing.body({ path: folder })}</p>
+        <button
+          type="button"
+          data-testid="browse-missing-up"
+          onclick={() => go(up)}
+          class="rounded border border-base-300 px-2.5 py-1 text-xs text-base-content {pressable}"
+        >
+          {t.missing.up({ name: nameOf(up) })}
+        </button>
+      </div>
+    {:else if contents.folders.length === 0 && contents.files.length === 0}
+      <p data-testid="browse-empty" class="m-0 text-base-content/80">{t.empty()}</p>
+    {:else}
+      {#if contents.folders.length > 0}
+        <section aria-labelledby="{titleId}:folders">
+          <h3 id="{titleId}:folders" class={sectionHeading}>{t.folders()}</h3>
+          <ul data-testid="browse-folders" class={listClass}>
+            {#each contents.folders as entry (entry.path)}
+              <li class="min-w-0">
+                <button
+                  type="button"
+                  data-testid="browse-folder:{entry.path}"
+                  onclick={() => go(entry.path)}
+                  class="{entryClass} {pressable}"
+                >
+                  <Folder size={16} strokeWidth={1.75} aria-hidden="true" class="shrink-0 text-base-content/70 {grid ? 'mt-0.5' : ''}" />
+                  <span class="flex min-w-0 flex-1 {grid ? 'flex-col gap-0.5' : 'items-baseline justify-between gap-3'}">
+                    <span class="truncate font-medium">{entry.name}</span>
+                    <span class="shrink-0 text-xs text-base-content/70">{t.note_count({ count: entry.notes })}</span>
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      {#if contents.files.length > 0}
+        <section aria-labelledby="{titleId}:notes">
+          <h3 id="{titleId}:notes" class={sectionHeading}>{t.notes()}</h3>
+          <ul data-testid="browse-notes" class={listClass}>
+            {#each contents.files as entry (entry.path)}
+              <li class="min-w-0">
+                {#if entry.kind === 'text'}
+                  {@const Icon = /\.base$/i.test(entry.path) ? Table2 : FileText}
+                  <button
+                    type="button"
+                    data-testid="browse-note:{entry.path}"
+                    onclick={(e) => open(entry, e)}
+                    class="{entryClass} {pressable}"
+                  >
+                    <Icon size={16} strokeWidth={1.75} aria-hidden="true" class="shrink-0 text-base-content/70 {grid ? 'mt-0.5' : ''}" />
+                    <span class="min-w-0 flex-1 truncate">{entry.name}</span>
+                  </button>
+                {:else}
+                  <!-- A binary, as the tree shows one: there and named, outside sync, not openable. -->
+                  <div data-testid="browse-file:{entry.path}" class="{entryClass} text-base-content/70">
+                    <File size={16} strokeWidth={1.75} aria-hidden="true" class="shrink-0 {grid ? 'mt-0.5' : ''}" />
+                    <span class="flex min-w-0 flex-1 {grid ? 'flex-col items-start gap-1' : 'items-center justify-between gap-3'}">
+                      <span class="max-w-full truncate">{entry.name}</span>
+                      <span class="shrink-0 rounded border border-base-300 px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
+                        {$LL.web.tree.not_synced()}
+                      </span>
+                    </span>
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    {/if}
+  </div>
+</section>

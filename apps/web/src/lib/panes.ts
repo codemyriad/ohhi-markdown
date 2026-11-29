@@ -61,9 +61,19 @@ export interface Cursor {
  * this shape is used.
  */
 export interface Waypoint {
+  /** The note; `''` on a view waypoint (`view` set), which names no note. */
   path: string
   cursor: Cursor | null
   scroll: number
+  /**
+   * A VIEW waypoint (`navigation-shaping` N4): the tab was showing this view
+   * with this argument — a folder browser at a folder. Only a view navigated
+   * in place (`navigateViewInTab`) leaves one, so a tab that was never walked
+   * has none. Everything that keeps the trail honest against the vault by
+   * `path` (the prune, a delete) leaves a view waypoint alone.
+   */
+  view?: TabView
+  viewArg?: string
 }
 
 /**
@@ -74,9 +84,10 @@ export interface Waypoint {
  * bridge to another JS context. The list is the pure half of the registry —
  * what the layout reader and `openView` know; `views.ts` gives each kind its
  * title, icon, component and command. Adding a view is a row here and a row
- * there (`log`, `shared` and the harness's `session` registered the same way).
+ * there (`log`, `shared`, the harness's `session` and the folder browser,
+ * `browse`, registered the same way).
  */
-export const VIEW_KINDS = ['inspector', 'log', 'shared', 'settings', 'session'] as const
+export const VIEW_KINDS = ['inspector', 'log', 'shared', 'settings', 'session', 'browse'] as const
 export type TabView = (typeof VIEW_KINDS)[number]
 
 /**
@@ -89,6 +100,14 @@ export const ONE_PER_WINDOW: ReadonlySet<TabView> = new Set<TabView>(['settings'
 export function isViewKind(value: unknown): value is TabView {
   return typeof value === 'string' && (VIEW_KINDS as readonly string[]).includes(value)
 }
+
+/**
+ * Kinds whose argument is a vault FOLDER path ('' = the top of the vault):
+ * the folder browser (`navigation-shaping` N4). A folder renamed or moved
+ * takes such a tab, and its trail, with it (`rename`). A set of strings so
+ * the rule reads the same for a kind a newer build adds.
+ */
+export const FOLDER_VIEWS: ReadonlySet<string> = new Set(['browse'])
 
 export interface Tab {
   id: string
@@ -1399,9 +1418,66 @@ export function travelTab(l: Layout, tabId: string, delta: number, now = Date.no
     parkResume(t)
     t.historyAt += delta
     const to = t.history[t.historyAt]
-    t.path = to.path
+    // A view waypoint puts the view back with its argument; a note waypoint
+    // makes the tab a note again, whatever it was showing.
+    if (to.view) {
+      t.path = null
+      t.view = to.view
+      if (to.viewArg === undefined) delete t.viewArg
+      else t.viewArg = to.viewArg
+    } else {
+      t.path = to.path
+      delete t.view
+      delete t.viewArg
+    }
     t.cursor = to.cursor ? { ...to.cursor } : null
     t.scroll = to.scroll
+    activateIn(d, p, t.id, now)
+  })
+}
+
+/** The trail entry for what a view tab is showing now. */
+function viewWaypoint(view: TabView, arg: string | undefined): Waypoint {
+  return { path: '', cursor: null, scroll: 0, view, ...(arg === undefined ? {} : { viewArg: arg }) }
+}
+
+/** Whether a trail entry is this view with this argument. */
+function isViewAt(w: Waypoint | undefined, view: TabView | undefined, arg: string | undefined): boolean {
+  return !!w && !!view && w.view === view && w.viewArg === arg
+}
+
+/**
+ * A view tab moved to another argument IN PLACE (`navigation-shaping` N4: a
+ * folder browser going into a folder): the tab keeps its id and its place on
+ * the strip, and the argument it leaves stays on its trail, so Back returns
+ * to it — the same trail `travelTab` walks for notes. A view tab opened by
+ * `openView` has no trail yet; the argument being left is recorded first.
+ *
+ * As `navigateInTab`, one per pane per (view, arg) holds: another tab of this
+ * pane already showing that argument is activated, and this one stays put.
+ * Nothing for a tab that is not a view.
+ */
+export function navigateViewInTab(l: Layout, tabId: string, arg: string, now = Date.now()): Layout {
+  return editLayout(l, (d) => {
+    const p = paneOfTab(d, tabId)
+    const t = p?.tabs.find((x) => x.id === tabId)
+    if (!p || !t || !t.view) return
+    if (t.viewArg === arg) {
+      activateIn(d, p, t.id, now)
+      return
+    }
+    const dup = p.tabs.find((x) => x.id !== tabId && x.view === t.view && x.viewArg === arg)
+    if (dup) {
+      activateIn(d, p, dup.id, now)
+      return
+    }
+    let trail = t.history.slice(0, t.historyAt + 1)
+    if (!isViewAt(trail.at(-1), t.view, t.viewArg)) trail = [...trail, viewWaypoint(t.view, t.viewArg)]
+    t.history = [...trail, viewWaypoint(t.view, arg)]
+    t.historyAt = t.history.length - 1
+    t.viewArg = arg
+    t.cursor = null
+    t.scroll = 0
     activateIn(d, p, t.id, now)
   })
 }
@@ -1417,6 +1493,7 @@ function fixHistoryAt(t: Tab): void {
   // the same answer: the LAST entry on this path is where the tab is standing.
   let here = -1
   if (t.path) for (let i = 0; i < t.history.length; i++) if (t.history[i].path === t.path) here = i
+  if (t.view) for (let i = 0; i < t.history.length; i++) if (isViewAt(t.history[i], t.view, t.viewArg)) here = i
   t.historyAt = here >= 0 ? here : Math.min(Math.max(t.historyAt, 0), t.history.length - 1)
 }
 
@@ -1431,7 +1508,7 @@ export function prune(
       const dead = p.tabs.filter((t) => t.path !== null && !live.has(t.path)).map((t) => t.id)
       if (dead.length) detachTabs(p, dead)
       for (const t of p.tabs) {
-        t.history = t.history.filter((w) => live.has(w.path))
+        t.history = t.history.filter((w) => !!w.view || live.has(w.path))
         fixHistoryAt(t)
       }
     }
@@ -1454,7 +1531,15 @@ export function rename(l: Layout, from: string, to: string, ids: () => string = 
     for (const p of panes(d.tree)) {
       for (const t of p.tabs) {
         if (t.path) t.path = renamed(t.path, from, to)
-        t.history = t.history.map((w) => ({ ...w, path: renamed(w.path, from, to) }))
+        // A folder view follows its folder (`FOLDER_VIEWS`), trail and all.
+        if (t.view && FOLDER_VIEWS.has(t.view) && t.viewArg) t.viewArg = renamed(t.viewArg, from, to)
+        t.history = t.history.map((w) =>
+          w.view
+            ? FOLDER_VIEWS.has(w.view) && w.viewArg
+              ? { ...w, viewArg: renamed(w.viewArg, from, to) }
+              : w
+            : { ...w, path: renamed(w.path, from, to) }
+        )
         fixHistoryAt(t)
       }
       const seen = new Set<string>()
@@ -1583,6 +1668,16 @@ function normalizeWaypoint(raw: unknown): Waypoint | null {
   if (typeof raw === 'string') return raw ? { path: raw, cursor: null, scroll: 0 } : null
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
+  // A view waypoint names no note; an unknown kind (a newer build's) is dropped.
+  if (isViewKind(r.view)) {
+    return {
+      path: '',
+      cursor: null,
+      scroll: Math.max(0, num(r.scroll, 0)),
+      view: r.view,
+      ...(typeof r.viewArg === 'string' ? { viewArg: r.viewArg } : {}),
+    }
+  }
   if (typeof r.path !== 'string' || !r.path) return null
   return { path: r.path, cursor: readCursor(r.cursor), scroll: Math.max(0, num(r.scroll, 0)) }
 }

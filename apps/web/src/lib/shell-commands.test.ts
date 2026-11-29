@@ -106,6 +106,50 @@ function setup(over: Partial<ShellCommandDeps> = {}) {
   return { shell, registry, state, deps, paneCmd, groupCmd, readCmd, formatCmd }
 }
 
+describe('nav.browse-folder (navigation-shaping N4)', () => {
+  const browse = (over: Partial<ShellCommandDeps> = {}) => {
+    const s = setup(over)
+    return { ...s, command: s.registry.get('nav.browse-folder')!, runs: (): boolean => !s.registry.get('nav.browse-folder')!.when || !!s.registry.get('nav.browse-folder')!.when!() }
+  }
+
+  it('opens the browser on the open note’s folder, the top for a note at the top', () => {
+    const { command, state, deps } = browse()
+    state.selected = 'Projects/Plans/Draft.md'
+    void command.run()
+    expect(deps.openView).toHaveBeenLastCalledWith('browse', 'Projects/Plans')
+    state.selected = 'Welcome.md'
+    void command.run()
+    expect(deps.openView).toHaveBeenLastCalledWith('browse', '')
+  })
+
+  it('from a browser it goes one folder up, and has nowhere to go above the top', () => {
+    let browsed: string | null = 'Projects/Plans'
+    const { command, runs, deps } = browse({ browsedFolder: () => browsed })
+    void command.run()
+    expect(deps.openView).toHaveBeenLastCalledWith('browse', 'Projects')
+    browsed = ''
+    expect(runs()).toBe(false)
+  })
+
+  it('is not offered with no note and no browser, or by a layout that does not list the view', () => {
+    const none = browse()
+    none.state.selected = null
+    expect(none.runs()).toBe(false)
+    const hidden = browse({ layout: { treeOpen: true, railOpen: false, spec: { ...PRESETS.default, views: ['log'] } } })
+    expect(hidden.runs()).toBe(false)
+    expect(browse().runs()).toBe(true)
+  })
+
+  it('nav.browse-vault is the view’s own row: it opens the top of the vault', () => {
+    const { registry, deps } = setup()
+    void registry.get('nav.browse-vault')!.run()
+    // No argument: the shell reads it as the top (App's openView).
+    expect(deps.openView).toHaveBeenLastCalledWith('browse', undefined)
+    expect(registry.binding('nav.browse-vault')).toBe('')
+    expect(registry.binding('nav.browse-folder')).toBe('')
+  })
+})
+
 describe('installShellCommands', () => {
   it('registers every table, defaults first, and the active keymap on top', () => {
     const { registry, deps } = setup()

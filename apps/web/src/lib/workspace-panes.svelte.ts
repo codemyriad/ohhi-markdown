@@ -208,6 +208,14 @@ export interface PaneShell {
   /** A shell surface as a tab (devtools-shaping D1-A); one per pane per (view, arg). */
   openView(view: TabView, arg?: string): void
   /**
+   * The folder browser at `folder` ('' = the top of the vault;
+   * `navigation-shaping` N4). A browser already in hand — the tab named, else
+   * the focused pane's active tab — goes there IN PLACE, the folder it leaves
+   * staying on that tab's Back trail (`panes.ts` `navigateViewInTab`); from
+   * anywhere else it opens as a `browse` tab, as `openView` does.
+   */
+  browse(folder: string, tabId?: string): void
+  /**
    * A COMPANION view beside the focused pane — the harness's Session, which
    * is about the note it was opened from, so the note stays on screen
    * (Chris, 2026-10-15). Already open anywhere → that tab is activated. The
@@ -1114,6 +1122,12 @@ export function createPanes(
 
     openView(view, arg) {
       commit(tree.openView(current, view, arg === undefined ? {} : { arg }, ids, now()))
+    },
+
+    browse(folder, tabId) {
+      const held = tabId ? tree.tabOf(current, tabId) : active()
+      if (held?.view === 'browse') commit(tree.navigateViewInTab(current, held.id, folder, now()))
+      else commit(tree.openView(current, 'browse', { arg: folder }, ids, now()))
     },
 
     openViewBeside(view, arg) {

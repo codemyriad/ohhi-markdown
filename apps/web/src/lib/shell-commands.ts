@@ -31,6 +31,7 @@ import { containingDir } from './tree-model.js'
 import { railForm } from './layout.js'
 import { BUILTIN_LAYOUTS, offersView } from './layout-spec.js'
 import { VIEW_KINDS, type TabView } from './panes.js'
+import { parentFolder, splitPath } from './path-names.js'
 import { viewDef } from './views.js'
 import type { PaneShell } from './workspace-panes.svelte.js'
 
@@ -45,6 +46,12 @@ export interface ShellCommandDeps {
   sharing: Pick<ShareActions, 'addShareOpen' | 'folderSharePath'>
   /** The open vault's mounts ('' = the root): the share sheet opens on the shared folder around a note. */
   mounts(): readonly { path: string }[]
+  /**
+   * The folder the focused tab is browsing ('' = the top of the vault), or
+   * null when it is not a folder browser (`navigation-shaping` N4). Absent →
+   * never browsing.
+   */
+  browsedFolder?(): string | null
   /** The column toggles, and the spec whose `views` decides which view commands are offered. */
   layout: Pick<ShellLayout, 'treeOpen' | 'railOpen' | 'spec'>
   /** The focused pane's active path, or null with no vault or no note. */
@@ -204,6 +211,30 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
     if (!command) continue
     const when = command.when
     registry.register({ ...command, when: () => offersView(layout.spec, id) && (when ? when() : true) })
+  }
+  // navigation-shaping N4: the folder browser on the open note's folder — or,
+  // from a browser, on the folder around it (one level up; nothing above the
+  // top). `nav.browse-vault`, the top, is the `browse` view's own row above.
+  // Unbound: no free chord is conventional for it.
+  {
+    const browseTarget = (): string | null => {
+      if (!hasVault()) return null
+      const browsed = deps.browsedFolder?.() ?? null
+      if (browsed !== null) return browsed === '' ? null : parentFolder(browsed)
+      const path = deps.selectedPath()
+      return path ? splitPath(path).folder : null
+    }
+    const t = getLL().web
+    registry.register({
+      id: 'nav.browse-folder',
+      title: t.browse.commands.folder(),
+      group: t.commands.groups.navigate(),
+      when: () => offersView(layout.spec, 'browse') && browseTarget() !== null,
+      run: () => {
+        const folder = browseTarget()
+        if (folder !== null) deps.openView('browse', folder)
+      },
+    })
   }
   // Focus mode (quiet-shell F7, Decision 6): a window state, never saved.
   // `Mod+.` — free in every table, and a plain key on every layout (the

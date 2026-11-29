@@ -66,6 +66,7 @@
   import { requestComposerFocus } from './lib/sessions.svelte.js'
   import { nextFrame, revealLineIn, revealSuggestionIn, revealThreadIn } from './lib/suggestion-reveal.js'
   import type { TabView } from './lib/panes.js'
+  import { focusedOf } from './lib/readout-state.js'
   import { settingsSection, type SettingsSection } from './lib/settings.js'
   import { setSettingsHost, type SettingsHost } from './lib/settings-host.js'
   import { restoreVaultTheme } from './lib/theme.svelte.js'
@@ -429,6 +430,8 @@
     clock: realClock,
     openPath: (path, opts) => openPath(path, opts),
     openView: (id, arg) => openView(id, arg),
+    browse: (folder, tabId) => panes.browse(folder, tabId),
+    vaultName: () => currentVaultName,
     runCommand: (id) => {
       const command = nav.registry.get(id)
       if (command && (!command.when || command.when())) void command.run()
@@ -498,6 +501,10 @@
     sharing,
     layout,
     selectedPath: () => workspace?.ui.selectedPath ?? null,
+    browsedFolder: () => {
+      const tab = focusedOf(panes.layout).tab
+      return tab?.view === 'browse' ? (tab.viewArg ?? '') : null
+    },
     mounts: () => workspace?.ui.mounts ?? [],
     hasWorkspace: () => workspace !== null,
     inWorkspace: () => view === 'workspace',
@@ -582,6 +589,8 @@
       requestComposerFocus(arg)
       panes.openViewBeside(id, arg)
     }
+    // A focused folder browser goes to the folder in place (navigation-shaping N4).
+    else if (id === 'browse') panes.browse(arg ?? '')
     else panes.openView(id, arg)
   }
   /** What Settings is handed, in both hosts — every field read live. */

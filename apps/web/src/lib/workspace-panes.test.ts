@@ -1138,3 +1138,55 @@ describe('keyboardClaimed', () => {
     expect(keyboardClaimed(document)).toBe(true)
   })
 })
+
+describe('the folder browser (navigation-shaping N4)', () => {
+  const view = (i = 0) => {
+    const t = activeTab(pane(i))
+    return [t?.view, t?.viewArg]
+  }
+
+  it('opens as a tab from a note; from the browser it goes in place, and Back returns to the folder before', () => {
+    boot()
+    openAll(['a.md'])
+    panes.browse('Projects')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(view()).toEqual(['browse', 'Projects'])
+    expect(panes.canTravel(-1)).toBe(false)
+
+    panes.browse('Projects/Plans')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(view()).toEqual(['browse', 'Projects/Plans'])
+    expect(panes.canTravel(-1)).toBe(true)
+
+    panes.travel(-1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects'])
+    panes.travel(1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects/Plans'])
+  })
+
+  it('a tab named goes in place even when another tab has the focus', () => {
+    boot()
+    panes.browse('')
+    harness.flush()
+    const browser = activeTab(pane())!.id
+    openAll(['a.md'])
+    expect(activeTab(pane())?.path).toBe('a.md')
+    panes.browse('Reading', browser)
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(activeTab(pane())).toMatchObject({ id: browser, view: 'browse', viewArg: 'Reading' })
+  })
+
+  it('follows a folder renamed while it is open', () => {
+    boot()
+    panes.browse('Projects/Plans')
+    harness.flush()
+    panes.onRenamed([{ from: 'Projects', to: 'Work' }])
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Work/Plans'])
+  })
+})

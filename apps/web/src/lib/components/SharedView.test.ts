@@ -72,6 +72,8 @@ function setup(over: {
     membership: { isMember: () => false, watch: () => () => {}, invalidate: () => {}, renamed: () => {} },
     openPath: vi.fn(),
     openView: vi.fn(),
+    browse: vi.fn(),
+    vaultName: () => 'Notes',
     runCommand: vi.fn(),
     commandKeys: () => '',
     revealSuggestion: vi.fn(async () => true),
