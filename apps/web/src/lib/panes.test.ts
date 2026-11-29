@@ -302,6 +302,22 @@ describe('openPath (Fork 1-B: every open is a tab)', () => {
     expect(groupOf(after, tabIdFor(after, 'd.md'))?.name).toBe('cluster')
   })
 
+  it('a background open from a grouped tab joins that group, right after it (N2)', () => {
+    let { l, gen } = strip('a.md', 'b.md', 'c.md')
+    const pane = paneAt(l, 0)
+    const a = tabIdFor(pane, 'a.md')
+    const b = tabIdFor(pane, 'b.md')
+    l = { ...l, tree: withGroup(pane, 'cluster', [a, b]) }
+    // Open from the group's FIRST tab: the new one lands after it, not at the
+    // group's end, and the tab it was opened from keeps the focus.
+    l = activate(l, pane.id, a, 1)
+    l = openPath(l, 'd.md', { background: true }, gen)
+    const after = paneAt(l, 0)
+    expect(pathsOf(after)).toEqual([null, 'a.md', 'd.md', 'b.md', 'c.md'])
+    expect(groupOf(after, tabIdFor(after, 'd.md'))?.name).toBe('cluster')
+    expect(activeTab(after)?.path).toBe('a.md')
+  })
+
   it('opens in the background without stealing the active tab', () => {
     let { l, gen } = strip('a.md')
     l = openPath(l, 'b.md', { background: true }, gen)
