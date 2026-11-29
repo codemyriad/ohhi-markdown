@@ -433,6 +433,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `group.close`
 - `group.copy-links`
 - `group.ungroup`
+- `group.add-tab`
+- `group.from-links`
 - `group.move-left`
 - `group.move-down`
 - `group.move-up`

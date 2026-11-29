@@ -9,8 +9,9 @@
    * `DropdownMenu` is a flat Melt menu, and a section keeps every row one
    * arrow-key away instead of two.
    *
-   * This is the keyboard (and pointer) equivalent of dropping a tab between
-   * two of a group's tabs, which is what R8 asks of every drag gesture.
+   * This is the keyboard (and pointer) equivalent of dropping a tab on a
+   * group, which is what R8 asks of every drag gesture; `group.add-tab` is
+   * the same act as a command.
    */
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { groupLabel, type GroupShell } from '../group-ui.svelte.js'

@@ -321,6 +321,14 @@ const groups = {
     unfold: 'Unfold group',
     close: 'Close group',
   },
+  /**
+   * The picker `group.add-tab` opens when the pane holds more than one group
+   * the tab could join: the menu's accessible name, and its heading.
+   */
+  add_menu: {
+    label: 'Add {name:string} to a group',
+    heading: 'Add tab to group',
+  },
   copied: 'Copied {count:number} link{{s}} from {name:string}',
   copy_failed: 'Could not reach the clipboard — nothing was copied.',
   commands: {
@@ -329,6 +337,9 @@ const groups = {
     close: 'Close group',
     copy_links: 'Copy group as links',
     ungroup: 'Ungroup tabs',
+    add_tab: 'Add tab to a group',
+    /** The same act as the strip-end list's `menu.open_links`, as a command. */
+    from_links: 'Open links of this note as a group',
     open: 'Open group: {name:string}',
     move: 'Move group to another pane',
     move_left: 'Move group to the pane left',

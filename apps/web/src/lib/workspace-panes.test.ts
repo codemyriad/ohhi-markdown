@@ -461,6 +461,96 @@ describe('the hint bar only advertises keys that do something (Minor 2)', () => 
   })
 })
 
+describe('the two ways into a group that are not a drag (navigation-shaping N2)', () => {
+  const tabOf = (path: string): string => pane().tabs.find((t) => t.path === path)!.id
+  const shown = (id: string): boolean => {
+    const c = registry.get(id)
+    return !!c && (!c.when || c.when())
+  }
+
+  function withGroups(outgoing: string[] = []): ReturnType<typeof createGroupUi> {
+    boot()
+    const groups = createGroupUi(panes, {
+      ambiguousName: () => false,
+      outgoingPaths: async () => outgoing,
+      flash: () => {},
+      write: async () => {},
+    })
+    registry.register(...(groups.commands() as Command[]))
+    return groups
+  }
+
+  it('group.add-tab puts the focused tab into the pane’s only group, at its end', () => {
+    const groups = withGroups()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    // No group in the pane: nothing to join, so the row is not offered.
+    expect(shown('group.add-tab')).toBe(false)
+
+    const id = panes.newGroup(tabOf('a.md'), pane().id)!
+    panes.addToGroup(tabOf('b.md'), id)
+    harness.flush()
+    // d.md is focused and loose; the one group is the answer, no picker.
+    expect(shown('group.add-tab')).toBe(true)
+    run('group.add-tab')
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(panes.findGroup(id)!.tabIds).toEqual([tabOf('a.md'), tabOf('b.md'), tabOf('d.md')])
+    expect(pathsIn().filter(Boolean)).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+    // The tab stays the focused one: joining a group is not a navigation.
+    expect(activeTab(pane())?.path).toBe('d.md')
+    // Already in the pane's only group: nowhere else to go.
+    expect(shown('group.add-tab')).toBe(false)
+  })
+
+  it('group.add-tab asks which group when the pane holds several', () => {
+    const groups = withGroups()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    const first = panes.newGroup(tabOf('a.md'), pane().id)!
+    const second = panes.newGroup(tabOf('b.md'), pane().id)!
+    harness.flush()
+    expect(groups.joinable().map((g) => g.id)).toEqual([first, second])
+
+    run('group.add-tab')
+    harness.flush()
+    // Nothing moved yet: the picker holds the tab and waits for an answer.
+    expect(groups.adding).toEqual({ paneId: pane().id, tabId: tabOf('d.md') })
+    expect(panes.findGroup(second)!.tabIds).toEqual([tabOf('b.md')])
+
+    // Dismissed: the tab stays loose.
+    groups.finishAdding(null)
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(pane().groups.some((g) => g.tabIds.includes(tabOf('d.md')))).toBe(false)
+
+    run('group.add-tab')
+    groups.finishAdding(second)
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(panes.findGroup(second)!.tabIds).toEqual([tabOf('b.md'), tabOf('d.md')])
+    // From inside one group, the only other group is the one candidate.
+    expect(groups.joinable().map((g) => g.id)).toEqual([first])
+  })
+
+  it('group.from-links opens the focused note’s links as a group named after it', async () => {
+    withGroups(['b.md', 'c.md'])
+    // An empty tab holds no note, so there are no links to read.
+    expect(shown('group.from-links')).toBe(false)
+    openAll(['a.md'])
+    expect(shown('group.from-links')).toBe(true)
+
+    run('group.from-links')
+    await Promise.resolve()
+    harness.flush()
+    const made = pane().groups
+    expect(made).toHaveLength(1)
+    expect(made[0].name).toBe('a')
+    expect(made[0].tabIds.map((id) => pane().tabs.find((t) => t.id === id)!.path)).toEqual([
+      'b.md',
+      'c.md',
+    ])
+  })
+})
+
 describe('going to a tab by number counts the strip as drawn (Minor 1)', () => {
   it('skips the tabs a folded group is hiding', () => {
     boot()

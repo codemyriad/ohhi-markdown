@@ -18,7 +18,7 @@ import { getLL } from '@ohhi/i18n'
 import type { Command } from './commands.js'
 import { groupRows, linksOf, type GroupRow } from './groups.js'
 import { groupCommands, type GroupActions } from './pane-commands.js'
-import { activeTab, findPane } from './panes.js'
+import { activeTab, findPane, groupOf, type Group } from './panes.js'
 import type { PaneShell } from './workspace-panes.svelte.js'
 
 /**
@@ -52,6 +52,12 @@ export interface GroupShell {
   readonly showAll: boolean
   /** The delete confirm — the one destructive op in the feature (B4). */
   readonly confirming: string | null
+  /**
+   * The *Add tab to group* picker (`navigation-shaping` N2): the tab being
+   * placed and its pane. Only ever set when that pane holds two or more groups
+   * the tab could join — with one, there is nothing to ask.
+   */
+  readonly adding: { paneId: string; tabId: string } | null
   openManage(groupId: string, fresh?: boolean): void
   closeManage(): void
   openShowAll(): void
@@ -67,6 +73,15 @@ export interface GroupShell {
   openLinksAsGroup(paneId: string): void
   /** Group a pane's active tab and open the popover on it, name selected. */
   newFromActive(paneId?: string): void
+  /** The groups of a pane its active tab is not already in, in strip order. */
+  joinable(paneId?: string): Group[]
+  /**
+   * Put a pane's active tab into a group: straight into the only candidate,
+   * or through the picker when there are several (`group.add-tab`).
+   */
+  addActiveToGroup(paneId?: string): void
+  /** The picker's answer: join `groupId`, or leave the tab alone when null. */
+  finishAdding(groupId: string | null): void
   /** The `group.*` command rows (the table) … */
   commands(): Command[]
   /** … and the one-per-saved-group palette rows, which cannot be registered
@@ -78,6 +93,7 @@ export function createGroupUi(panes: PaneShell, host: GroupHost): GroupShell {
   let manage = $state.raw<{ groupId: string; fresh: boolean } | null>(null)
   let showAll = $state(false)
   let confirming = $state.raw<string | null>(null)
+  let adding = $state.raw<{ paneId: string; tabId: string } | null>(null)
 
   const paneOr = (paneId?: string): string => paneId ?? panes.layout.focus
   const activeIn = (paneId: string): { id: string; path: string | null } | null => {
@@ -94,6 +110,31 @@ export function createGroupUi(panes: PaneShell, host: GroupHost): GroupShell {
     // the popover opens on it with the field selected rather than leaving an
     // untitled chip on the strip.
     if (groupId) manage = { groupId, fresh: true }
+  }
+
+  function joinable(paneId?: string): Group[] {
+    const p = findPane(panes.layout, paneOr(paneId))
+    const tab = p ? activeTab(p) : null
+    if (!p || !tab) return []
+    const own = groupOf(p, tab.id)?.id
+    return p.groups.filter((g) => g.id !== own)
+  }
+
+  function addActiveToGroup(paneId?: string): void {
+    const id = paneOr(paneId)
+    const tab = activeIn(id)
+    const options = joinable(id)
+    if (!tab || !options.length) return
+    // One group to join is not a question. Several is, and the picker asks it
+    // where the tab is rather than guessing the nearest.
+    if (options.length === 1) panes.addToGroup(tab.id, options[0].id)
+    else adding = { paneId: id, tabId: tab.id }
+  }
+
+  function finishAdding(groupId: string | null): void {
+    const request = adding
+    adding = null
+    if (request && groupId) panes.addToGroup(request.tabId, groupId)
   }
 
   function copyLinks(groupId: string): void {
@@ -148,6 +189,12 @@ export function createGroupUi(panes: PaneShell, host: GroupHost): GroupShell {
       if (g && other) panes.moveGroupToPane(g.id, other)
     },
     hasGroup: () => panes.activeGroup() !== null,
+    addTab: () => addActiveToGroup(),
+    canAddTab: () => joinable().length > 0,
+    // The same path the strip-end list's *Open links of this note as a group*
+    // takes, so the row and the command cannot drift apart.
+    fromLinks: () => openLinksAsGroup(panes.layout.focus),
+    hasNote: () => activeIn(panes.layout.focus)?.path != null,
   }
 
   return {
@@ -159,6 +206,9 @@ export function createGroupUi(panes: PaneShell, host: GroupHost): GroupShell {
     },
     get confirming() {
       return confirming
+    },
+    get adding() {
+      return adding
     },
     openManage(groupId, fresh = false) {
       manage = { groupId, fresh }
@@ -204,6 +254,9 @@ export function createGroupUi(panes: PaneShell, host: GroupHost): GroupShell {
     copyLinks,
     openLinksAsGroup,
     newFromActive,
+    joinable,
+    addActiveToGroup,
+    finishAdding,
     commands: () => groupCommands(actions),
     savedCommands() {
       const t = getLL().web.groups

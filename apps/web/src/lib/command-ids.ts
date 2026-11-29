@@ -105,6 +105,8 @@ export const COMMAND_IDS = [
   'group.close',
   'group.copy-links',
   'group.ungroup',
+  'group.add-tab',
+  'group.from-links',
   'group.move-left',
   'group.move-down',
   'group.move-up',

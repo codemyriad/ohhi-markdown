@@ -913,6 +913,17 @@ export type NamespaceWebTranslation = {
 			 */
 			close: string
 		}
+		add_menu: {
+			/**
+			 * A​d​d​ ​{​n​a​m​e​}​ ​t​o​ ​a​ ​g​r​o​u​p
+			 * @param {string} name
+			 */
+			label: RequiredParams<'name'>
+			/**
+			 * A​d​d​ ​t​a​b​ ​t​o​ ​g​r​o​u​p
+			 */
+			heading: string
+		}
 		/**
 		 * C​o​p​i​e​d​ ​{​c​o​u​n​t​}​ ​l​i​n​k​{​{​s​}​}​ ​f​r​o​m​ ​{​n​a​m​e​}
 		 * @param {number} count
@@ -944,6 +955,14 @@ export type NamespaceWebTranslation = {
 			 * U​n​g​r​o​u​p​ ​t​a​b​s
 			 */
 			ungroup: string
+			/**
+			 * A​d​d​ ​t​a​b​ ​t​o​ ​a​ ​g​r​o​u​p
+			 */
+			add_tab: string
+			/**
+			 * O​p​e​n​ ​l​i​n​k​s​ ​o​f​ ​t​h​i​s​ ​n​o​t​e​ ​a​s​ ​a​ ​g​r​o​u​p
+			 */
+			from_links: string
 			/**
 			 * O​p​e​n​ ​g​r​o​u​p​:​ ​{​n​a​m​e​}
 			 * @param {string} name
@@ -10139,6 +10158,16 @@ export type TranslationFunctions = {
 				 */
 				close: () => LocalizedString
 			}
+			add_menu: {
+				/**
+				 * Add {name} to a group
+				 */
+				label: (arg: { name: string }) => LocalizedString
+				/**
+				 * Add tab to group
+				 */
+				heading: () => LocalizedString
+			}
 			/**
 			 * Copied {count} link{{s}} from {name}
 			 */
@@ -10168,6 +10197,14 @@ export type TranslationFunctions = {
 				 * Ungroup tabs
 				 */
 				ungroup: () => LocalizedString
+				/**
+				 * Add tab to a group
+				 */
+				add_tab: () => LocalizedString
+				/**
+				 * Open links of this note as a group
+				 */
+				from_links: () => LocalizedString
 				/**
 				 * Open group: {name}
 				 */

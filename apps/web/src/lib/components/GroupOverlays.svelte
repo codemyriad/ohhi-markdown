@@ -1,15 +1,20 @@
 <script lang="ts">
   /**
    * The group overlays (tab-groups W2, shell-polish P1): the manage popover,
-   * the delete confirm and the "show all" dialog. They live at the shell,
+   * the delete confirm, the "show all" dialog and the *Add tab to group*
+   * picker (`navigation-shaping` N2). They live at the shell,
    * not in the strip, because the popover is opened from four places (a
    * chip, a tab's menu, the `▾` list and `group.new`) and a pane is only one
    * of them. `group-ui` decides what is open; this only renders it.
    */
   import { tick } from 'svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
+  import { displayName } from '../collection-cells.js'
   import { groupLabel, type GroupShell } from '../group-ui.svelte.js'
+  import { findPane } from '../panes.js'
+  import { viewDef } from '../views.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
+  import AddToGroupMenu from './AddToGroupMenu.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import ManageGroupPopover from './ManageGroupPopover.svelte'
   import ShowAllGroupsDialog from './ShowAllGroupsDialog.svelte'
@@ -62,6 +67,46 @@
   const manageAnchor = $derived(anchored && anchored.request === groups.manage ? anchored.el : null)
   const anchorReady = $derived(anchored !== null && anchored.request === groups.manage)
   const confirmingGroup = $derived(groups.confirming ? panes.findGroup(groups.confirming) : null)
+
+  /**
+   * The *Add tab to group* picker: the tab being placed, the groups it could
+   * join, and where the menu hangs — under that tab, or at its pane's corner
+   * when the layout draws no strip. The tab exists and its strip is mounted
+   * before the command can run, so the DOM is read as the request arrives.
+   */
+  const addingPane = $derived(groups.adding ? findPane(panes.layout, groups.adding.paneId) : null)
+  const addingTab = $derived(addingPane?.tabs.find((tab) => tab.id === groups.adding?.tabId) ?? null)
+  const addOptions = $derived(
+    addingPane && addingTab ? addingPane.groups.filter((g) => !g.tabIds.includes(addingTab.id)) : []
+  )
+  const addingName = $derived(
+    !addingTab
+      ? ''
+      : addingTab.path
+        ? displayName(addingTab.path)
+        : addingTab.view
+          ? viewDef(addingTab.view).title($LL, addingTab.viewArg)
+          : $LL.web.tabs.untitled()
+  )
+  let addAt = $state.raw<{ request: unknown; x: number; y: number } | null>(null)
+  $effect(() => {
+    const request = groups.adding
+    if (!request) {
+      addAt = null
+      return
+    }
+    // Ids are minted by `nextId`, so they are safe inside the selector string.
+    const tab = document.querySelector(`[data-testid="tab:${request.paneId}:${request.tabId}"]`)
+    const box = (tab ?? document.querySelector(`[data-pane-id="${request.paneId}"]`))?.getBoundingClientRect()
+    addAt = box
+      ? { request, x: box.left + (tab ? 0 : 8), y: tab ? box.bottom : box.top + 8 }
+      : { request, x: 8, y: 8 }
+  })
+  // The tab closed, or its last candidate group went away, under an open
+  // picker: there is nothing left to ask.
+  $effect(() => {
+    if (groups.adding && (!addingTab || addOptions.length === 0)) groups.finishAdding(null)
+  })
 </script>
 
 {#if groups.manage && managed && anchorReady}
@@ -91,6 +136,17 @@
     onConfirm={() => groups.confirmDelete()}
     onCancel={() => groups.cancelDelete()}
   />
+{/if}
+
+{#if groups.adding && addingTab && addOptions.length > 0 && addAt && addAt.request === groups.adding}
+  {#key groups.adding}
+    <AddToGroupMenu
+      options={addOptions}
+      name={addingName}
+      at={addAt}
+      onPick={(groupId) => groups.finishAdding(groupId)}
+    />
+  {/key}
 {/if}
 
 {#if groups.showAll}
