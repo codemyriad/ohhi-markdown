@@ -10,12 +10,15 @@
    * Home/End, typeahead and Escape are the menu's own, and the rows are the
    * same dot-and-name rows as that menu's *Add to group* section. The anchor
    * is the tab being placed, so the question appears where its answer lands.
+   * `AddTabToGroup` is its host: it knows which tab, and where that tab is.
    */
   import { melt } from '@melt-ui/svelte'
+  import { tick } from 'svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { groupLabel } from '../group-ui.svelte.js'
   import type { Group } from '../panes.js'
   import DropdownMenu from '../ui/DropdownMenu.svelte'
+  import { currentFocus } from '../ui/focus.js'
   import MenuItem from '../ui/MenuItem.svelte'
   import MenuSection from '../ui/MenuSection.svelte'
   import GroupDot from './GroupDot.svelte'
@@ -29,18 +32,26 @@
     at: { x: number; y: number }
     /** The answer: a group id, or null when the menu was dismissed. */
     onPick: (groupId: string | null) => void
+    /**
+     * Where the keyboard goes once the menu has answered: the tab that was
+     * placed. Asked AFTER the answer has been drawn, because joining a group
+     * rebuilds the tab's element inside the group's shape.
+     */
+    focusAfter?: () => HTMLElement | null
   }
 
-  let { options, name, at, onPick }: Props = $props()
+  let { options, name, at, onPick, focusAfter }: Props = $props()
 
   const t = $derived($LL.web.groups)
 
   /**
-   * What held the keyboard when the command ran — the editor, usually. The
-   * trigger unmounts with the menu, so Melt's focus return would land on
-   * `<body>`; this hands the keyboard back to where the person was typing.
+   * The trigger unmounts with the menu, so Melt's focus return would land on
+   * `<body>`. The keyboard goes to the tab the menu was about — the host says
+   * where that is — and only failing that to whoever held focus at mount: the
+   * command usually arrives from the palette, whose input is gone by now, so
+   * the opener alone would be nothing to return to.
    */
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const opener = currentFocus()
 
   let open = $state(true)
   let answered = false
@@ -48,7 +59,10 @@
     if (answered) return
     answered = true
     onPick(groupId)
-    queueMicrotask(() => before?.focus())
+    void tick().then(() => {
+      const back = focusAfter?.() ?? (opener?.isConnected ? opener : null)
+      back?.focus()
+    })
   }
   $effect(() => {
     if (!open) answer(null)

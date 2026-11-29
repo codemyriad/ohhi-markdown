@@ -4,7 +4,7 @@
  * the groups a tab could join, which answers exactly once — with a group, or
  * with nothing when it is dismissed.
  */
-import { cleanup, render, screen } from '@testing-library/svelte'
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
@@ -23,10 +23,34 @@ const group = (id: string, name: string, color: Group['color']): Group => ({
 })
 const OPTIONS = [group('g1', 'Edible', 3), group('g2', '', 5)]
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
 
-function show(onPick: (id: string | null) => void): void {
-  render(AddToGroupMenu, { options: OPTIONS, name: 'ideas', at: { x: 10, y: 20 }, onPick })
+/**
+ * Mounted the way the shell mounts it: the answer is what takes the menu off
+ * the page (`group-ui` clears the request), trigger and all.
+ */
+function show(onPick: (id: string | null) => void, focusAfter?: () => HTMLElement | null): void {
+  const { unmount } = render(AddToGroupMenu, {
+    options: OPTIONS,
+    name: 'ideas',
+    at: { x: 10, y: 20 },
+    onPick: (id: string | null) => {
+      onPick(id)
+      queueMicrotask(unmount)
+    },
+    focusAfter,
+  })
+}
+
+/** A focusable stand-in for something on the page: a tab, the editor. */
+function button(label: string): HTMLButtonElement {
+  const el = document.createElement('button')
+  el.textContent = label
+  document.body.append(el)
+  return el
 }
 
 describe('AddToGroupMenu', () => {
@@ -61,5 +85,56 @@ describe('AddToGroupMenu', () => {
     await user.keyboard('{Escape}')
     expect(onPick).toHaveBeenCalledTimes(1)
     expect(onPick).toHaveBeenCalledWith(null)
+  })
+
+  it('hands the keyboard to the placed tab once it has answered', async () => {
+    const user = userEvent.setup()
+    // The tab is rebuilt when it joins a group, so the host is asked for it
+    // only after the answer — this one does not exist until then.
+    let tab: HTMLButtonElement | null = null
+    show(
+      () => {
+        tab = button('ideas')
+      },
+      () => tab
+    )
+    await screen.findByRole('menu')
+    await user.click(screen.getByTestId('group-add:g1'))
+    await waitFor(() => expect(document.activeElement).toBe(tab))
+  })
+
+  it('gives focus to the tab when dismissed too, never to the body', async () => {
+    const user = userEvent.setup()
+    const tab = button('ideas')
+    show(
+      () => {},
+      () => tab
+    )
+    await screen.findByRole('menu')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(document.activeElement).toBe(tab))
+  })
+
+  it('falls back to whoever held focus at mount, unless that element is gone', async () => {
+    const user = userEvent.setup()
+    // No strip, no editor to name: the opener is the next best place.
+    const opener = button('opener')
+    opener.focus()
+    show(() => {})
+    await screen.findByRole('menu')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(document.activeElement).toBe(opener))
+
+    // The palette's input is the usual opener, and it is unmounted by the time
+    // the menu answers: focusing it would be focusing nothing.
+    const gone = button('palette input')
+    gone.focus()
+    const focus = vi.spyOn(gone, 'focus')
+    show(() => {})
+    await screen.findByRole('menu')
+    gone.remove()
+    await user.keyboard('{Escape}')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(focus).not.toHaveBeenCalled()
   })
 })

@@ -25,6 +25,7 @@ import {
   closeSettings,
   createBrowserVault,
   expectAccessible,
+  newNote,
   openApp,
   openManager,
   openSettings,
@@ -186,6 +187,43 @@ test('the tab-group chrome is accessible', async ({ page }) => {
   await expect(page.getByTestId('groups-all')).toBeVisible()
   await expectAccessible(page, 'show all groups')
   await page.keyboard.press('Escape')
+
+  // The *Add tab to group* picker (`group.add-tab`): a menu under the focused
+  // tab, shown only when the pane holds more than one group to choose from —
+  // so a second group, and a third note to place.
+  await tabNamed(page, 'ideas').click({ button: 'right' })
+  await page.getByTestId('tab-menu:new-group').click()
+  await page.getByTestId('group-name').fill('Drafts')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('group-manage')).toHaveCount(0)
+  await newNote(page, 1)
+  await page.getByTestId('file-item:untitled-1.md').click()
+  await expect(tabNamed(page, 'untitled-1').getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+  const shapes = page.locator('[data-testid^="group-shape:"]')
+  await expect(shapes).toHaveCount(2)
+  // Opened from a grouped tab, the note joined that tab's group; take it out,
+  // so that it is loose with two groups to choose between.
+  await expect(shapes.nth(1).locator('[data-slot-kind="tab"]')).toHaveText([/ideas/, /untitled-1/])
+  await tabNamed(page, 'untitled-1').click({ button: 'right' })
+  await page.getByTestId('tab-menu:group-remove').click()
+  await expect(shapes.locator('[data-slot-kind="tab"]', { hasText: 'untitled-1' })).toHaveCount(0)
+
+  await runCommand(page, 'Add tab to a group')
+  const picker = page.getByTestId('group-add-menu')
+  await expect(picker).toBeVisible()
+  await expect(picker.getByRole('menuitem')).toHaveText(['Edible', 'Drafts'])
+  await expectAccessible(page, 'add tab to group menu')
+  // Reached from the palette, whose own focus return must not take the
+  // keyboard out of the menu: the arrows and Enter still pick a row.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(picker).toHaveCount(0)
+  // It joined the second group, and the keyboard is on the tab that moved —
+  // not on <body>, where the menu's unmounted anchor would have left it.
+  await expect(shapes.nth(1).locator('[data-slot-kind="tab"]')).toHaveText([/ideas/, /untitled-1/])
+  await expect(tabNamed(page, 'untitled-1').getByRole('tab')).toBeFocused()
+  await expectAccessible(page, 'strip with two groups')
 
   // The popover again with somewhere to send the group: its *Move to pane*
   // section (the keyboard equivalent of a chip drag, R8) only exists when

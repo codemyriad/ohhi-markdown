@@ -73,7 +73,11 @@ export interface GroupShell {
   openLinksAsGroup(paneId: string): void
   /** Group a pane's active tab and open the popover on it, name selected. */
   newFromActive(paneId?: string): void
-  /** The groups of a pane its active tab is not already in, in strip order. */
+  /**
+   * The groups of a pane its active tab is not already in, in strip order —
+   * the one answer to "what could this tab join", for the command's guard and
+   * for the picker's rows alike.
+   */
   joinable(paneId?: string): Group[]
   /**
    * Put a pane's active tab into a group: straight into the only candidate,

@@ -45,6 +45,7 @@
   import type { PaneChrome } from '../pane-chrome.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import { textPaths, type Workspace } from '../workspace.svelte.js'
+  import AddTabToGroup from './AddTabToGroup.svelte'
   import CornerStatus from './CornerStatus.svelte'
   import Dock, { DOCK_CLEAR_PX } from './Dock.svelte'
   import FormatBar from './FormatBar.svelte'
@@ -442,6 +443,9 @@
       {/if}
     </div>
     <ModeBar {panes} />
+    <!-- Inside the landmark: a menu outside every region is one a screen
+         reader's region navigation cannot reach (`AddTabToGroup`). -->
+    <AddTabToGroup {panes} {groups} />
   </main>
   {#if floatingDock && layout}
     <Dock {workspace} {nav} {layout} form="float" {area} showStrip={onNote} refocus={focusPane} />
