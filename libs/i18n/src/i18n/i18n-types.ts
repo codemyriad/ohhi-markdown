@@ -3641,10 +3641,6 @@ export type NamespaceWebTranslation = {
 		}
 		share: {
 			/**
-			 * o​n​ ​y​o​u​r​ ​d​e​v​i​c​e​s
-			 */
-			devices: string
-			/**
 			 * s​h​a​r​e​d​ ​w​i​t​h​ ​y​o​u
 			 */
 			joined: string
@@ -12943,10 +12939,6 @@ export type TranslationFunctions = {
 				phone: () => LocalizedString
 			}
 			share: {
-				/**
-				 * on your devices
-				 */
-				devices: () => LocalizedString
 				/**
 				 * shared with you
 				 */

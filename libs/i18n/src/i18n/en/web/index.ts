@@ -1341,7 +1341,8 @@ const vault_switcher = {
 /**
  * Switching vault (`navigation-shaping` N7): the picker `vault.switch` opens,
  * the three commands, and the second line of a vault's row — only what the
- * registry holds (where the vault lives, and whether its root is on a relay).
+ * registry holds for certain (where the vault lives, and whether it is a
+ * folder someone shared, opened as a vault).
  */
 const vaults = {
   picker: {
@@ -1355,7 +1356,6 @@ const vaults = {
     phone: 'On this phone',
   },
   share: {
-    devices: 'on your devices',
     joined: 'shared with you',
   },
   commands: {

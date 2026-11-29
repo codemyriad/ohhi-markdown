@@ -104,7 +104,7 @@ export interface ShellCommandDeps {
   /**
    * Switching vault (`navigation-shaping` N7): `vault.switch` opens the
    * picker, `vault.last` goes back to the previously open vault, and a
-   * provider adds one `vault.open:<room>` per other registered vault. All of
+   * provider adds one `vault.open:<room>` per registered vault. All of
    * them run `switchTo` — the function the navigator's menu calls. Absent →
    * no commands.
    */

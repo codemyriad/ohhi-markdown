@@ -13,7 +13,7 @@
 import { getLL } from '@ohhi/i18n'
 import type { TranslationFunctions } from '@ohhi/i18n'
 import type { Command } from './commands.js'
-import { roomTokenKind, rootShareKind, type VaultEntry } from './config.js'
+import { rootShareKind, type VaultEntry } from './config.js'
 
 /** The prefix of the per-vault commands; the rest of the id is the vault's room (`VAULT_OPEN_COMMAND_PATTERN`). */
 export const VAULT_OPEN_PREFIX = 'vault.open:'
@@ -46,13 +46,15 @@ export function previousVault(vaults: readonly VaultEntry[], currentRoom: string
 }
 
 /**
- * Whether the registry says the vault's ROOT is on a relay: the entry names
- * one, or this device holds a credential for its room. What `rootShareKind`
- * takes as `linked` for a vault that is not open (an open one has
- * `workspace.ui.linked`).
+ * Whether the vault is a folder SOMEONE ELSE shared, opened as a vault of
+ * its own: this device holds a folder share's credential for its room, or
+ * remembers the share. That is a fact about where the vault came from and
+ * stays true. "On your devices" is NOT derivable here: a relay field or a
+ * device credential left behind by an unlinked vault would say it of a vault
+ * that is on no relay, and only an open vault knows (`workspace.ui.linked`).
  */
-export function registrySaysLinked(entry: VaultEntry, tokenKind: (room: string) => string = roomTokenKind): boolean {
-  return entry.relay !== undefined || tokenKind(entry.room) !== ''
+export function joinedShare(entry: VaultEntry): boolean {
+  return rootShareKind(entry.room, true) === 'joined'
 }
 
 export interface VaultKindOptions {
@@ -60,19 +62,17 @@ export interface VaultKindOptions {
   mobile?: boolean
   /** Add a folder vault's path (the picker has the room; the menu does not). */
   path?: boolean
-  /** Injected for the tests; `config.rootShareKind` over the registry by default. */
-  shareKind?: (entry: VaultEntry) => 'none' | 'devices' | 'joined'
   LL?: TranslationFunctions
 }
 
 /**
- * A vault's second line, from what the registry holds and nothing else:
- * where it lives (a folder on this device, or this browser's storage) and,
- * when its root is on a relay, whether that is the person's own devices or a
- * folder someone shared. A root that is not on a relay says nothing more —
- * the registry cannot tell whether folders INSIDE the vault are shared (that
- * is the vault's own mount table, read by the manager). '' when there is
- * nothing to say (the memory vault of a test session).
+ * A vault's second line, from what the registry holds for certain and
+ * nothing else: where it lives (a folder on this device, or this browser's
+ * storage) and, for a folder someone shared that was opened as a vault,
+ * "shared with you". Nothing is said about the person's own devices
+ * (`joinedShare`), nor about folders INSIDE the vault (that is the vault's
+ * own mount table, read by the manager). '' when there is nothing to say
+ * (the memory vault of a test session).
  */
 export function vaultKindText(entry: VaultEntry, opts: VaultKindOptions = {}): string {
   const t = (opts.LL ?? getLL()).web.vaults
@@ -83,9 +83,7 @@ export function vaultKindText(entry: VaultEntry, opts: VaultKindOptions = {}): s
   } else if (entry.vault.kind === 'opfs') {
     parts.push(opts.mobile ? t.kind.phone() : t.kind.browser())
   }
-  const share = (opts.shareKind ?? ((e) => rootShareKind(e.room, registrySaysLinked(e))))(entry)
-  if (share === 'devices') parts.push(t.share.devices())
-  else if (share === 'joined') parts.push(t.share.joined())
+  if (joinedShare(entry)) parts.push(t.share.joined())
   return parts.join(' · ')
 }
 
@@ -159,20 +157,25 @@ export function vaultCommands(host: VaultSwitchHost, openPicker: () => void): Co
 }
 
 /**
- * One `vault.open:<room>` per registered vault other than the open one — a
- * provider's rows, re-read on every ask, so a vault added, renamed or removed
- * is in the palette (by its name) and on its key at once. The room is the
- * vault's own id, which is what makes the id bindable in a keymap file.
+ * One `vault.open:<room>` per registered vault — a provider's rows, re-read
+ * on every ask, so a vault added, renamed or removed is in the palette (by
+ * its name) and on its key at once. The room is the vault's own id, which is
+ * what makes the id bindable in a keymap file.
+ *
+ * EVERY vault, the open one included: its key must be listed in Settings ›
+ * Keys — to be seen, cleared and checked for clashes — whichever vault
+ * happens to be open, and `switchTo` shows the open vault instead of booting
+ * it. Offered only while a vault is open (there is no palette otherwise).
  */
 export function vaultOpenCommands(host: Pick<VaultSwitchHost, 'list' | 'currentRoom' | 'switchTo'>): Command[] {
-  const current = host.currentRoom()
-  if (current === null) return []
   const t = getLL().web.vaults.commands
   const group = getLL().web.commands.groups.navigate()
-  return otherVaults(host.list(), current).map((entry) => ({
+  const open = (): boolean => host.currentRoom() !== null
+  return switchOrder(host.list(), host.currentRoom()).map((entry) => ({
     id: `${VAULT_OPEN_PREFIX}${entry.room}`,
     title: t.open({ name: entry.name }),
     group,
+    when: open,
     run: () => host.switchTo(entry),
   }))
 }

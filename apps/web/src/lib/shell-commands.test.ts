@@ -453,6 +453,7 @@ describe('switching vault (navigation-shaping N7)', () => {
     expect(rows.map((b) => [b.id, b.defaultKeys])).toEqual([
       ['vault.switch', ''],
       ['vault.last', ''],
+      ['vault.open:room-notes', ''],
       ['vault.open:room-handbook', ''],
     ])
     registry.setKeymap({ 'vault.open:room-handbook': ['Mod+Alt+2'], 'vault.last': ['Mod+Alt+0'] })
