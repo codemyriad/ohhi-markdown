@@ -9,10 +9,19 @@
  * device link, so where such a value would live is a design of its own. D4
  * stages it: callers are written against `PersonalStore` now, over
  * `devicePersonalStore` (this device's storage, one entry per vault and
- * name), and the synced backing replaces that one function later without a
- * caller changing.
+ * name), and a synced backing is meant to replace that one function later.
  *
- * That is why the interface looks the way it does:
+ * **What the seam does and does not promise.** A value is read and written
+ * WHOLE: `set` replaces everything under a name, so two writers that each
+ * read, change and write lose one of the changes — last writer wins. That is
+ * fine on one device and is the honest starting point for the synced design:
+ * a backing that keeps whole values behind this interface can replace this
+ * one without a caller changing; a backing that merges ENTRY BY ENTRY (two
+ * devices each adding a favourite, both kept) cannot — it needs entry-level
+ * operations this interface does not have, and its callers would change with
+ * it.
+ *
+ * Within that, the interface looks the way it does for these reasons:
  *
  *  - **Reads are asynchronous.** Local storage could answer at once; a
  *    backing that has to open a document or wait for a peer cannot. A caller
@@ -28,6 +37,16 @@
  * Losing an entry costs the person a short list, never a note. Like the
  * other device-local stores here (`workspace-layout.ts`, `tree-folds.ts`) it
  * is versioned, tolerant on read and best-effort on write.
+ *
+ * **A newer version is never overwritten.** An entry whose version is higher
+ * than this build's was written by a newer build (a downgrade, two installs
+ * over one profile). It cannot be read here, so `get` answers null — and
+ * `set` REFUSES to replace it (it rejects, and tells no subscriber): this
+ * build would otherwise destroy a list it merely failed to understand. The
+ * caller's change then lives for the session only; the newer build finds its
+ * value as it left it. Anything else unreadable — not JSON, no version, an
+ * older version — holds nothing worth keeping and is replaced by the next
+ * `set`.
  */
 
 /** Per-vault JSON values that belong to the person. One instance is one vault. */
@@ -35,10 +54,12 @@ export interface PersonalStore {
   /** The value stored under `name`, or null when nothing usable is there. */
   get(name: string): Promise<unknown>
   /**
-   * Store `value` (JSON-serialisable) under `name` and tell the subscribers.
+   * Replace the WHOLE value under `name` with `value` (JSON-serialisable)
+   * and tell the subscribers. Last writer wins: there is no merge.
    * Resolves once the backing has taken it — the device backing resolves even
    * when the write was dropped (no storage, quota), as remembering is
-   * best-effort there; a backing that can refuse may reject.
+   * best-effort there. Rejects when the backing refuses: the device backing
+   * does for an entry a newer build wrote (see the note at the top).
    */
   set(name: string, value: unknown): Promise<void>
   /**
@@ -95,16 +116,26 @@ function defaultEvents(): PersonalStorageEvents | null {
     : null
 }
 
-/** The value inside a stored entry, or null: not JSON, another version, not this module's shape. */
-function parse(raw: string | null | undefined): unknown {
+function envelope(raw: string | null | undefined): StoredValue | null {
   if (raw === null || raw === undefined) return null
   try {
     const stored = JSON.parse(raw) as StoredValue | null
-    if (!stored || typeof stored !== 'object' || stored.version !== VERSION) return null
-    return stored.value ?? null
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : null
   } catch {
     return null
   }
+}
+
+/** The value inside a stored entry, or null: not JSON, another version, not this module's shape. */
+function parse(raw: string | null | undefined): unknown {
+  const stored = envelope(raw)
+  return stored && stored.version === VERSION ? (stored.value ?? null) : null
+}
+
+/** True for an entry a NEWER build wrote: unreadable here, and not this build's to replace. */
+function fromNewerBuild(raw: string | null | undefined): boolean {
+  const version = envelope(raw)?.version
+  return typeof version === 'number' && version > VERSION
 }
 
 /**
@@ -140,10 +171,16 @@ export function devicePersonalStore(vaultKey: string, options: DevicePersonalSto
       return Promise.resolve(read(name))
     },
     set(name, value) {
+      const key = personalKey(vaultKey, name)
+      let newer = false
       try {
-        storage?.setItem(personalKey(vaultKey, name), JSON.stringify({ version: VERSION, value } satisfies StoredValue))
+        newer = fromNewerBuild(storage?.getItem(key))
+        if (!newer) storage?.setItem(key, JSON.stringify({ version: VERSION, value } satisfies StoredValue))
       } catch {
         /* quota / private mode — remembering is best-effort */
+      }
+      if (newer) {
+        return Promise.reject(new Error(`personal store: "${name}" was written by a newer version and is left as it is`))
       }
       tell(name, value)
       return Promise.resolve()

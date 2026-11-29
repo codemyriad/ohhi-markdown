@@ -51,6 +51,31 @@ describe('the device-local personal store', () => {
     }
   })
 
+  it('never overwrites an entry a newer build wrote: unreadable here, and left exactly as it is', async () => {
+    const storage = new MemStorage()
+    const store = devicePersonalStore('room-a', { storage, events: null })
+    const newer = JSON.stringify({ version: 2, value: { items: ['Reading.md'], order: 'manual' } })
+    storage.setItem(personalKey('room-a', 'favourites'), newer)
+    const listener = vi.fn()
+    store.subscribe('favourites', listener)
+
+    expect(await store.get('favourites')).toBeNull()
+    await expect(store.set('favourites', [])).rejects.toThrow(/newer version/)
+
+    expect(storage.getItem(personalKey('room-a', 'favourites'))).toBe(newer)
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('replaces what holds nothing worth keeping: garbage, no version, an older version', async () => {
+    const storage = new MemStorage()
+    const store = devicePersonalStore('room-a', { storage, events: null })
+    for (const raw of ['{not json', JSON.stringify(['a']), JSON.stringify({ version: 0, value: ['old'] })]) {
+      storage.setItem(personalKey('room-a', 'favourites'), raw)
+      await store.set('favourites', ['a'])
+      expect(await store.get('favourites')).toEqual(['a'])
+    }
+  })
+
   it('survives storage that throws on read and on write (quota, a private window)', async () => {
     const store = devicePersonalStore('room-a', {
       storage: {
