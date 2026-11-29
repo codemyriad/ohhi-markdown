@@ -63,6 +63,9 @@ test('the Shared view: relay, a shared folder with its people, changes by name, 
     .fill(encodeShareLink({ relay: RELAY, room: 'shared-cs', token: 'shared-cs-token' }))
   await alice.page.getByTestId('add-share-dest').fill('CS')
   await alice.page.getByTestId('add-share-join').click()
+  // A folder below the top level starts folded: one click shows what is in it.
+  await expect(alice.page.getByTestId('dir-item:CS/notes')).toBeVisible({ timeout: 20_000 })
+  await alice.page.getByTestId('dir-item:CS/notes').click()
   await expect(alice.page.getByTestId('file-item:CS/notes/welcome.md')).toBeVisible({ timeout: 20_000 })
 
   // The relay card first, connected; the room card with Bob in its stack.

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
-  import { ChevronsDownUp, FilePlus, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
+  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
   import { melt } from '@melt-ui/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { pillStatus, type PillStatus, type SyncRecord } from '../sync-record.svelte.js'
@@ -20,6 +19,17 @@
     type TreeNode,
     type TreeOp,
   } from '../tree-model.js'
+  import {
+    defaultFolds,
+    foldAll,
+    isFolded,
+    loadFolds,
+    revealNote,
+    saveFolds,
+    toggleFold,
+    unfoldTo,
+    type FoldState,
+  } from '../tree-folds.js'
   import { inRelayMount, mountRollup, rowStatus } from '../tree-status.js'
   import { inQuietMount, mountHasRelay, mountTone } from '../share-status.js'
   import { onlinePeers, presenceFor, stackFor, uniquePeers, type PresenceByPath } from '../presence.js'
@@ -34,6 +44,12 @@
     files: FileRow[]
     records: Record<string, SyncRecord>
     selected: string | null
+    /**
+     * The vault the folds are remembered under, on this device
+     * (`navigation-shaping` N1, `tree-folds.ts`). Without one the folds live
+     * only as long as this tree does.
+     */
+    vaultKey?: string
     /** Shared subtrees (mount roots) — badges, rollups and the provenance filter (R3.2). */
     mounts: MountInfo[]
     /** The whole vault is shared (badge/filter treat everything as shared). */
@@ -74,6 +90,7 @@
     files,
     records,
     selected,
+    vaultKey,
     mounts,
     rootShared,
     presenceByRoom = {},
@@ -109,8 +126,39 @@
         .map((mo) => [mo.path, mountRollup(files, records, mo.path, mo.room)])
     )
   )
-  const collapsed = new SvelteSet<string>()
-  /** Last-clicked directory — where the toolbar's New note / New folder create. */
+  /**
+   * Which folders are folded (`tree-folds.ts`): one immutable state, replaced
+   * through `setFolds` so every change is also written for this vault.
+   */
+  let folds = $state.raw<FoldState>(defaultFolds())
+  /** True until the open note has been looked at once since this tree (or vault) came up. */
+  let firstSelection = true
+  /** The vault `folds` was read for; null before the first read. */
+  let foldsOf: string | undefined | null = null
+  // Before the first render, and again only if the vault under the tree
+  // really changes — a re-read for the same vault would be harmless with a
+  // key (it is what was just written) and would drop the folds without one.
+  $effect.pre(() => {
+    const key = vaultKey
+    if (key === foldsOf) return
+    foldsOf = key
+    folds = key ? loadFolds(key) : defaultFolds()
+    firstSelection = true
+  })
+
+  function setFolds(next: FoldState): void {
+    if (next === folds) return
+    folds = next
+    // Pruned against the folders the vault holds — once it holds any: a vault
+    // still booting has none, and that must not forget every fold.
+    if (vaultKey) saveFolds(vaultKey, next, files.length > 0 ? dirPaths(files) : null)
+  }
+
+  /**
+   * The folder New note / New folder create in, when the person chose one:
+   * the last folder clicked, `''` for the vault root (a click on the tree's
+   * empty space), or null — nothing chosen, so the open note's folder.
+   */
   let contextDir = $state<string | null>(null)
 
   /** Where New note / New folder create. */
@@ -127,13 +175,18 @@
     return rowStatus(pillStatus(rec), inRelayMount(node.path, relayPaths, rootShared))
   }
 
+  /** One click folds or unfolds a folder, and makes it where New note creates (N1). */
   function clickDir(node: TreeNode): void {
-    if (contextDir === node.path) {
-      // Second click on the focused dir toggles disclosure.
-      if (collapsed.has(node.path)) collapsed.delete(node.path)
-      else collapsed.add(node.path)
-    }
+    setFolds(toggleFold(folds, node.path))
     contextDir = node.path
+  }
+
+  /**
+   * A click on the tree's empty space — not on a row — picks the vault root:
+   * the way back out of a focused folder for New note / New folder.
+   */
+  function clickRoot(e: MouseEvent): void {
+    if (e.target === e.currentTarget) contextDir = ''
   }
 
   function clickFile(path: string, e: MouseEvent): void {
@@ -142,13 +195,7 @@
   }
 
   function collapseAll(): void {
-    for (const d of dirPaths(files)) collapsed.add(d)
-  }
-
-  /** Expand every folder on the way to `path` (the path itself included, if it is one). */
-  function expandAncestors(path: string): void {
-    const segments = path.split('/')
-    for (let i = 1; i <= segments.length; i++) collapsed.delete(segments.slice(0, i).join('/'))
+    setFolds(foldAll(folds, dirPaths(files)))
   }
 
   /**
@@ -166,7 +213,8 @@
   $effect(() => {
     if (!reveal) return
     const path = reveal.path
-    expandAncestors(path)
+    // Untracked: this runs when a reveal is asked for, not whenever a fold changes.
+    untrack(() => setFolds(unfoldTo(folds, path)))
     contextDir = path
     scrollToRow(`dir-item:${path}`)
   })
@@ -175,11 +223,21 @@
    * Reveal the active file — Obsidian's behaviour, and the reason a note
    * opened from anywhere (the palette, a link, a new note made in a folded
    * folder) is visible in the tree rather than hidden somewhere in it.
+   *
+   * It unfolds that note's ancestors and nothing else, and only when the
+   * selection CHANGES (N1): the folds are read untracked, so folding an
+   * ancestor of the open note stays folded until another note is opened; and
+   * a tree mounted again over the note it already revealed (the drawer
+   * reopening, a relaunch) leaves the folds as the person left them.
    */
   $effect(() => {
     const path = selected
     if (!path) return
-    untrack(() => expandAncestors(containingDir(path, 'text')))
+    untrack(() => {
+      const already = firstSelection && folds.revealed === path
+      firstSelection = false
+      if (!already) setFolds(revealNote(folds, path))
+    })
     scrollToRow(`file-item:${path}`)
   })
 
@@ -390,6 +448,11 @@
   }
 
   const indent = (depth: number): number => 8 + depth * 14
+  /**
+   * The chevron's box and the gap after it: a note's name starts this far in,
+   * under the folder names of its own level.
+   */
+  const CHEVRON = 24
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -452,6 +515,7 @@
   {#snippet nodeView(node: TreeNode, depth: number)}
     {@const target = { kind: node.kind, path: node.path } as TreeMenuTarget}
     {@const mount = node.kind === 'dir' ? mountByPath.get(node.path) : undefined}
+    {@const folded = node.kind === 'dir' && isFolded(folds, node.path)}
     <li role="none" class={mount ? 'relative' : ''}>
       {#if node.kind === 'dir'}
         {#if mount}
@@ -464,12 +528,12 @@
             ) === 'yours'
               ? 'bg-primary/40'
               : 'bg-secondary/40'}"
-            style="left: {indent(depth) + 5}px"
+            style="left: {indent(depth) + 9}px"
           ></span>
         {/if}
         <button
           role="treeitem"
-          aria-expanded={!collapsed.has(node.path)}
+          aria-expanded={!folded}
           aria-selected={contextDir === node.path}
           data-testid="dir-item:{node.path}"
           draggable="true"
@@ -481,16 +545,20 @@
           ondragover={(e) => dragOver(e, node.path)}
           ondrop={(e) => drop(e, node.path)}
           style="padding-left: {indent(depth) - 2}px"
-          class="flex w-full items-center gap-1 border-l-2 py-1 pr-3 text-left text-sm
+          class="flex h-7 w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
             {dropDir === node.path
             ? 'inset-ring-2 inset-ring-primary border-transparent bg-primary/10 text-base-content'
             : contextDir === node.path
               ? 'border-primary text-base-content'
               : 'border-transparent text-base-content/80 hover:bg-base-200'}"
         >
-          <span class="inline-block w-3 text-[10px] text-base-content/70" aria-hidden="true"
-            >{collapsed.has(node.path) ? '▸' : '▾'}</span
+          <span
+            data-testid="dir-chevron:{node.path}"
+            aria-hidden="true"
+            class="inline-flex size-5 shrink-0 items-center justify-center text-base-content/70"
           >
+            {#if folded}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
+          </span>
           <span class="truncate font-medium">{node.name}</span>
           {#if changed.has(node.path)}{@render changeTick(node.path)}{/if}
           {#if refusal?.dir === node.path}
@@ -550,7 +618,7 @@
             </span>
           {/if}
         </button>
-        {#if !collapsed.has(node.path)}
+        {#if !folded}
           <ul role="group">
             {#each node.children as child (child.path)}
               {@render nodeView(child, depth + 1)}
@@ -572,8 +640,8 @@
           ondragover={(e) => dragOver(e, containingDir(node.path, 'text'))}
           ondrop={(e) => drop(e, containingDir(node.path, 'text'))}
           aria-current={selected === node.path ? 'true' : undefined}
-          style="padding-left: {indent(depth) + 12}px"
-          class="flex w-full items-center justify-between gap-2 py-1.5 pr-3 text-left text-sm
+          style="padding-left: {indent(depth) + CHEVRON}px"
+          class="flex h-7 w-full items-center justify-between gap-2 pr-3 text-left text-sm
             {selected === node.path
             ? 'bg-primary/10 font-medium text-base-content'
             : 'text-base-content hover:bg-base-200'}"
@@ -603,8 +671,8 @@
           ondragend={dragEnd}
           ondragover={(e) => dragOver(e, containingDir(node.path, 'binary'))}
           ondrop={(e) => drop(e, containingDir(node.path, 'binary'))}
-          style="padding-left: {indent(depth) + 12}px"
-          class="flex w-full items-center justify-between gap-2 py-1.5 pr-3 text-sm text-base-content/70"
+          style="padding-left: {indent(depth) + CHEVRON}px"
+          class="flex h-7 w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
         >
           <span class="truncate">{node.name}</span>
           <span
@@ -618,17 +686,21 @@
     </li>
   {/snippet}
 
-  <!-- The tree's own body is the vault root: right-click it to create at the
-       top level, drop onto it to move something back out of a folder. -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <!-- The tree's own body is the vault root: click its empty space to make
+       the root where New note creates (the foot's padding keeps some empty
+       space under the last row), right-click it to create at the top level,
+       drop onto it to move something back out of a folder. The keyboard's
+       route to the root is the `file.new` command. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
   <ul
     role="tree"
     aria-label={t.root_label()}
     data-testid="tree-root"
+    onclick={clickRoot}
     oncontextmenu={(e) => openMenu(e, { kind: 'root' })}
     ondragover={(e) => dragOver(e, '')}
     ondrop={(e) => drop(e, '')}
-    class="min-h-0 flex-1 overflow-y-auto py-1 {dropDir === ''
+    class="min-h-0 flex-1 overflow-y-auto pt-1 pb-8 {dropDir === ''
       ? 'inset-ring-2 inset-ring-primary'
       : ''}"
   >

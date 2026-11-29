@@ -121,6 +121,7 @@
       files={workspace.ui.files}
       records={workspace.ui.records}
       selected={selectedPath}
+      vaultKey={workspace.room}
       mounts={workspace.ui.mounts}
       rootShared={workspace.ui.linked}
       presenceByRoom={workspace.ui.presenceByRoom}
