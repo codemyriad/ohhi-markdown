@@ -158,14 +158,20 @@ test('narrow: the path collapses to the nearest folder with every level behind a
  * right-hand readout drawn (a provider → `session`, developer tools →
  * `inspector`), and a folder whose name is far longer than the bar.
  */
-for (const width of [360, 400]) {
-  test(`at ${width}px a long folder name truncates and the sync readout stays on the bar`, async ({ page }) => {
+function longFolderAt(width: number, pointer: 'fine' | 'coarse'): void {
+  const coarse = pointer === 'coarse'
+  test(`at ${width}px a long folder name truncates and the sync readout stays on the bar${coarse ? ' (coarse pointer)' : ''}`, async ({ page }) => {
     const LONG = 'A folder with a remarkably long name that no toolbar could ever show in full'
     await seedProvider(page, 'http://127.0.0.1:9/v1', { devtools: true })
-    await boot(page, `browse-long-${width}`)
+    await boot(page, `browse-long-${width}${coarse ? '-coarse' : ''}`)
+    // The scale under test (`navigation-shaping` N6): `hasTouch` is what makes Chromium answer `pointer: coarse`.
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(coarse)
     // The folder and a note in it, from the tree's own menu.
     await page.getByTestId('toggle-tree').click()
-    await page.getByTestId('file-tree').click({ button: 'right' })
+    // The root's own menu: the empty space under the last row (the tree's
+    // middle is a row once rows are a finger's height).
+    const root = (await page.getByTestId('tree-root').boundingBox())!
+    await page.mouse.click(root.x + root.width / 2, root.y + root.height - 8, { button: 'right' })
     await page.getByTestId('tree-menu:new-folder').click()
     await page.getByTestId('tree-op-name').fill(LONG)
     await page.getByTestId('tree-op-confirm').click()
@@ -183,8 +189,9 @@ for (const width of [360, 400]) {
       const bar = document.querySelector<HTMLElement>('[data-testid="toolbar"]')!
       const box = (testid: string) => {
         const r = bar.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!.getBoundingClientRect()
-        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }
       }
+      const levels = bar.querySelector<HTMLElement>('[data-testid="path-levels"]')!.getBoundingClientRect()
       const crumb = bar.querySelector<HTMLElement>('[data-testid^="path-level:"]')!
       return {
         viewport: document.documentElement.clientWidth,
@@ -194,10 +201,12 @@ for (const width of [360, 400]) {
         right: box('toolbar-right'),
         path: box('path'),
         sync: box('sync-pill-note'),
+        bar: Math.round(bar.getBoundingClientRect().height),
+        levels: { left: Math.round(levels.left), right: Math.round(levels.right) },
         crumbTruncated: crumb.scrollWidth > crumb.clientWidth,
       }
     })
-    console.log(`toolbar at ${width}px: ${JSON.stringify(measured)}`)
+    console.log(`toolbar at ${width}px (${pointer} pointer): ${JSON.stringify(measured)}`)
     expect(measured.pageOverflow).toBe(0)
     expect(measured.barOverflow).toBe(0)
     // The sync readout, whole and on screen; the right group ends inside the bar.
@@ -205,6 +214,14 @@ for (const width of [360, 400]) {
     expect(measured.sync.left).toBeGreaterThanOrEqual(0)
     expect(measured.sync.right).toBeLessThanOrEqual(measured.viewport)
     expect(measured.right.right).toBeLessThanOrEqual(measured.viewport)
+    // The scale's bar, and a sync control of the scale's height: a phone-width
+    // bar narrows its controls (`--ed-size-control-narrow`), never shortens them.
+    expect(measured.bar).toBe(coarse ? 48 : 40)
+    expect(measured.sync.height).toBe(coarse ? 44 : 30)
+    expect(measured.sync.width).toBe(30)
+    // Nothing of the left group is drawn over the right one: the levels menu ends before it.
+    expect(measured.left.right).toBeLessThanOrEqual(measured.right.left)
+    expect(measured.levels.right).toBeLessThanOrEqual(measured.right.left)
     // The path gave way instead: it ends before the right group begins, its name cut.
     expect(measured.path.right).toBeLessThanOrEqual(measured.right.left)
     expect(measured.path.width).toBeLessThanOrEqual(Math.ceil(width * 0.28) + 1)
@@ -212,3 +229,9 @@ for (const width of [360, 400]) {
     await expectAccessible(page, `the toolbar at ${width}px with a long folder name`)
   })
 }
+
+for (const width of [360, 400]) longFolderAt(width, 'fine')
+test.describe('under a coarse pointer', () => {
+  test.use({ hasTouch: true })
+  for (const width of [360, 400]) longFolderAt(width, 'coarse')
+})
