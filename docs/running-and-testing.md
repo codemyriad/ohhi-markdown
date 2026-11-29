@@ -503,8 +503,17 @@ instead of a dead-end screen. Your name, vault registry, and settings persist
 in `localStorage` (`editor:config`, migrated automatically from the pre-M2
 keys).
 
-Inside a workspace, the header's **vault name ▾** switches between vaults or
-returns to the manager, and **⚙** opens Settings (display name, default relay,
+Inside a workspace, the **vault name ▾** at the navigator's foot switches
+between vaults (most recently opened first, each saying where it lives) or
+returns to the manager; the palette's *Switch vault…* (`vault.switch`) is the
+same list as a picker, *Switch to the last vault* (`vault.last`) goes back to
+the one before, and every other vault has its own *Open vault: …* row
+(`vault.open:<room>`) — none bound by default, all bindable (see
+`docs/customising.md`). Every one of them is the same switch: a vault open in
+another tab or a folder that has moved lands on the manager with the reason on
+its row. Each successful open is written to the vault's Log as *<name> opened
+in …* — measured from the request to the workspace being shown. **⚙** opens
+Settings (display name, default relay,
 relay operator secret for the upcoming in-app share minting, remembered
 shares/vaults).
 

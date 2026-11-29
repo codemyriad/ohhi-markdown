@@ -302,6 +302,33 @@ Two kinds of palette row cannot be bound, because their ids come and go: one
 `group.open:<id>` per saved tab group and one `template:<name>` per template.
 Bind `template.insert` instead.
 
+**Vaults.** Three commands switch vault, and none ships with a key:
+`vault.switch` opens a picker of the vaults this device knows (the open one
+first, then the most recently opened; type to filter; *Manage vaults…* at the
+end), `vault.last` goes back to the vault that was open before this one — the
+back-and-forth key — and every other vault has a command of its own,
+`vault.open:<room>`, listed in the palette as *Open vault: <its name>*. That
+last id is not in the list below, because the set of vaults is this device's,
+but it is stable — the room is the vault's own id — so a keymap file may bind
+it, and the schema accepts it:
+
+```json
+{
+  "$schema": "ohhi.keymap.v1",
+  "extends": "default",
+  "bindings": {
+    "vault.switch": "Mod+Alt+o",
+    "vault.last": "Mod+Alt+0",
+    "vault.open:0f3b6c1e-7a52-4d19-9c3e-2b8d5a41e6f7": "Mod+Alt+1"
+  }
+}
+```
+
+Settings › Keys lists each vault's command by name, so recording a key there
+writes the id for you. A key bound to a vault that this device does not hold
+does nothing. A vault's own command is never a bar item in a layout: a
+layout file travels with a vault, the list of vaults does not.
+
 ---
 
 ## 4. Templates — `.ohhi/templates/<name>.md`
