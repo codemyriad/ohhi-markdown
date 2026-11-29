@@ -581,11 +581,18 @@ usage and the reminder switch. None of this runs in the desktop app. To see
 the note in Chromium, use a fresh profile (a well-used site may already hold
 the grant).
 
-**File tree (M3).** The sidebar is a real nested tree: folders collapse
-(click a focused folder to toggle), and empty folders are first-class — they
+**File tree (M3).** The sidebar is a real nested tree: one click folds or
+unfolds a folder, and empty folders are first-class — they
 enroll, sync, and materialize on peers like files (`mkdir` is part of the
-vault-adapter seam). The header's **+ file** / **+ folder** create in the
-focused folder. A folder rename is one bulk folder-map transaction — children
+vault-adapter seam). Folds are remembered per vault on the device
+(`apps/web/src/lib/tree-folds.ts`, localStorage key `editor:tree-folds:<room>`):
+a vault with nothing stored shows its top-level folders unfolded and the
+folders below them folded, and opening a note unfolds only the folders on the
+way to it. The header's **+ file** / **+ folder** create in the
+folder clicked last, else beside the open note; a click on the tree's empty
+space goes back to the vault root. A new note opens with the focus in its
+title, the placeholder name selected (the rename dialog, in a layout without
+the inline title). A folder rename is one bulk folder-map transaction — children
 follow on every peer — and deletes journal each file's pre-image before
 touching disk. A bulk external change (a git branch switch, 20+ files at once,
 live or discovered at boot) now pauses behind a real **confirm dialog** listing

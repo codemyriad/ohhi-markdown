@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "The file tree folds a folder on one click and remembers the folds per vault on the device; opening a note unfolds only the folders on the way to it; a new note opens with its title ready to be typed; and quick open, search and the other pickers name notes without `.md`.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}
