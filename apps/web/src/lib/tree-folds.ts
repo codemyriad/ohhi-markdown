@@ -5,7 +5,7 @@
  * Device-local by nature, like the pane tree beside it in localStorage
  * (`workspace-layout.ts`): how far a tree is unfolded is where one person was
  * looking on one screen. Versioned, tolerant on read, and losing it costs a
- * few clicks, never data.
+ * few clicks, never data. One key per vault: `editor:tree-folds:<room>`.
  *
  * **The default, and why the state is two sets.** A vault with nothing
  * stored does not open everything: the top-level folders are unfolded (their
@@ -22,8 +22,16 @@
  * closing and reopening, a relaunch) leaves a folder the person folded since
  * the way they left it.
  *
- * Everything here is a pure function over an immutable `FoldState`; the tree
- * holds one and replaces it.
+ * **Pruning.** A fold is never dropped because its folder is missing from
+ * the file list at hand: that list can be incomplete for as long as a mount
+ * is still attaching, and a write in that window would forget folds the
+ * person still has. Stale entries leave in two ways only, both safe: a
+ * rename or move carries them along (`renameFolds`), and *Collapse all*
+ * (`foldAll`) empties `open`, the set that grows. An entry for a deleted
+ * folder that survives until then is a few bytes and is read by nobody.
+ *
+ * Everything but the four storage functions is pure over an immutable
+ * `FoldState`; the tree holds one and replaces it.
  */
 import { readJson, writeJson } from './config.js'
 
@@ -98,25 +106,43 @@ export function revealNote(state: FoldState, path: string): FoldState {
   return next.revealed === path ? next : { ...next, revealed: path }
 }
 
-/** Fold every folder in `dirs` — the toolbar's *Collapse all*. */
+/**
+ * Fold every folder — the toolbar's *Collapse all*. `dirs` is the folders
+ * on screen; a top-level folder already folded stays so even when it is not
+ * among them (its rows may not have arrived yet).
+ */
 export function foldAll(state: FoldState, dirs: readonly string[]): FoldState {
-  return { ...state, open: NONE, folded: new Set(dirs.filter(topLevel)) }
+  return { ...state, open: NONE, folded: new Set([...state.folded, ...dirs.filter(topLevel)]) }
+}
+
+/** `path` after `from` became `to`: `from` itself, or anything inside it; else null. */
+function moved(path: string, from: string, to: string): string | null {
+  if (path === from) return to
+  return path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : null
 }
 
 /**
- * Drop the folders that are no longer in the vault, so a renamed or deleted
- * folder does not sit in storage for ever. `dirs` is every folder path the
- * vault holds now.
+ * Follow a rename or a move: the folds of `from` and of everything inside it
+ * go with it to `to`, and so does the revealed note. A folder that changes
+ * depth keeps what the person saw — folded stays folded, unfolded stays
+ * unfolded — whichever set its new depth is kept in. The same state back when
+ * nothing it holds moved.
  */
-export function pruneFolds(state: FoldState, dirs: readonly string[]): FoldState {
-  const known = new Set(dirs)
-  const keep = (set: ReadonlySet<string>): ReadonlySet<string> => {
-    const kept = [...set].filter((d) => known.has(d))
-    return kept.length === set.size ? set : new Set(kept)
+export function renameFolds(state: FoldState, from: string, to: string): FoldState {
+  if (!from || from === to) return state
+  const dirs = [...state.open, ...state.folded].filter((d) => moved(d, from, to) !== null)
+  const revealed = state.revealed === null ? null : moved(state.revealed, from, to)
+  if (dirs.length === 0 && revealed === null) return state
+
+  const was = dirs.map((d) => ({ to: moved(d, from, to)!, folded: isFolded(state, d) }))
+  const gone = new Set(dirs)
+  let next: FoldState = {
+    open: new Set([...state.open].filter((d) => !gone.has(d))),
+    folded: new Set([...state.folded].filter((d) => !gone.has(d))),
+    revealed: revealed ?? state.revealed,
   }
-  const open = keep(state.open)
-  const folded = keep(state.folded)
-  return open === state.open && folded === state.folded ? state : { ...state, open, folded }
+  for (const d of was) next = setFolded(next, d.to, d.folded)
+  return next
 }
 
 function keyFor(vaultKey: string): string {
@@ -143,17 +169,30 @@ export function loadFolds(vaultKey: string): FoldState {
 }
 
 /**
- * Write the folds for a vault. `dirs` — every folder the vault holds — prunes
- * what is written; pass `null` while the file list is not known (a vault
- * still booting has no folders yet, and pruning against that would forget
- * every fold).
+ * Write the folds for a vault, exactly as held. Nothing is pruned here: the
+ * file list a tree sees is not known to be complete (a shared folder's rows
+ * arrive after the vault's own), so "not in the list" is no evidence that a
+ * folder is gone. See the note on pruning at the top of the file.
  */
-export function saveFolds(vaultKey: string, state: FoldState, dirs: readonly string[] | null): void {
-  const kept = dirs ? pruneFolds(state, dirs) : state
+export function saveFolds(vaultKey: string, state: FoldState): void {
   writeJson(keyFor(vaultKey), {
     version: VERSION,
-    open: [...kept.open].sort(),
-    folded: [...kept.folded].sort(),
-    revealed: kept.revealed,
+    open: [...state.open].sort(),
+    folded: [...state.folded].sort(),
+    revealed: state.revealed,
   } satisfies StoredFolds)
+}
+
+/**
+ * Follow renames in a vault's STORED folds — the host's `onRenamed`, whether
+ * or not a tree is on screen. True when the stored folds changed, so a
+ * mounted tree knows to read them again.
+ */
+export function renameStoredFolds(vaultKey: string, moves: readonly { from: string; to: string }[]): boolean {
+  const before = loadFolds(vaultKey)
+  let next = before
+  for (const { from, to } of moves) next = renameFolds(next, from, to)
+  if (next === before) return false
+  saveFolds(vaultKey, next)
+  return true
 }

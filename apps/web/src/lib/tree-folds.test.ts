@@ -5,7 +5,8 @@ import {
   foldAll,
   isFolded,
   loadFolds,
-  pruneFolds,
+  renameFolds,
+  renameStoredFolds,
   revealNote,
   saveFolds,
   setFolded,
@@ -61,6 +62,12 @@ describe('folding and unfolding', () => {
     const state = foldAll(unfoldTo(defaultFolds(), 'notes/deep'), DIRS)
     expect(DIRS.map((d) => isFolded(state, d))).toEqual([true, true, true, true, true])
   })
+
+  it('collapsing all keeps a top-level folder folded whose rows are not listed yet', () => {
+    // `shared` was folded by the person; its mount has not attached, so it is not in the list.
+    const state = foldAll(setFolded(defaultFolds(), 'shared', true), DIRS)
+    expect(isFolded(state, 'shared')).toBe(true)
+  })
 })
 
 describe('revealing the open note', () => {
@@ -84,21 +91,67 @@ describe('revealing the open note', () => {
   })
 })
 
-describe('pruning', () => {
-  it('drops folders the vault no longer holds and keeps the rest', () => {
+describe('following a rename or a move', () => {
+  it('carries a folder’s folds, and those of everything inside it, to its new name', () => {
     let state = unfoldTo(defaultFolds(), 'notes/deep/er')
-    state = unfoldTo(state, 'gone/inside')
-    state = setFolded(state, 'work', true)
-    state = setFolded(state, 'gone', true)
+    state = setFolded(state, 'notes', true)
+    state = revealNote(state, 'work/2026/q1.md')
 
-    const pruned = pruneFolds(state, DIRS)
-    expect([...pruned.open].sort()).toEqual(['notes/deep', 'notes/deep/er'])
-    expect([...pruned.folded]).toEqual(['work'])
+    const next = renameFolds(state, 'notes', 'journal')
+    expect(isFolded(next, 'journal')).toBe(true)
+    expect(isFolded(next, 'journal/deep')).toBe(false)
+    expect(isFolded(next, 'journal/deep/er')).toBe(false)
+    // Nothing is left under the old name, and nothing else moved.
+    expect([...next.open, ...next.folded].filter((d) => d === 'notes' || d.startsWith('notes/'))).toEqual([])
+    expect(isFolded(next, 'work/2026')).toBe(false)
+    expect(next.revealed).toBe('work/2026/q1.md')
   })
 
-  it('answers the same state when every folder still exists', () => {
-    const state = setFolded(unfoldTo(defaultFolds(), 'notes/deep'), 'work', true)
-    expect(pruneFolds(state, DIRS)).toBe(state)
+  it('keeps what the person saw when a folder changes depth', () => {
+    // Unfolded two levels down, moved to the top: still unfolded.
+    const up = renameFolds(unfoldTo(defaultFolds(), 'notes/deep'), 'notes/deep', 'deep')
+    expect(isFolded(up, 'deep')).toBe(false)
+    expect(up.open.has('notes/deep')).toBe(false)
+
+    // Folded at the top, moved into a folder: still folded, and its unfolded child still unfolded.
+    let state = setFolded(defaultFolds(), 'work', true)
+    state = unfoldTo(state, 'work/2026')
+    state = setFolded(state, 'work', true)
+    const down = renameFolds(state, 'work', 'notes/work')
+    expect(isFolded(down, 'notes/work')).toBe(true)
+    expect(isFolded(down, 'notes/work/2026')).toBe(false)
+    expect(down.folded.has('work')).toBe(false)
+  })
+
+  it('follows the revealed note, renamed itself or inside a renamed folder', () => {
+    const state = revealNote(defaultFolds(), 'notes/deep/plan.md')
+    expect(renameFolds(state, 'notes/deep/plan.md', 'notes/deep/Plan B.md').revealed).toBe('notes/deep/Plan B.md')
+    expect(renameFolds(state, 'notes', 'journal').revealed).toBe('journal/deep/plan.md')
+  })
+
+  it('answers the same state when nothing it holds moved', () => {
+    const state = revealNote(setFolded(defaultFolds(), 'work', true), 'notes/deep/plan.md')
+    expect(renameFolds(state, 'todo.md', 'done.md')).toBe(state)
+    // A sibling whose name merely starts the same way is not inside it.
+    expect(renameFolds(state, 'wor', 'x')).toBe(state)
+    expect(renameFolds(state, 'work', 'work')).toBe(state)
+  })
+
+  it('follows renames in the stored folds, and says whether anything changed', () => {
+    saveFolds('room-a', setFolded(unfoldTo(defaultFolds(), 'notes/deep'), 'work', true))
+
+    expect(renameStoredFolds('room-a', [{ from: 'todo.md', to: 'done.md' }])).toBe(false)
+    // A folder rename as the vault reports it: the folder and everything in it, one move each.
+    expect(
+      renameStoredFolds('room-a', [
+        { from: 'notes', to: 'journal' },
+        { from: 'notes/deep', to: 'journal/deep' },
+        { from: 'notes/deep/plan.md', to: 'journal/deep/plan.md' },
+      ])
+    ).toBe(true)
+    const back = loadFolds('room-a')
+    expect([...back.open]).toEqual(['journal/deep'])
+    expect([...back.folded]).toEqual(['work'])
   })
 })
 
@@ -109,7 +162,7 @@ describe('the device-local fold store', () => {
 
   it('round-trips a vault’s folds under its own versioned key', () => {
     const state = revealNote(setFolded(defaultFolds(), 'work', true), 'notes/deep/plan.md')
-    saveFolds('room-a', state, DIRS)
+    saveFolds('room-a', state)
 
     expect(store.keys()).toEqual([KEY])
     expect(JSON.parse(store.getItem(KEY)!)).toEqual({
@@ -125,20 +178,15 @@ describe('the device-local fold store', () => {
   })
 
   it('keeps one vault’s folds apart from another’s', () => {
-    saveFolds('room-a', setFolded(defaultFolds(), 'notes', true), null)
+    saveFolds('room-a', setFolded(defaultFolds(), 'notes', true))
     expect(isFolded(loadFolds('room-b'), 'notes')).toBe(false)
     expect(isFolded(loadFolds('room-a'), 'notes')).toBe(true)
   })
 
-  it('prunes on write when the folders are known, and not while they are not', () => {
-    const state = setFolded(unfoldTo(defaultFolds(), 'gone/inside'), 'gone', true)
-
-    // A vault still booting: no folder list to prune against.
-    saveFolds('room-a', state, null)
-    expect(JSON.parse(store.getItem(KEY)!)).toMatchObject({ open: ['gone/inside'], folded: ['gone'] })
-
-    saveFolds('room-a', state, DIRS)
-    expect(JSON.parse(store.getItem(KEY)!)).toMatchObject({ open: [], folded: [] })
+  it('writes what it is given: a folder it has never seen listed is not dropped', () => {
+    const state = setFolded(unfoldTo(defaultFolds(), 'shared/inside'), 'shared', true)
+    saveFolds('room-a', state)
+    expect(JSON.parse(store.getItem(KEY)!)).toMatchObject({ open: ['shared/inside'], folded: ['shared'] })
   })
 
   it.each([
@@ -167,7 +215,8 @@ describe('the device-local fold store', () => {
 
   it('does nothing without storage', () => {
     dropStorage()
-    saveFolds('room-a', setFolded(defaultFolds(), 'notes', true), DIRS)
+    saveFolds('room-a', setFolded(defaultFolds(), 'notes', true))
     expect(loadFolds('room-a')).toEqual(defaultFolds())
+    expect(renameStoredFolds('room-a', [{ from: 'notes', to: 'journal' }])).toBe(false)
   })
 })
