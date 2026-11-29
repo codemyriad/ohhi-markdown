@@ -79,6 +79,12 @@
     /** A folder to expand, focus as the context and scroll to (a NEW object each time). */
     reveal?: { path: string } | null
     /**
+     * Whether a path is one of the person's favourites (`navigation-shaping`
+     * N3). Given, a note's and a folder's menu offer to add or remove it;
+     * absent, the menu has no such item.
+     */
+    isFavourite?: (path: string) => boolean
+    /**
      * Open a note. `background` = Mod+click, the browser gesture for "a tab,
      * but stay here" (tab-groups B5).
      */
@@ -104,6 +110,7 @@
     presence = {},
     changed = new Set<string>(),
     reveal = null,
+    isFavourite,
     onSelect,
     onOp,
     onNotice,
@@ -292,7 +299,11 @@
       ...point,
       label: labelFor(target),
       target,
-      items: treeMenuItems(target, { mounts, rootShared }),
+      items: treeMenuItems(target, {
+        mounts,
+        rootShared,
+        ...(isFavourite && target.kind !== 'root' ? { favourite: isFavourite(target.path) } : {}),
+      }),
     }
   }
 
@@ -375,6 +386,12 @@
         break
       case 'unmount':
         onOp({ type: 'unmount', path })
+        break
+      case 'favourite-add':
+      case 'favourite-remove':
+        if (target.kind === 'dir' || target.kind === 'text') {
+          onOp({ type: 'favourite', path, kind: target.kind, on: item.action === 'favourite-add' })
+        }
         break
     }
   }

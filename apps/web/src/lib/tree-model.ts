@@ -118,6 +118,8 @@ export type TreeOp =
   | { type: 'add-link'; path: string }
   /** Show the pre-image journal for this note in the rail (W3). */
   | { type: 'history'; path: string }
+  /** Put a note or a folder in the favourites, or take it out (`navigation-shaping` N3). */
+  | { type: 'favourite'; path: string; kind: 'dir' | 'text'; on: boolean }
 
 // ---- provenance filter (R3.2, M4) ----
 
@@ -182,6 +184,8 @@ export type TreeMenuAction =
   | 'add-share'
   | 'add-link'
   | 'history'
+  | 'favourite-add'
+  | 'favourite-remove'
 
 export interface TreeMenuItem {
   action: TreeMenuAction
@@ -249,12 +253,26 @@ function addShareItem(dir: string, ctx: { mounts: MountLike[] }): TreeMenuItem {
 }
 
 /**
+ * *Add to favourites* / *Remove from favourites* (`navigation-shaping` N3),
+ * for a note or a folder. No item when the host keeps no favourites
+ * (`favourite` undefined).
+ */
+function favouriteItems(favourite: boolean | undefined): TreeMenuItem[] {
+  if (favourite === undefined) return []
+  const t = getLL().web.favourites
+  return [favourite ? { action: 'favourite-remove', label: t.remove() } : { action: 'favourite-add', label: t.add() }]
+}
+
+/**
  * The context-menu items for a tree target. Pure: the menu component renders
  * whatever this returns and maps `action` back to a `TreeOp`.
+ *
+ * `ctx.favourite`: whether the target is a favourite already; undefined when
+ * the host keeps none, and the menu then has no such item.
  */
 export function treeMenuItems(
   target: TreeMenuTarget,
-  ctx: { mounts: MountLike[]; rootShared: boolean }
+  ctx: { mounts: MountLike[]; rootShared: boolean; favourite?: boolean }
 ): TreeMenuItem[] {
   const t = getLL().web.tree.menu
   if (target.kind === 'root') {
@@ -272,6 +290,8 @@ export function treeMenuItems(
       // Notes only: the journal holds pre-images of files Editor writes, and
       // Editor never writes a binary (they are excluded from sync entirely).
       ...(target.kind === 'text' ? [{ action: 'history' as const, label: t.history() }] : []),
+      // A binary opens in no tab, so it is nothing a favourite could open.
+      ...(target.kind === 'text' ? favouriteItems(ctx.favourite) : []),
       { action: 'delete', label: t.delete(), danger: true, separatorBefore: true },
     ]
   }
@@ -299,6 +319,7 @@ export function treeMenuItems(
       ...rootRule(mnt.reason.mount_root_rename({ path: target.path })),
     },
     { action: 'move', label: t.move(), ...rootRule(mnt.reason.mount_root_move({ path: target.path })) },
+    ...favouriteItems(ctx.favourite),
   ]
   if (mount && status === 'needs-token') {
     // Keep + mark (shaping decision 4): the files are here and usable, the

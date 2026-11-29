@@ -555,6 +555,30 @@ const tree = {
   },
 }
 
+/**
+ * Favourites (`navigation-shaping` N3): the notes and folders a person chose,
+ * listed at the top of the navigator. "Favourite", never "pin" — a pin is a
+ * tab's state and the navigator as a column.
+ */
+const favourites = {
+  heading: 'Favourites',
+  /** The tree's and a tab's menu. */
+  add: 'Add to favourites',
+  remove: 'Remove from favourites',
+  /** The button on a row whose note or folder is not in the vault. */
+  remove_named: 'Remove {name:string} from favourites',
+  move_up: 'Move up',
+  move_down: 'Move down',
+  /** A row's menu, named for assistive tech. */
+  actions_for: 'Actions for the favourite {name:string}',
+  /** On a row whose target is not in the file list (it may still be arriving). */
+  missing: 'missing',
+  missing_title: '{path:string} is not in this vault. It may still be arriving; remove it if it is gone.',
+  commands: {
+    toggle: 'Add or remove this note from favourites',
+  },
+}
+
 const tree_op = {
   new_folder: 'New folder',
   new_folder_in: 'New folder in {path:string}',
@@ -3194,6 +3218,7 @@ const web = {
   read,
   pill,
   tree,
+  favourites,
   tree_op,
   link_follow,
   palette,

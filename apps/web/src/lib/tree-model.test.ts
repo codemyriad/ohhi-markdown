@@ -85,6 +85,37 @@ describe('treeMenuItems', () => {
     expect(actions({ kind: 'root' }, plain)).toEqual(['new-file', 'new-folder', 'new-collection', 'add-share'])
   })
 
+  it('offers a note and a folder to the favourites when the host keeps them, by what they are now (N3)', () => {
+    expect(actions({ kind: 'text', path: 'a/n.md' }, { ...plain, favourite: false })).toEqual([
+      'rename',
+      'move',
+      'history',
+      'favourite-add',
+      'delete',
+    ])
+    expect(actions({ kind: 'text', path: 'a/n.md' }, { ...plain, favourite: true })).toContain('favourite-remove')
+    expect(actions({ kind: 'dir', path: 'notes' }, { ...plain, favourite: false })).toEqual([
+      'new-file',
+      'new-folder',
+      'new-collection',
+      'rename',
+      'move',
+      'favourite-add',
+      'share',
+      'add-share',
+      'delete',
+    ])
+    expect(actions({ kind: 'dir', path: 'notes' }, { ...plain, favourite: true })).toContain('favourite-remove')
+    // Nothing a favourite could open: a binary, and the tree's own background.
+    expect(actions({ kind: 'binary', path: 'a/i.png' }, { ...plain, favourite: false })).toEqual(['rename', 'move', 'delete'])
+    expect(actions({ kind: 'root' }, { ...plain, favourite: false })).toEqual([
+      'new-file',
+      'new-folder',
+      'new-collection',
+      'add-share',
+    ])
+  })
+
   it('offers rename/move/history/delete on a note, and no sharing', () => {
     expect(actions({ kind: 'text', path: 'a/n.md' }, plain)).toEqual([
       'rename',

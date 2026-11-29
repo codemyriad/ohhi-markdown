@@ -52,6 +52,8 @@
   import { createShareActions } from './lib/share-actions.svelte.js'
   import { createFileActions } from './lib/file-actions.svelte.js'
   import { renameStoredFolds } from './lib/tree-folds.js'
+  import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
+  import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
   import { installShellCommands, layoutFileSource } from './lib/shell-commands.js'
   import { clearNotices } from './lib/notices.js'
@@ -174,6 +176,13 @@
   let foldsEpoch = $state(0)
   nav.setOpener((path, opts) => openPath(path, opts))
   /**
+   * The person's favourites for the open vault (`navigation-shaping` N3),
+   * kept through the `PersonalStore` seam: device-local today (D4), and this
+   * line is the one that changes when a synced backing exists.
+   */
+  const favourites = createFavourites({ storeFor: (room) => devicePersonalStore(room) })
+  setFavouritesContext(favourites)
+  /**
    * Tab groups (W2). Everything a group needs from outside the pane tree —
    * the index's ambiguity verdict and its outgoing links (R6), the notice log
    * and the clipboard — is handed over here rather than reached for inside,
@@ -205,7 +214,10 @@
   const session = createSession({
     index: nav.sink,
     attachIndex: (ws) => nav.attach(ws),
-    attachPanes: (ws, room) => panes.attach(ws, room),
+    attachPanes: (ws, room) => {
+      panes.attach(ws, room)
+      favourites.attach(ws ? room : null)
+    },
     onRenamed: (moves) => {
       // The membership answers move first, so the remount on the new path draws its form at once.
       for (const { from, to } of moves) membership.renamed(from, to)
@@ -213,6 +225,8 @@
       // The tree's folds follow the folder (N1) — in storage, so it holds
       // with the navigator closed; an open tree is told to read them again.
       if (workspace && renameStoredFolds(workspace.room, moves)) foldsEpoch++
+      // So do the favourites (N3): the note, the folder, or anything inside a moved folder.
+      favourites.renamed(moves)
     },
     userName: () => loadUser() ?? 'Anonymous',
     lastVault,
@@ -528,6 +542,7 @@
     nav,
     layout,
     foldsEpoch,
+    favourites,
     vaults: manager.vaults,
     vaultName: currentVaultName,
     onOpen: openPath,

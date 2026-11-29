@@ -2,7 +2,8 @@
   /**
    * The navigator column (chrome U2, U3, shell-polish P3): a 32 px header
    * row carrying pin / unpin (the tab strip's height, Chris 2026-10-06), the
-   * actions cluster, the file tree, and the vault row — switcher, settings —
+   * actions cluster, the person's favourites while there are any
+   * (`navigation-shaping` N3), the file tree, and the vault row — switcher, settings —
    * with a resize handle on its edge. The vault's sync rollup
    * left the row (Round 2, P7): the toolbar's `sync` readout is the one
    * door to Shared now. Pin and unpin are icons (P7): in the drawer, *Pin
@@ -16,6 +17,7 @@
   import { TREE_WIDTH } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
   import { changeTicks } from '../changes.js'
+  import type { Favourites } from '../favourites.svelte.js'
   import { realClock } from '../real-clock.js'
   import { clockTick } from '../relative-time.js'
   import { getViewShell } from '../views.js'
@@ -25,6 +27,7 @@
   import ResizeHandle from '../ui/ResizeHandle.svelte'
   import type { Workspace } from '../workspace.svelte.js'
   import ActionsCluster from './ActionsCluster.svelte'
+  import FavouritesList from './FavouritesList.svelte'
   import FileTree from './FileTree.svelte'
   import PinWideOnly from './PinWideOnly.svelte'
   import VaultSwitcher from './VaultSwitcher.svelte'
@@ -44,6 +47,12 @@
     onPin?: () => void
     /** Bumped when the vault's stored tree folds were rewritten (a rename followed). */
     foldsEpoch?: number
+    /**
+     * The person's favourites (N3): listed above the tree while there are
+     * any, and what the tree's menu adds to and removes from. Absent, the
+     * navigator has neither.
+     */
+    favourites?: Favourites
   }
 
   let {
@@ -59,7 +68,15 @@
     onSettings,
     onPin,
     foldsEpoch = 0,
+    favourites,
   }: Props = $props()
+
+  /** The tree's ops, the favourites' own kept here: they are this column's list, not a file operation. */
+  function handleOp(op: TreeOp): void {
+    if (op.type !== 'favourite') return onOp(op)
+    if (op.on) favourites?.add({ path: op.path, kind: op.kind === 'dir' ? 'folder' : 'note' })
+    else favourites?.remove(op.path)
+  }
 
   const selectedPath = $derived(workspace.ui.selectedPath ?? null)
   /** A column this device pinned over a layout that does not have one: it can be unpinned. */
@@ -119,6 +136,15 @@
     onSearch={() => nav.open('search')}
     onCommands={() => nav.open('command')}
   />
+  {#if favourites && favourites.items.length > 0}
+    <FavouritesList
+      {favourites}
+      files={workspace.ui.files}
+      selected={selectedPath}
+      {onOpen}
+      onReveal={(path) => (layout.revealDir = { path })}
+    />
+  {/if}
   <div class="min-h-0 flex-1">
     <FileTree
       files={workspace.ui.files}
@@ -133,8 +159,9 @@
       presence={workspace.ui.presenceByPath}
       changed={ticks}
       reveal={layout.revealDir}
+      isFavourite={favourites ? (path) => favourites.has(path) : undefined}
       onSelect={onOpen}
-      {onOp}
+      onOp={handleOp}
       onNotice={(level, text, path) => workspace.flash({ level, text, path })}
     />
   </div>

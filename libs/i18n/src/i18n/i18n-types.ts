@@ -1493,6 +1493,53 @@ export type NamespaceWebTranslation = {
 			exists: RequiredParams<'path'>
 		}
 	}
+	favourites: {
+		/**
+		 * F​a​v​o​u​r​i​t​e​s
+		 */
+		heading: string
+		/**
+		 * A​d​d​ ​t​o​ ​f​a​v​o​u​r​i​t​e​s
+		 */
+		add: string
+		/**
+		 * R​e​m​o​v​e​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
+		 */
+		remove: string
+		/**
+		 * R​e​m​o​v​e​ ​{​n​a​m​e​}​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
+		 * @param {string} name
+		 */
+		remove_named: RequiredParams<'name'>
+		/**
+		 * M​o​v​e​ ​u​p
+		 */
+		move_up: string
+		/**
+		 * M​o​v​e​ ​d​o​w​n
+		 */
+		move_down: string
+		/**
+		 * A​c​t​i​o​n​s​ ​f​o​r​ ​t​h​e​ ​f​a​v​o​u​r​i​t​e​ ​{​n​a​m​e​}
+		 * @param {string} name
+		 */
+		actions_for: RequiredParams<'name'>
+		/**
+		 * m​i​s​s​i​n​g
+		 */
+		missing: string
+		/**
+		 * {​p​a​t​h​}​ ​i​s​ ​n​o​t​ ​i​n​ ​t​h​i​s​ ​v​a​u​l​t​.​ ​I​t​ ​m​a​y​ ​s​t​i​l​l​ ​b​e​ ​a​r​r​i​v​i​n​g​;​ ​r​e​m​o​v​e​ ​i​t​ ​i​f​ ​i​t​ ​i​s​ ​g​o​n​e​.
+		 * @param {string} path
+		 */
+		missing_title: RequiredParams<'path'>
+		commands: {
+			/**
+			 * A​d​d​ ​o​r​ ​r​e​m​o​v​e​ ​t​h​i​s​ ​n​o​t​e​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
+			 */
+			toggle: string
+		}
+	}
 	tree_op: {
 		/**
 		 * N​e​w​ ​f​o​l​d​e​r
@@ -10711,6 +10758,50 @@ export type TranslationFunctions = {
 				 * '{path}' already exists
 				 */
 				exists: (arg: { path: string }) => LocalizedString
+			}
+		}
+		favourites: {
+			/**
+			 * Favourites
+			 */
+			heading: () => LocalizedString
+			/**
+			 * Add to favourites
+			 */
+			add: () => LocalizedString
+			/**
+			 * Remove from favourites
+			 */
+			remove: () => LocalizedString
+			/**
+			 * Remove {name} from favourites
+			 */
+			remove_named: (arg: { name: string }) => LocalizedString
+			/**
+			 * Move up
+			 */
+			move_up: () => LocalizedString
+			/**
+			 * Move down
+			 */
+			move_down: () => LocalizedString
+			/**
+			 * Actions for the favourite {name}
+			 */
+			actions_for: (arg: { name: string }) => LocalizedString
+			/**
+			 * missing
+			 */
+			missing: () => LocalizedString
+			/**
+			 * {path} is not in this vault. It may still be arriving; remove it if it is gone.
+			 */
+			missing_title: (arg: { path: string }) => LocalizedString
+			commands: {
+				/**
+				 * Add or remove this note from favourites
+				 */
+				toggle: () => LocalizedString
 			}
 		}
 		tree_op: {
