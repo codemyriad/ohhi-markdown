@@ -378,6 +378,7 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `layout.use-file`
 - `app.desktop-download`
 - `app.clear-notifications`
+- `favourite.toggle`
 - `help.menu`
 - `help.start`
 - `help.shortcuts`

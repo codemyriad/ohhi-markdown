@@ -13,6 +13,7 @@ import type { Command, CommandRegistry } from './commands.js'
 import { aiEnabled } from './ai-config.svelte.js'
 import type { DailyShell } from './daily.svelte.js'
 import { desktopDownloads } from './downloads.svelte.js'
+import type { Favourites } from './favourites.svelte.js'
 import type { FileActions } from './file-actions.svelte.js'
 import type { GroupShell } from './group-ui.svelte.js'
 import { HELP_COMMAND_IDS, type HelpCommandId } from './help.svelte.js'
@@ -87,6 +88,11 @@ export interface ShellCommandDeps {
   help?: { run(id: HelpCommandId): void; menuMounted(): boolean }
   /** Feedback to a gesture (`workspace.flash`): a command that cannot act says why. */
   flash?(input: FlashInput): void
+  /**
+   * Favourites (`navigation-shaping` N3): `favourite.toggle` adds the focused
+   * note to the person's list, or takes it out. Absent → no command.
+   */
+  favourites?: Pick<Favourites, 'toggle'>
 }
 
 /**
@@ -262,6 +268,22 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
       group: t.groups.app(),
       when: () => desktopDownloads.offered(),
       run: () => deps.openView('settings', 'about'),
+    })
+  }
+  // Favourites (navigation-shaping N3): the focused note in or out of the
+  // list. No default key — the tree's and the tab's menu carry it, and a
+  // keymap file binds it.
+  const favourites = deps.favourites
+  if (favourites) {
+    registry.register({
+      id: 'favourite.toggle',
+      title: getLL().web.favourites.commands.toggle(),
+      group: getLL().web.commands.groups.navigate(),
+      when: () => deps.hasWorkspace() && deps.selectedPath() != null,
+      run: () => {
+        const path = deps.selectedPath()
+        if (path) favourites.toggle({ path, kind: 'note' })
+      },
     })
   }
   // Help (first-run E1): the menu's rows, one command each, so the palette

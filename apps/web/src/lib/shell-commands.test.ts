@@ -347,6 +347,25 @@ describe('installShellCommands — Focus mode (quiet-shell F7)', () => {
   })
 })
 
+describe('favourite.toggle (navigation-shaping N3)', () => {
+  it('toggles the focused note, has no default key, and is offered only over a note', () => {
+    expect(setup().registry.get('favourite.toggle')).toBeUndefined()
+    const toggle = vi.fn()
+    const { registry, state } = setup({ favourites: { toggle } })
+    const row = registry.get('favourite.toggle')!
+    expect(row.title).toBe(getLL().web.favourites.commands.toggle())
+    expect(registry.binding('favourite.toggle')).toBe('')
+
+    void row.run()
+    expect(toggle).toHaveBeenCalledExactlyOnceWith({ path: 'a.md', kind: 'note' })
+
+    state.selected = null
+    expect(row.when?.()).toBe(false)
+    void row.run()
+    expect(toggle).toHaveBeenCalledOnce()
+  })
+})
+
 describe('templates (quiet-shell F11)', () => {
   it('template.insert opens the template picker; each file is a palette row, not a binding', () => {
     const rows = [cmd('template:meeting'), cmd('template:daily')]

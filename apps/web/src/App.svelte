@@ -513,6 +513,7 @@
       },
     },
     flash: (input) => workspace?.flash(input),
+    favourites,
     templates,
     help: { run: runHelp, menuMounted: () => help.menus > 0 },
     focusMode: {
