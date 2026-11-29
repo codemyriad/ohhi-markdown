@@ -19,7 +19,11 @@
    *   blur          commit
    * A refused name (illegal characters, a name already in the folder) is
    * flashed by `renameNote` and the field goes back to the current name.
+   *
+   * A note that was just made (`naming`, `navigation-shaping` N1) mounts with
+   * the focus here and its placeholder name selected: typing replaces it.
    */
+  import { tick } from 'svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
 
   interface Props {
@@ -29,9 +33,11 @@
     onRename: (name: string) => Promise<string | null>
     /** Move the caret into the note's first line. */
     onExit: () => void
+    /** The note was just created: take the focus, the whole name selected. */
+    naming?: boolean
   }
 
-  let { path, onRename, onExit }: Props = $props()
+  let { path, onRename, onExit, naming = false }: Props = $props()
 
   const title = $derived(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
 
@@ -47,6 +53,16 @@
   $effect.pre(() => {
     const next = title
     if (!editing) draft = next
+  })
+
+  // Once, at mount, after the flush that puts the name in the field —
+  // selecting before it would select nothing.
+  $effect(() => {
+    if (!naming) return
+    void tick().then(() => {
+      input?.focus()
+      input?.select()
+    })
   })
 
   /** True when there is nothing left to do (unchanged, or renamed); false when refused. */

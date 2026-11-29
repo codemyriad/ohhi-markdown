@@ -99,4 +99,22 @@ describe('InlineTitle', () => {
     await view.rerender({ path: 'notes/renamed in tree.md' })
     expect(field.value).toBe('renamed in tree')
   })
+
+  it('a note just made mounts with the focus in its title and the whole name selected', async () => {
+    const onRename = vi.fn(async (n: string) => `notes/${n}.md`)
+    render(InlineTitle, { props: { path: 'notes/untitled-1.md', onRename, onExit: vi.fn(), naming: true } })
+    const field = screen.getByTestId('inline-title-input') as HTMLInputElement
+    await vi.waitFor(() => expect(field).toHaveFocus())
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'untitled-1'.length])
+
+    // So the first thing typed is the note's name, not a letter in its body.
+    await userEvent.setup().keyboard('Meeting notes{Enter}')
+    expect(onRename).toHaveBeenCalledWith('Meeting notes')
+  })
+
+  it('any other note leaves the focus where it was', async () => {
+    const { field } = setup()
+    await Promise.resolve()
+    expect(field).not.toHaveFocus()
+  })
 })

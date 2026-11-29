@@ -51,6 +51,7 @@
   import { getViewShell, shellClock, viewDef, viewShellContext } from '../views.js'
   import { isDesktop } from '../platform.js'
   import InlineTitle from './InlineTitle.svelte'
+  import { takeNaming } from '../note-naming.js'
   import PropertiesForm from './PropertiesForm.svelte'
   import StatusBar from './StatusBar.svelte'
   import SyncPill from './SyncPill.svelte'
@@ -581,9 +582,12 @@
     slot.className = 'ed-inline-title'
     scroller.prepend(slot)
     scroller.classList.add('ed-titled')
+    // A note just made is waiting for its name (N1): the title takes the focus.
+    const naming = untrack(() => (path ? takeNaming(path) : false))
     const title = mount(InlineTitle, {
       target: slot,
       props: {
+        naming,
         // A getter: a rename from the tree retitles the field in place.
         get path() {
           return path ?? ''

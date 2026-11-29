@@ -27,6 +27,7 @@ import { getLL } from '@ohhi/i18n'
 import { applyLinkEdits, collectMoveRefs, planLinkRewrites, type LinkEdit, type MoveRefSource } from '@ohhi/index'
 import type { EngineDoc } from '@ohhi/sync'
 import type { FileRow } from '@ohhi/workspace'
+import { requestNaming } from './note-naming.js'
 import type { ShareActions } from './share-actions.svelte.js'
 import type { TreeOp } from './tree-model.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -48,6 +49,11 @@ export interface FileHost {
   reveal(path: string): void
   /** The vault index — who links where — for a rename to follow (DB6). Null between vaults. */
   index(): MoveRefSource | null
+  /**
+   * Does the layout draw the inline title (`editor.inlineTitle`)? A new note
+   * is named there; without it, in the rename dialog. Absent means yes.
+   */
+  inlineTitle?(): boolean
 }
 
 /** The confirm a large link rewrite asks first: what moves, and how many notes it would edit. */
@@ -83,7 +89,12 @@ export interface FileActions {
   /** The dialog's answer for the parked op. */
   confirm(value: string): Promise<void>
   cancel(): void
-  /** Create an auto-named note in `dir` and open it. */
+  /**
+   * Create an auto-named note in `dir`, open it and ask for its name
+   * (`navigation-shaping` N1): the focus lands in the inline title with the
+   * placeholder name selected — or, in a layout without the inline title, the
+   * rename dialog opens on it. Never silently left as `untitled-N.md`.
+   */
   createNote(dir: string): Promise<void>
   /**
    * Create a collection over `dir` — a `.base` file beside its notes, one
@@ -292,7 +303,13 @@ export function createFileActions(host: FileHost): FileActions {
 
   async function createNote(dir: string): Promise<void> {
     const created = await host.workspace()?.createFile(dir)
-    if (created) host.open(created)
+    if (!created) return
+    const titled = host.inlineTitle?.() ?? true
+    // Asked for BEFORE the note opens: the pane takes the request as it
+    // mounts the title.
+    if (titled) requestNaming(created)
+    host.open(created)
+    if (!titled) op = { type: 'rename', path: created, kind: 'text' }
   }
 
   async function createCollection(dir: string): Promise<void> {
@@ -326,7 +343,7 @@ export function createFileActions(host: FileHost): FileActions {
     if (!host.workspace()) return
     switch (next.type) {
       case 'new-file':
-        void createNote(next.dir) // auto-named untitled-N; rename after
+        void createNote(next.dir) // auto-named untitled-N, then its name is asked for
         return
       case 'new-collection':
         void createCollection(next.dir)

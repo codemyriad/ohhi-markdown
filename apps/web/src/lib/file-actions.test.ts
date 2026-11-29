@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { MemoryIndex } from '@ohhi/index'
 import { createFileActions, LINK_CONFIRM_THRESHOLD, type FileActions, type FileHost } from './file-actions.svelte.js'
+import { takeNaming } from './note-naming.js'
 import {
   actionsWorkspace,
   fakeDoc,
@@ -26,6 +27,8 @@ let share: FileHost['share'] & { moves: string[]; asked: string[] }
 /** The vault index the rename reads backlinks from; empty unless a test seeds it. */
 let index: MemoryIndex
 let flashes: { level: string; text: string; path?: string }[]
+/** Does the layout draw the inline title? Where a new note's name is asked for. */
+let titled: boolean
 
 /** Let a chain of awaits inside an action settle (a plan, a move, an apply). */
 const settle = async (): Promise<void> => {
@@ -44,6 +47,7 @@ beforeEach(() => {
   revealed = []
   history = 0
   flashes = []
+  titled = true
   share = {
     folderSharePath: null,
     addShareOpen: null,
@@ -72,6 +76,7 @@ beforeEach(() => {
       },
       reveal: (path) => revealed.push(path),
       index: () => index,
+      inlineTitle: () => titled,
     })
   )
   fileOps = harness.actions
@@ -368,6 +373,35 @@ describe('renames follow (DB6) — the planner over the index, applied on live d
     index = null as unknown as MemoryIndex
     await expect(fileOps.renameNote('docs/a.md', 'Plans')).resolves.toBe('docs/Plans.md')
     expect(ws.calls).toEqual(['renamePath(docs/a.md, docs/Plans.md)'])
+  })
+})
+
+describe('createNote (navigation-shaping N1)', () => {
+  it('opens the new note with its name asked for in the inline title, once', async () => {
+    await fileOps.createNote('notes')
+    harness.flush()
+    expect(opened).toEqual(['notes/untitled-1.md'])
+    // The pane mounting the title takes the request; nobody else gets it.
+    expect(takeNaming('notes/b.md')).toBe(false)
+    expect(takeNaming('notes/untitled-1.md')).toBe(true)
+    expect(takeNaming('notes/untitled-1.md')).toBe(false)
+    expect(fileOps.dialog).toBeNull()
+  })
+
+  it('asks in the rename dialog when the layout draws no inline title', async () => {
+    titled = false
+    await fileOps.createNote('')
+    harness.flush()
+    expect(opened).toEqual(['untitled-1.md'])
+    expect(fileOps.dialog).toEqual({ mode: 'rename', path: 'untitled-1.md', kind: 'text' })
+    expect(takeNaming('untitled-1.md')).toBe(false)
+  })
+
+  it('a note made from a link already has its name: nothing is asked', async () => {
+    await fileOps.createFromLink('Ideas')
+    harness.flush()
+    expect(takeNaming('Ideas.md')).toBe(false)
+    expect(fileOps.dialog).toBeNull()
   })
 })
 

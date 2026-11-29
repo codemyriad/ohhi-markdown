@@ -36,6 +36,7 @@
   import type { Navigation } from '../navigation.svelte.js'
   import { findPane, type Group, type Pane as PaneNode, type Tab as PaneTab } from '../panes.js'
   import { tagQuery } from '../read.svelte.js'
+  import { requestNaming } from '../note-naming.js'
   import { recentPaths, touchPath } from '../recent.js'
   import { themeState } from '../theme.svelte.js'
   import type { ShellSpec } from '../layout-spec.js'
@@ -311,6 +312,8 @@
       void (async () => {
         const created = await workspace.createFile('')
         if (!created) return
+        // Its name is asked for in the inline title, where there is one (N1).
+        if (editor?.inlineTitle ?? true) requestNaming(created)
         panes.navigate(created, tabId)
         touchPath(workspace.room, created)
       })()
