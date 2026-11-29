@@ -14,7 +14,9 @@
     loadUser,
     operatorSecret,
     saveUser,
+    type VaultEntry,
   } from './lib/config.js'
+  import { pickVault, vaultPickerRows, type VaultSwitchHost } from './lib/vault-switch.js'
   import { listShares, revokeShare } from './lib/relay-admin.js'
   import { buildAdapter, forgetVaultState } from './lib/vault-adapter.js'
   import { dropJoinLink, joinPageLink, parseAppConfig, parseAppParams, settleJoinAddress } from './lib/params.js'
@@ -274,6 +276,30 @@
   /** The two things the whole shell reads, aliased so the reads stay short. */
   const workspace = $derived(session.workspace)
   const view = $derived(session.view)
+  /**
+   * THE way to another vault (navigation-shaping N7): the navigator's menu,
+   * the picker, `vault.last` and every `vault.open:<room>` call this, so a
+   * switch has one path — `session.boot`, with its one-tab claim, its failure
+   * handling and its boot generation. Asking for the vault that is already
+   * open boots nothing (its own claim would refuse it): it is simply shown.
+   */
+  function switchVault(entry: VaultEntry): void {
+    if (session.workspace?.room === entry.room) return session.showWorkspace()
+    void session.boot(entry)
+  }
+  function manageVaults(): void {
+    manager.refresh()
+    session.showManager()
+  }
+  /** What every vault-switching door is handed (`vault-switch.ts`). */
+  const vaultSwitch: VaultSwitchHost = {
+    list: () => manager.vaults,
+    currentRoom: () => session.workspace?.room ?? null,
+    switchTo: switchVault,
+    manage: manageVaults,
+    mobile: () => isMobile(),
+  }
+  nav.setVaults({ rows: () => vaultPickerRows(vaultSwitch), pick: (id) => pickVault(vaultSwitch, id) })
 
   // ---- customising from files (quiet-shell F8–F11): resources, keymap, templates ----
   const userRoot = userResourceRoot()
@@ -523,6 +549,7 @@
     },
     flash: (input) => workspace?.flash(input),
     favourites,
+    vaults: vaultSwitch,
     templates,
     help: { run: runHelp, menuMounted: () => help.menus > 0 },
     focusMode: {
@@ -557,11 +584,8 @@
     vaultName: currentVaultName,
     onOpen: openPath,
     onOp: fileOps.handle,
-    onSwitch: (entry: Parameters<typeof session.boot>[0]) => void session.boot(entry),
-    onManage: () => {
-      manager.refresh()
-      session.showManager()
-    },
+    onSwitch: switchVault,
+    onManage: manageVaults,
     onSettings: () => openSettings(),
   })
 
@@ -706,7 +730,7 @@
     facts={manager.facts}
     openFacts={workspace ? factsFromUi(workspace.ui.mounts) : null}
     onLoadFacts={() => void manager.loadFacts(workspace?.room ?? null)}
-    onOpenVault={(entry) => void session.boot(entry)}
+    onOpenVault={switchVault}
     onRemoveVault={(room) => void manager.removeVault(room)}
     onForgetShare={(room) => manager.forgetShare(room)}
     onRenameVault={(room, name) => manager.renameVault(room, name)}

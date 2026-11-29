@@ -33,6 +33,7 @@ import { BUILTIN_LAYOUTS, offersView } from './layout-spec.js'
 import { VIEW_KINDS, type TabView } from './panes.js'
 import { parentFolder, splitPath } from './path-names.js'
 import { viewDef } from './views.js'
+import { vaultCommands, vaultOpenCommands, type VaultSwitchHost } from './vault-switch.js'
 import type { PaneShell } from './workspace-panes.svelte.js'
 
 export interface ShellCommandDeps {
@@ -100,6 +101,14 @@ export interface ShellCommandDeps {
    * note to the person's list, or takes it out. Absent → no command.
    */
   favourites?: Pick<Favourites, 'toggle'>
+  /**
+   * Switching vault (`navigation-shaping` N7): `vault.switch` opens the
+   * picker, `vault.last` goes back to the previously open vault, and a
+   * provider adds one `vault.open:<room>` per other registered vault. All of
+   * them run `switchTo` — the function the navigator's menu calls. Absent →
+   * no commands.
+   */
+  vaults?: VaultSwitchHost
 }
 
 /**
@@ -316,6 +325,16 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
         if (path) favourites.toggle({ path, kind: 'note' })
       },
     })
+  }
+  // Switching vault (navigation-shaping N7). No default keys: there is no
+  // free conventional chord (the one editors use for "open recent", `Ctrl+R`,
+  // is the browser's reload, and Obsidian ships its vault switcher unbound) —
+  // a keymap file binds them, the per-vault rows included: a vault's room is
+  // its own stable id, so that provider is bindable (unlike the saved groups').
+  const vaults = deps.vaults
+  if (vaults) {
+    registry.register(...vaultCommands(vaults, () => deps.openPalette('vaults')))
+    registry.addProvider(() => vaultOpenCommands(vaults), { bindable: true })
   }
   // Help (first-run E1): the menu's rows, one command each, so the palette
   // lists them and a keymap can bind them. App-level: they work with no vault.

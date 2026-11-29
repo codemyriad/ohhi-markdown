@@ -423,6 +423,51 @@ describe('templates (quiet-shell F11)', () => {
   })
 })
 
+describe('switching vault (navigation-shaping N7)', () => {
+  const notes = { name: 'Notes', room: 'room-notes', vault: { kind: 'opfs' as const, id: 'notes' }, lastOpenedAt: 2 }
+  const handbook = { name: 'Team handbook', room: 'room-handbook', vault: { kind: 'opfs' as const, id: 'handbook' }, lastOpenedAt: 1 }
+  const vaults = (switchTo = vi.fn()) => ({
+    list: () => [notes, handbook],
+    currentRoom: () => notes.room,
+    switchTo,
+    manage: vi.fn(),
+  })
+
+  it('vault.switch opens the vault picker; vault.last and a vault’s own row switch through the host', () => {
+    const switchTo = vi.fn()
+    const { registry, state } = setup({ vaults: vaults(switchTo) })
+    void registry.get('vault.switch')?.run()
+    expect(state.palette).toEqual(['vaults'])
+    void registry.get('vault.last')?.run()
+    void registry.get('vault.open:room-handbook')?.run()
+    expect(switchTo.mock.calls).toEqual([[handbook], [handbook]])
+    expect(registry.available().map((c) => c.title)).toEqual(
+      expect.arrayContaining(['Switch vault…', 'Switch to the last vault', 'Open vault: Team handbook'])
+    )
+  })
+
+  it('none of the three ships with a key, and a vault’s row takes the key a keymap gives it', () => {
+    const switchTo = vi.fn()
+    const { registry, shell } = setup({ vaults: vaults(switchTo) })
+    const rows = registry.bindings().filter((b) => b.id.startsWith('vault.'))
+    expect(rows.map((b) => [b.id, b.defaultKeys])).toEqual([
+      ['vault.switch', ''],
+      ['vault.last', ''],
+      ['vault.open:room-handbook', ''],
+    ])
+    registry.setKeymap({ 'vault.open:room-handbook': ['Mod+Alt+2'], 'vault.last': ['Mod+Alt+0'] })
+    shell.onKeydown(key('2', { ctrlKey: true, altKey: true }))
+    shell.onKeydown(key('0', { ctrlKey: true, altKey: true }))
+    expect(switchTo).toHaveBeenCalledTimes(2)
+  })
+
+  it('without the host there are no vault commands', () => {
+    const { registry } = setup()
+    expect(registry.get('vault.switch')).toBeUndefined()
+    expect(registry.available().some((c) => c.id.startsWith('vault.'))).toBe(false)
+  })
+})
+
 describe('Use layout file… (round 3, Q6)', () => {
   const entries = [
     { name: 'default', root: 'builtin' as const, path: 'built-in', shadows: [] },
