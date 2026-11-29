@@ -608,15 +608,22 @@ note or a folder and in a tab's menu for its note, and the command
 opens it (Mod+click: in the background); a folder's row shows that folder in
 the tree — unfolded, scrolled to, and where New note creates. A row's own menu
 (right-click, Shift+F10) removes it or moves it up or down; Delete on a focused
-row removes it from the list, never the note. A favourite follows a rename or a
-move of its note or folder, or of any folder above it. One whose target is not
+row removes it from the list, never the note, and a short notice says so. When
+a row is removed the focus moves to the next row, else the previous, else the
+tree. A folder the tree's Local / Shared filter is hiding is shown by switching
+the filter back to All. A favourite follows a rename or a
+move of its note or folder, or of any folder above it — in the vault the rename
+happened in, including one reported while that vault was still opening. One whose target is not
 in the vault is kept and marked *missing*, with a button to remove it: the file
 list can be incomplete while a shared folder is still arriving, so the app
 never drops one for you. The list is kept per vault through
 `apps/web/src/lib/personal-store.ts` (`PersonalStore`: get, set, subscribe),
 the seam for what belongs to the person; its one backing today is this device
 (localStorage key `editor:personal:<room>:favourites`), so favourites do not
-yet follow you to another device. State and rules:
+yet follow you to another device. A value is replaced whole (last writer
+wins), and an entry written by a newer version of the app is never
+overwritten: an older build shows an empty list and keeps what you add for
+that session only. State and rules:
 `apps/web/src/lib/favourites.svelte.ts`.
 
 **Right-click anything in the tree (2026-09-07).** The context menu replaced

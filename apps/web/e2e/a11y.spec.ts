@@ -152,6 +152,37 @@ test('the workspace with a note open is accessible', async ({ page }) => {
   await expectAccessible(page, 'inspector')
 })
 
+/**
+ * The navigator's favourites (navigation-shaping N3). The section is drawn
+ * only while the list holds something, so no other scan reaches it: this one
+ * puts a note and a folder in it, opens a row's menu (the dropdown on an
+ * anchor at the pointer), and scans a row whose target is not in the vault —
+ * dimmed, inert, with its own remove button.
+ */
+test('the navigator with favourites, a row menu and a missing favourite is accessible', async ({ page }) => {
+  const room = 'a11y-favourites'
+  await page.addInitScript((key: string) => {
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, JSON.stringify({ version: 1, value: [{ path: 'Reading/Gone.md', kind: 'note' }] }))
+    }
+  }, `editor:personal:${room}:favourites`)
+  await openApp(page, room)
+  await expect(page.getByTestId('favourite-missing:Reading/Gone.md')).toBeVisible()
+
+  await page.getByTestId('file-item:notes/welcome.md').click({ button: 'right' })
+  await expectAccessible(page, 'tree menu with the favourites item')
+  await page.getByTestId('tree-menu:favourite-add').click()
+  await page.getByTestId('dir-item:notes').click({ button: 'right' })
+  await page.getByTestId('tree-menu:favourite-add').click()
+  await page.getByTestId('file-item:notes/welcome.md').click()
+  await expect(page.getByTestId('favourite:notes/welcome.md')).toHaveAttribute('aria-current', 'true')
+  await expectAccessible(page, 'navigator with favourites')
+
+  await page.getByTestId('favourite:notes').click({ button: 'right' })
+  await expect(page.getByTestId('favourite-menu')).toBeVisible()
+  await expectAccessible(page, 'a favourite’s menu')
+})
+
 test('the tab-group chrome is accessible', async ({ page }) => {
   await openApp(page, 'a11y-groups')
   await page.getByTestId('file-item:notes/welcome.md').click()

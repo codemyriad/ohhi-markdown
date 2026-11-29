@@ -66,9 +66,21 @@ test('a note and a folder are added from the tree menu, listed, opened, kept acr
   await folderRow.click({ button: 'right' })
   await page.getByTestId('favourite-menu:remove').click()
   await expect(folderRow).toHaveCount(0)
-  await noteRow.click({ button: 'right' })
-  await page.getByTestId('favourite-menu:remove').click()
+  // The removed row had the focus: it goes to the row left, never to nowhere.
+  await expect(noteRow).toBeFocused()
+
+  // Escape gives the focus back to the row the menu was opened on.
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByTestId('favourite-menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('favourite-menu')).toHaveCount(0)
+  await expect(noteRow).toBeFocused()
+
+  // Delete on the last row: said in a toast, the section leaves, the tree takes the focus.
+  await page.keyboard.press('Delete')
   await expect(section).toHaveCount(0)
+  await expect(page.getByTestId('toast').filter({ hasText: 'Removed welcome from favourites' })).toBeVisible()
+  await expect(dir).toBeFocused()
 })
 
 test('the open note’s tab menu adds it; a favourite that is not in the vault says so and can be removed', async ({
