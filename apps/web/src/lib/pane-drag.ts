@@ -32,6 +32,13 @@
  * **A whole group** (a chip drag) cannot join another group, so for that
  * payload each shape is one item: the drop goes before or after it by the
  * shape's midpoint, never into it.
+ *
+ * **Only what is on screen is a target.** The tabs scroll inside the strip,
+ * and a tab scrolled out of view still has a box — under the strip's end
+ * controls, or off its leading edge. So the hit test is given the scroller's
+ * own bounds: a pointer past its trailing edge appends ungrouped, one before
+ * its leading edge lands first and ungrouped, and neither can join a group
+ * nobody can see.
  */
 
 /** One item as drawn in a strip, in draw order. */
@@ -138,20 +145,47 @@ function regionsOf(slots: readonly StripSlot[]): Region[] {
   return out
 }
 
+/** The tab scroller's visible extent, in client pixels. */
+export interface StripBounds {
+  left: number
+  right: number
+}
+
 /**
  * The insertion point for a pointer at `x` over a strip of `slots`.
  *
  * `tabCount` is the pane's tab count: a pointer past the last item appends,
- * and an empty strip takes the first tab at `stripLeft`. `carrying` says
- * whether the payload could join a group at all (see the module comment).
+ * and an empty strip takes the first tab at `bounds.left`. `bounds` is the
+ * part of the strip the tabs scroll in — outside it nothing is on screen to
+ * drop on. `carrying` says whether the payload could join a group at all
+ * (see the module comment).
  */
 export function stripDrop(
   slots: readonly StripSlot[],
   x: number,
   tabCount: number,
-  stripLeft: number,
+  bounds: StripBounds,
   carrying: Carrying = 'tab'
 ): StripDrop {
+  const spot = dropAt(slots, x, tabCount, bounds, carrying)
+  // The indicator is drawn where the tabs are, never over the end controls.
+  const indicatorX = Math.min(Math.max(spot.indicatorX, bounds.left), bounds.right)
+  return { ...spot, indicatorX }
+}
+
+function dropAt(
+  slots: readonly StripSlot[],
+  x: number,
+  tabCount: number,
+  bounds: StripBounds,
+  carrying: Carrying
+): StripDrop {
+  const stripLeft = bounds.left
+  if (x < bounds.left) return { at: 0, indicatorX: bounds.left, groupId: null }
+  if (x > bounds.right) {
+    const last = slots[slots.length - 1]
+    return { at: tabCount, indicatorX: last ? last.right : bounds.left, groupId: null }
+  }
   const regions = regionsOf(slots)
   /** Between two regions (either may be missing at the strip's ends): ungrouped. */
   const outside = (prev: Region | undefined, next: Region | undefined): StripDrop => {

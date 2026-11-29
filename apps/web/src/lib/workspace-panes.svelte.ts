@@ -778,7 +778,11 @@ export function createPanes(
       })
       // A chip drag carries a whole group, which goes beside another group's
       // shape and never into it (`navigation-shaping` N2).
-      const spot = stripDrop(slots, x, pane.tabs.length, sr.left, payload.groupId ? 'group' : 'tab')
+      // The tabs scroll inside the strip; a tab scrolled under the end controls
+      // still has a rect, so only the scroller's own extent is a target.
+      const scroller = strip.querySelector<HTMLElement>('[data-strip-tabs]')?.getBoundingClientRect()
+      const bounds = { left: scroller?.left ?? sr.left, right: scroller?.right ?? sr.right }
+      const spot = stripDrop(slots, x, pane.tabs.length, bounds, payload.groupId ? 'group' : 'tab')
       return {
         kind: 'strip',
         paneId,

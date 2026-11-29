@@ -385,6 +385,7 @@
   <div
     bind:this={listEl}
     data-testid="tabs:{pane.id}"
+    data-strip-tabs
     class="flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
   >
     <!-- The run's content, as wide as its tabs: what the overflow test measures. -->

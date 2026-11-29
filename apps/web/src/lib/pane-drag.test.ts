@@ -35,86 +35,110 @@ function adjacent(): StripSlot[] {
   ]
 }
 
+/** A scroller wide enough that every fixture below is on screen. */
+const WIDE = { left: 0, right: 1000 }
+
 describe('stripDrop', () => {
   it('inserts before or after a loose tab at its midpoint, ungrouped either way', () => {
-    expect(stripDrop(strip(), 10, 4, 0)).toEqual({ at: 0, indicatorX: 0, groupId: null })
+    expect(stripDrop(strip(), 10, 4, WIDE)).toEqual({ at: 0, indicatorX: 0, groupId: null })
     // Past a's middle, right beside the group: still outside it. The near half
     // of a group's loose neighbour is the wide target for "just outside".
-    expect(stripDrop(strip(), 60, 4, 0)).toEqual({ at: 1, indicatorX: 103, groupId: null })
+    expect(stripDrop(strip(), 60, 4, WIDE)).toEqual({ at: 1, indicatorX: 103, groupId: null })
     // The mirror on the far side: the leading half of the tab after the group.
-    expect(stripDrop(strip(), 400, 4, 0)).toEqual({ at: 3, indicatorX: 389, groupId: null })
-    expect(stripDrop(strip(), 470, 4, 0)).toEqual({ at: 4, indicatorX: 492, groupId: null })
+    expect(stripDrop(strip(), 400, 4, WIDE)).toEqual({ at: 3, indicatorX: 389, groupId: null })
+    expect(stripDrop(strip(), 470, 4, WIDE)).toEqual({ at: 4, indicatorX: 492, groupId: null })
   })
 
   it('joins the group from anywhere on its tabs, the outer halves included (N2)', () => {
     // The leading half of the group's FIRST tab: the head of the group.
-    expect(stripDrop(strip(), 200, 4, 0)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
+    expect(stripDrop(strip(), 200, 4, WIDE)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
     // Between its two tabs, from either side of the seam.
-    expect(stripDrop(strip(), 260, 4, 0)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
-    expect(stripDrop(strip(), 300, 4, 0)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
+    expect(stripDrop(strip(), 260, 4, WIDE)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
+    expect(stripDrop(strip(), 300, 4, WIDE)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
     // The trailing half of its LAST tab: the tail, up to the very edge.
-    expect(stripDrop(strip(), 340, 4, 0)).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
-    expect(stripDrop(strip(), 386, 4, 0)).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
+    expect(stripDrop(strip(), 340, 4, WIDE)).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
+    expect(stripDrop(strip(), 386, 4, WIDE)).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
   })
 
   it('joins the group from anywhere on its chip, appending at the end (N2)', () => {
     // The chip's leading edge used to mean "outside"; it is the group's name,
     // so the whole of it is a way in, and the tab goes to the group's end.
     for (const x of [106, 120, 146, 180]) {
-      expect(stripDrop(strip(), x, 4, 0), `x=${x}`).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
+      expect(stripDrop(strip(), x, 4, WIDE), `x=${x}`).toEqual({ at: 3, indicatorX: 386, groupId: 'g1' })
     }
     // Folded, the chip is all there is of the group: same answer, drawn at
     // the chip's own edge.
-    expect(stripDrop(strip(true), 107, 4, 0)).toEqual({ at: 3, indicatorX: 186, groupId: 'g1' })
-    expect(stripDrop(strip(true), 180, 4, 0)).toEqual({ at: 3, indicatorX: 186, groupId: 'g1' })
+    expect(stripDrop(strip(true), 107, 4, WIDE)).toEqual({ at: 3, indicatorX: 186, groupId: 'g1' })
+    expect(stripDrop(strip(true), 180, 4, WIDE)).toEqual({ at: 3, indicatorX: 186, groupId: 'g1' })
   })
 
   it('lands outside in the gutter beside a group', () => {
     // Between a loose tab and the chip: before the group, not in it.
-    expect(stripDrop(strip(), 103, 4, 0)).toEqual({ at: 1, indicatorX: 103, groupId: null })
+    expect(stripDrop(strip(), 103, 4, WIDE)).toEqual({ at: 1, indicatorX: 103, groupId: null })
     // Between the group's last tab and the loose tab after it.
-    expect(stripDrop(strip(), 389, 4, 0)).toEqual({ at: 3, indicatorX: 389, groupId: null })
+    expect(stripDrop(strip(), 389, 4, WIDE)).toEqual({ at: 3, indicatorX: 389, groupId: null })
     // After a folded group: past every tab the chip stands for.
-    expect(stripDrop(strip(true), 189, 4, 0)).toEqual({ at: 3, indicatorX: 189, groupId: null })
+    expect(stripDrop(strip(true), 189, 4, WIDE)).toEqual({ at: 3, indicatorX: 189, groupId: null })
   })
 
   it('keeps a seam between two adjacent groups, and a way in before the first', () => {
     // The 12 px between the two shapes belongs to neither.
     for (const x of [187, 192, 197]) {
-      expect(stripDrop(adjacent(), x, 2, 0), `x=${x}`).toEqual({ at: 1, indicatorX: 192, groupId: null })
+      expect(stripDrop(adjacent(), x, 2, WIDE), `x=${x}`).toEqual({ at: 1, indicatorX: 192, groupId: null })
     }
     // Either side of it, the shapes take the drop.
-    expect(stripDrop(adjacent(), 186, 2, 0)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
-    expect(stripDrop(adjacent(), 198, 2, 0)).toEqual({ at: 2, indicatorX: 378, groupId: 'g2' })
+    expect(stripDrop(adjacent(), 186, 2, WIDE)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
+    expect(stripDrop(adjacent(), 198, 2, WIDE)).toEqual({ at: 2, indicatorX: 378, groupId: 'g2' })
     // The gutter before a group that opens the strip: a loose tab in front.
-    expect(stripDrop(adjacent(), 2, 2, 0)).toEqual({ at: 0, indicatorX: 3, groupId: null })
+    expect(stripDrop(adjacent(), 2, 2, WIDE)).toEqual({ at: 0, indicatorX: 3, groupId: null })
     // Past the last group there is no shape to be on: append, ungrouped.
-    expect(stripDrop(adjacent(), 379, 2, 0)).toEqual({ at: 2, indicatorX: 381, groupId: null })
-    expect(stripDrop(adjacent(), 900, 2, 0)).toEqual({ at: 2, indicatorX: 381, groupId: null })
+    expect(stripDrop(adjacent(), 379, 2, WIDE)).toEqual({ at: 2, indicatorX: 381, groupId: null })
+    expect(stripDrop(adjacent(), 900, 2, WIDE)).toEqual({ at: 2, indicatorX: 381, groupId: null })
   })
 
   it('joins a one-tab group on either half of its only tab', () => {
-    expect(stripDrop(adjacent(), 100, 2, 0)).toEqual({ at: 0, indicatorX: 86, groupId: 'g1' })
-    expect(stripDrop(adjacent(), 170, 2, 0)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
+    expect(stripDrop(adjacent(), 100, 2, WIDE)).toEqual({ at: 0, indicatorX: 86, groupId: 'g1' })
+    expect(stripDrop(adjacent(), 170, 2, WIDE)).toEqual({ at: 1, indicatorX: 186, groupId: 'g1' })
   })
 
   it('puts a whole group beside another shape, never inside it', () => {
     // A chip drag over the other group's tabs: before or after the whole
     // shape by its midpoint — the group being carried cannot be a member.
-    expect(stripDrop(adjacent(), 250, 2, 0, 'group')).toEqual({ at: 1, indicatorX: 192, groupId: null })
-    expect(stripDrop(adjacent(), 330, 2, 0, 'group')).toEqual({ at: 2, indicatorX: 381, groupId: null })
-    expect(stripDrop(adjacent(), 40, 2, 0, 'group')).toEqual({ at: 0, indicatorX: 3, groupId: null })
+    expect(stripDrop(adjacent(), 250, 2, WIDE, 'group')).toEqual({ at: 1, indicatorX: 192, groupId: null })
+    expect(stripDrop(adjacent(), 330, 2, WIDE, 'group')).toEqual({ at: 2, indicatorX: 381, groupId: null })
+    expect(stripDrop(adjacent(), 40, 2, WIDE, 'group')).toEqual({ at: 0, indicatorX: 3, groupId: null })
     // Over a folded chip: beside it, where a loose tab would have joined.
-    expect(stripDrop(strip(true), 120, 4, 0, 'group')).toEqual({ at: 1, indicatorX: 103, groupId: null })
-    expect(stripDrop(strip(true), 170, 4, 0, 'group')).toEqual({ at: 3, indicatorX: 189, groupId: null })
+    expect(stripDrop(strip(true), 120, 4, WIDE, 'group')).toEqual({ at: 1, indicatorX: 103, groupId: null })
+    expect(stripDrop(strip(true), 170, 4, WIDE, 'group')).toEqual({ at: 3, indicatorX: 189, groupId: null })
     // A loose tab is the same before/after for a group as for a tab.
-    expect(stripDrop(strip(), 10, 4, 0, 'group')).toEqual({ at: 0, indicatorX: 0, groupId: null })
-    expect(stripDrop(strip(), 480, 4, 0, 'group')).toEqual({ at: 4, indicatorX: 492, groupId: null })
+    expect(stripDrop(strip(), 10, 4, WIDE, 'group')).toEqual({ at: 0, indicatorX: 0, groupId: null })
+    expect(stripDrop(strip(), 480, 4, WIDE, 'group')).toEqual({ at: 4, indicatorX: 492, groupId: null })
   })
 
   it('appends past the last item, and takes the first tab of an empty strip', () => {
-    expect(stripDrop(strip(), 900, 4, 0)).toEqual({ at: 4, indicatorX: 492, groupId: null })
-    expect(stripDrop([], 900, 0, 24)).toEqual({ at: 0, indicatorX: 24, groupId: null })
+    expect(stripDrop(strip(), 900, 4, WIDE)).toEqual({ at: 4, indicatorX: 492, groupId: null })
+    expect(stripDrop([], 900, 0, { left: 24, right: 1000 })).toEqual({ at: 0, indicatorX: 24, groupId: null })
+  })
+
+  it('takes nothing that is scrolled out of the strip for a target', () => {
+    // The strip scrolled so the group's last tab sits under the end controls:
+    // the scroller ends at 330, the tab's box runs on to 386.
+    const clipped = { left: 0, right: 330 }
+    // Still on screen: a member, as ever — and the indicator stays where the
+    // tabs are drawn even when the spot it marks is past the scroller's edge.
+    expect(stripDrop(strip(), 320, 4, clipped)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
+    expect(stripDrop(strip(), 328, 4, clipped)).toEqual({ at: 2, indicatorX: 286, groupId: 'g1' })
+    expect(stripDrop(strip(), 120, 4, clipped)).toEqual({ at: 3, indicatorX: 330, groupId: 'g1' })
+    // Over the end controls, where that tab's box is but the tab is not: past
+    // the end, ungrouped — never a quiet join into a group nobody can see.
+    expect(stripDrop(strip(), 340, 4, clipped)).toEqual({ at: 4, indicatorX: 330, groupId: null })
+    expect(stripDrop(strip(), 340, 4, clipped, 'group')).toEqual({ at: 4, indicatorX: 330, groupId: null })
+    // Scrolled the other way, the chip is off the leading edge: a pointer
+    // before the scroller lands first and outside.
+    const scrolled = { left: 150, right: 1000 }
+    expect(stripDrop(strip(), 120, 4, scrolled)).toEqual({ at: 0, indicatorX: 150, groupId: null })
+    // An empty strip past its own edge still takes the tab where it starts.
+    expect(stripDrop([], 900, 0, { left: 24, right: 400 })).toEqual({ at: 0, indicatorX: 24, groupId: null })
   })
 })
 
