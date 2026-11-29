@@ -6,7 +6,8 @@
  * six rows, and a Recent list that stays FOLDED until asked. The matcher
  * itself is the index's, tested there; the counts are `folder-usage.test.ts`'s.
  */
-import { cleanup, render, screen, within } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
+import { flushSync } from 'svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
@@ -84,6 +85,9 @@ interface Shown {
   recent?: string[]
   shell?: Partial<ViewShell>
   doors?: boolean
+  /** The person asked for Home in this pane just before it was drawn. */
+  asked?: boolean
+  search?: (query: string) => Promise<PickerRow[]>
 }
 
 async function show(opts: Shown = {}) {
@@ -95,11 +99,26 @@ async function show(opts: Shown = {}) {
   const shell = fakeViewShell(NOW, opts.shell)
   const favourites = await listOf(opts.favourites ?? [])
   const workspace = { room: 'room-a', ui: { files: FILES }, flash } as unknown as Workspace
+  let focusTick = $state(0)
+  let focusPane: string | null = opts.asked ? 'p1' : null
   const panes = {
     layout: {},
     savedGroups: opts.saved ?? [],
     groupPaths: (id: string) => opts.openPaths?.[id] ?? [],
+    get homeFocusTick() {
+      return focusTick
+    },
+    takeHomeFocus: (paneId: string) => {
+      if (focusPane !== paneId) return false
+      focusPane = null
+      return true
+    },
   } as unknown as PaneShell
+  /** The person asked for Home (or a new tab) in a pane. */
+  const askFocus = (paneId: string): void => {
+    focusPane = paneId
+    focusTick++
+  }
   const groups = { rows: () => opts.rows ?? [], openRow } as unknown as GroupShell
   render(Home, {
     props: {
@@ -107,7 +126,7 @@ async function show(opts: Shown = {}) {
       panes,
       paneId: 'p1',
       groups,
-      search: fakeSearch,
+      search: opts.search ?? fakeSearch,
       recent: () => opts.recent ?? ['Projects/plan.md', 'Reading/list.md'],
       onPick,
       onNew,
@@ -118,14 +137,14 @@ async function show(opts: Shown = {}) {
     },
     context: new Map<symbol, unknown>([...viewShellContext(shell), ...favouritesContext(favourites)]),
   })
-  return { onPick, onNew, onCreate, openRow, shell, favourites, input: screen.getByTestId(`${TESTID}-input`) }
+  return { onPick, onNew, onCreate, openRow, shell, favourites, askFocus, input: screen.getByTestId(`${TESTID}-input`) }
 }
 
 const rows = (): HTMLElement[] => screen.queryAllByTestId(`${TESTID}-row`)
 const tiles = (): string[] =>
-  within(screen.getByTestId('home-shelf'))
+  within(screen.getByTestId(`${TESTID}-shelf`))
     .getAllByRole('button')
-    .map((b) => b.getAttribute('data-testid')!.replace('home-folder:', ''))
+    .map((b) => b.getAttribute('data-testid')!.replace(`${TESTID}-folder:`, ''))
 
 describe('Home: the page', () => {
   it('has its sections under one heading each, in order, and adds no landmark of its own', async () => {
@@ -154,14 +173,45 @@ describe('Home: the page', () => {
 })
 
 describe('Home: the field', () => {
+  const options = (): HTMLElement[] => screen.queryAllByRole('option')
+  const create = (): HTMLElement | null => screen.queryByTestId(`${TESTID}-create`)
+
+  it('is a combobox over a listbox: roles, the controlled list and the option the cursor is on', async () => {
+    const user = userEvent.setup()
+    const { input } = await show()
+    expect(input).toHaveAttribute('role', 'combobox')
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toHaveAttribute('aria-controls')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+
+    await user.type(input, 'Projects')
+    const list = await screen.findByRole('listbox', { name: t.field.results() })
+    await waitFor(() => expect(options()).toHaveLength(3))
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    expect(input).toHaveAttribute('aria-controls', list.id)
+    expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+    expect(options()[1]).toHaveAttribute('aria-selected', 'false')
+    expect(input).toHaveAttribute('aria-activedescendant', options()[0].id)
+    // The keyboard never leaves the field: no option is a tab stop or a button.
+    expect(within(list).queryAllByRole('button')).toEqual([])
+    expect(document.activeElement).toBe(input)
+
+    await user.keyboard('{ArrowDown}')
+    expect(options()[1]).toHaveAttribute('aria-selected', 'true')
+    expect(input).toHaveAttribute('aria-activedescendant', options()[1].id)
+    await user.keyboard('{ArrowUp}{ArrowUp}')
+    // Up from the first wraps to the last: the create row.
+    expect(options()[2]).toHaveAttribute('aria-selected', 'true')
+    expect(options()[2]).toBe(create())
+  })
+
   it('filters with the shell’s search, and the results replace everything below', async () => {
     const user = userEvent.setup()
     const { input } = await show({ favourites: [{ path: 'Reading/list.md', kind: 'note' }] })
-    expect(screen.getByTestId('home-folders')).toBeInTheDocument()
+    expect(screen.getByTestId(`${TESTID}-folders`)).toBeInTheDocument()
 
     await user.type(input, 'plan')
-    expect(await screen.findByRole('heading', { name: t.field.results() })).toBeInTheDocument()
-    expect(rows()).toHaveLength(1)
+    await waitFor(() => expect(rows()).toHaveLength(1))
     // The note's name first — never its `.md` — and the folder after it.
     expect(rows()[0]).toHaveTextContent('plan')
     expect(rows()[0]).not.toHaveTextContent('.md')
@@ -169,13 +219,13 @@ describe('Home: the field', () => {
     // The hit is marked, the way the palette marks its own.
     expect(rows()[0].querySelector('mark')?.textContent).toBe('plan')
     // One thing is on screen at a time.
-    expect(screen.queryByTestId('home-folders')).toBeNull()
-    expect(screen.queryByTestId('home-favourites')).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-folders`)).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-favourites`)).toBeNull()
     expect(screen.queryByTestId(`${TESTID}-recent`)).toBeNull()
 
     await user.clear(input)
     expect(await screen.findByTestId(`${TESTID}-recent`)).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByTestId('home-folders')).toBeInTheDocument()
+    expect(screen.getByTestId(`${TESTID}-folders`)).toBeInTheDocument()
   })
 
   it('Enter opens the top result; the arrows move the cursor first', async () => {
@@ -183,49 +233,175 @@ describe('Home: the field', () => {
     const { onPick, onCreate, input } = await show()
 
     await user.type(input, 'Projects')
-    expect(await screen.findByRole('heading', { name: t.field.results() })).toBeInTheDocument()
-    expect(rows()).toHaveLength(2)
-    expect(rows()[0]).toHaveAttribute('aria-current', 'true')
+    await waitFor(() => expect(rows()).toHaveLength(2))
     await user.keyboard('{Enter}')
     expect(onPick).toHaveBeenLastCalledWith('Projects/plan.md')
 
-    await user.keyboard('{ArrowDown}')
-    expect(rows()[1]).toHaveAttribute('aria-current', 'true')
-    await user.keyboard('{Enter}')
+    await user.keyboard('{ArrowDown}{Enter}')
     expect(onPick).toHaveBeenLastCalledWith('Projects/2026/q1.md')
     expect(onCreate).not.toHaveBeenCalled()
   })
 
-  it('offers to make the note when nothing matches, and Enter makes it', async () => {
+  it('a name that only partly matches can still be created: the last row, an arrow away', async () => {
+    const user = userEvent.setup()
+    const { onPick, onCreate, input } = await show()
+
+    // "pla" matches Projects/plan.md, and is no note's whole name.
+    await user.type(input, 'pla')
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(options()).toHaveLength(2)
+    expect(options().at(-1)).toBe(create())
+    expect(create()).toHaveTextContent(t.field.create({ name: 'pla' }))
+
+    // Enter is still the top result, never a surprise note.
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('Projects/plan.md')
+    expect(onCreate).not.toHaveBeenCalled()
+
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith('pla')
+  })
+
+  it('a note of exactly that name is shown first, whatever its case, and nothing offers a second', async () => {
+    const user = userEvent.setup()
+    const { onPick, input } = await show()
+    await user.type(input, 'LIST')
+    // The matcher (case-sensitive here) finds nothing; the file list knows the note.
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveAttribute('data-row-id', 'Reading/list.md')
+    expect(create()).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('Reading/list.md')
+  })
+
+  it('an index that has not filled does not read as "no such note": the note is listed, not made again', async () => {
+    const user = userEvent.setup()
+    const { onPick, onCreate, input } = await show({ search: async () => [] })
+    await user.type(input, 'plan')
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveAttribute('data-row-id', 'Projects/plan.md')
+    expect(create()).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('Projects/plan.md')
+    expect(onCreate).not.toHaveBeenCalled()
+  })
+
+  it('nothing matches and no note has the name: the one row makes it, by Enter or a press', async () => {
     const user = userEvent.setup()
     const { onPick, onCreate, input } = await show()
 
     await user.type(input, ' Meeting notes ')
-    const create = await screen.findByTestId(`${TESTID}-create`)
-    expect(create).toHaveTextContent(t.field.create({ name: 'Meeting notes' }))
+    await waitFor(() => expect(create()).toHaveAttribute('aria-selected', 'true'))
+    expect(create()).toHaveTextContent(t.field.create({ name: 'Meeting notes' }))
     expect(rows()).toHaveLength(0)
 
+    await waitFor(() => expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'false'))
     await user.keyboard('{Enter}')
     expect(onCreate).toHaveBeenCalledExactlyOnceWith('Meeting notes')
-    await user.click(create)
+    await user.click(create()!)
     expect(onCreate).toHaveBeenCalledTimes(2)
+    // A press on an option leaves the keyboard in the field.
+    expect(document.activeElement).toBe(input)
     expect(onPick).not.toHaveBeenCalled()
   })
 
-  it('never offers to create while a match is listed, or for a query of spaces', async () => {
+  it('a query of spaces is no query: nothing listed, nothing searched, Enter does nothing', async () => {
     const user = userEvent.setup()
-    const { onCreate, input } = await show()
-    await user.type(input, 'list')
-    expect(await screen.findByRole('heading', { name: t.field.results() })).toBeInTheDocument()
-    expect(rows()).toHaveLength(1)
-    expect(screen.queryByTestId(`${TESTID}-create`)).toBeNull()
-
-    await user.clear(input)
+    const search = vi.fn(async () => [{ path: 'Archive/old.md' }])
+    const { onPick, onCreate, input } = await show({ search })
     await user.type(input, '   ')
     await Promise.resolve()
-    expect(screen.queryByTestId(`${TESTID}-create`)).toBeNull()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId(`${TESTID}-folders`)).toBeInTheDocument()
     await user.keyboard('{Enter}')
+    expect(search).not.toHaveBeenCalled()
+    expect(onPick).not.toHaveBeenCalled()
     expect(onCreate).not.toHaveBeenCalled()
+  })
+
+  it('the search is asked for the text without the spaces around it', async () => {
+    const user = userEvent.setup()
+    const search = vi.fn(fakeSearch)
+    const { input } = await show({ search })
+    await user.type(input, ' plan ')
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(search).toHaveBeenLastCalledWith('plan')
+    expect(search.mock.calls.every(([query]) => query === query.trim() && query !== '')).toBe(true)
+  })
+
+  it('Enter waits while the rows still answer an older query', async () => {
+    const user = userEvent.setup()
+    const waiting: (() => void)[] = []
+    // Every answer is held until the test lets it go.
+    const search = (query: string): Promise<PickerRow[]> =>
+      new Promise((resolve) => waiting.push(() => void fakeSearch(query).then(resolve)))
+    const { onPick, onCreate, input } = await show({ search })
+
+    await user.type(input, 'pl')
+    waiting.splice(0).forEach((go) => go())
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveAttribute('data-row-id', 'Projects/plan.md')
+
+    // One more character: its answer has not come. The old rows are gone, and Enter does nothing.
+    await user.type(input, 'a')
+    expect(rows()).toHaveLength(0)
+    expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'true')
+    await user.keyboard('{Enter}')
+    expect(onPick).not.toHaveBeenCalled()
+    expect(onCreate).not.toHaveBeenCalled()
+
+    waiting.splice(0).forEach((go) => go())
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'false')
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('Projects/plan.md')
+  })
+
+  it('Enter that belongs to an input method composing a character is not taken', async () => {
+    const user = userEvent.setup()
+    const { onPick, input } = await show()
+    await user.type(input, 'plan')
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    await fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    await fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(onPick).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledTimes(1)
+  })
+
+  it('Escape clears the query and keeps the key; with nothing typed it is not the field’s', async () => {
+    const user = userEvent.setup()
+    const { input } = await show()
+    const outside = vi.fn()
+    document.body.addEventListener('keydown', outside)
+    try {
+      await user.type(input, 'plan')
+      outside.mockClear()
+      await user.keyboard('{Escape}')
+      expect(input).toHaveValue('')
+      expect(outside).not.toHaveBeenCalled()
+      await user.keyboard('{Escape}')
+      expect(outside).toHaveBeenCalledTimes(1)
+    } finally {
+      document.body.removeEventListener('keydown', outside)
+    }
+  })
+
+  it('does not take the keyboard by appearing; it does when the person asked for Home in this pane', async () => {
+    const quiet = await show()
+    expect(document.activeElement).not.toBe(quiet.input)
+    // Asked for in another pane: not this field's.
+    quiet.askFocus('p2')
+    flushSync()
+    expect(document.activeElement).not.toBe(quiet.input)
+    quiet.askFocus('p1')
+    flushSync()
+    expect(document.activeElement).toBe(quiet.input)
+
+    cleanup()
+    const asked = await show({ asked: true })
+    expect(document.activeElement).toBe(asked.input)
   })
 
   it('New note stays beside the field for a click, with the key that does the same', async () => {
@@ -243,9 +419,9 @@ describe('Home: the folder shelf (D8)', () => {
   it('lists the top folders in the tree’s order with nothing counted yet, and what each holds', async () => {
     await show()
     expect(tiles()).toEqual(['Archive', 'Projects', 'Reading'])
-    expect(screen.getByTestId('home-folder:Projects')).toHaveTextContent('Projects')
-    expect(screen.getByTestId('home-folder:Projects')).toHaveTextContent(getLL().web.browse.note_count({ count: 2 }))
-    expect(screen.getByTestId('home-browse-all')).toHaveTextContent(t.folders.browse_all({ count: 3 }))
+    expect(screen.getByTestId(`${TESTID}-folder:Projects`)).toHaveTextContent('Projects')
+    expect(screen.getByTestId(`${TESTID}-folder:Projects`)).toHaveTextContent(getLL().web.browse.note_count({ count: 2 }))
+    expect(screen.getByTestId(`${TESTID}-browse-all`)).toHaveTextContent(t.folders.browse_all({ count: 3 }))
   })
 
   it('puts the most used folder first, on the shell’s clock', async () => {
@@ -265,32 +441,32 @@ describe('Home: the folder shelf (D8)', () => {
   it('a tile opens the browser at its folder, Browse all at the top, in this pane', async () => {
     const user = userEvent.setup()
     const { shell } = await show()
-    await user.click(screen.getByTestId('home-folder:Reading'))
+    await user.click(screen.getByTestId(`${TESTID}-folder:Reading`))
     expect(shell.browse).toHaveBeenLastCalledWith('Reading', { paneId: 'p1' })
-    await user.click(screen.getByTestId('home-browse-all'))
+    await user.click(screen.getByTestId(`${TESTID}-browse-all`))
     expect(shell.browse).toHaveBeenLastCalledWith('', { paneId: 'p1' })
   })
 
   it('is not drawn in a layout that does not offer the browser', async () => {
     await show({ shell: { offersView: () => false } })
-    expect(screen.queryByTestId('home-folders')).toBeNull()
-    expect(screen.queryByTestId('home-browse-all')).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-folders`)).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-browse-all`)).toBeNull()
   })
 })
 
 describe('Home: favourites and tab groups', () => {
   it('with neither, one quiet line says how to keep something', async () => {
     await show()
-    expect(screen.getByTestId('home-nothing-kept')).toHaveTextContent(t.nothing_kept())
-    expect(screen.queryByTestId('home-favourites')).toBeNull()
-    expect(screen.queryByTestId('home-groups')).toBeNull()
+    expect(screen.getByTestId(`${TESTID}-nothing-kept`)).toHaveTextContent(t.nothing_kept())
+    expect(screen.queryByTestId(`${TESTID}-favourites`)).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-groups`)).toBeNull()
   })
 
   it('a section with nothing in it is not drawn; the other is', async () => {
     await show({ favourites: [{ path: 'Reading/list.md', kind: 'note' }] })
-    expect(screen.getByTestId('home-favourites')).toBeInTheDocument()
-    expect(screen.queryByTestId('home-groups')).toBeNull()
-    expect(screen.queryByTestId('home-nothing-kept')).toBeNull()
+    expect(screen.getByTestId(`${TESTID}-favourites`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`${TESTID}-groups`)).toBeNull()
+    expect(screen.queryByTestId(`${TESTID}-nothing-kept`)).toBeNull()
   })
 
   it('a favourite note opens; a favourite folder opens the browser there', async () => {
@@ -301,9 +477,9 @@ describe('Home: favourites and tab groups', () => {
         { path: 'Projects', kind: 'folder' },
       ],
     })
-    await user.click(screen.getByTestId('home-favourite:Reading/list.md'))
+    await user.click(screen.getByTestId(`${TESTID}-favourite:Reading/list.md`))
     expect(shell.openPath).toHaveBeenCalledWith('Reading/list.md', { background: false })
-    await user.click(screen.getByTestId('home-favourite:Projects'))
+    await user.click(screen.getByTestId(`${TESTID}-favourite:Projects`))
     expect(shell.browse).toHaveBeenCalledWith('Projects', { paneId: 'p1' })
   })
 
@@ -313,7 +489,7 @@ describe('Home: favourites and tab groups', () => {
       favourites: [{ path: 'Projects', kind: 'folder' }],
       shell: { offersView: () => false },
     })
-    await user.click(screen.getByTestId('home-favourite:Projects'))
+    await user.click(screen.getByTestId(`${TESTID}-favourite:Projects`))
     expect(shell.revealFolder).toHaveBeenCalledWith('Projects')
     expect(shell.browse).not.toHaveBeenCalled()
   })
@@ -322,9 +498,9 @@ describe('Home: favourites and tab groups', () => {
     const user = userEvent.setup()
     const eight = Array.from({ length: 8 }, (_, i): Favourite => ({ path: `Projects/n${i}.md`, kind: 'note' }))
     await show({ favourites: eight })
-    const list = screen.getByTestId('home-favourites')
+    const list = screen.getByTestId(`${TESTID}-favourites`)
     expect(within(list).getAllByRole('listitem')).toHaveLength(6)
-    const all = screen.getByTestId('home-favourites-all')
+    const all = screen.getByTestId(`${TESTID}-favourites-all`)
     expect(all).toHaveTextContent(t.all({ count: 8 }))
     expect(all).toHaveAttribute('aria-expanded', 'false')
 
@@ -352,7 +528,7 @@ describe('Home: favourites and tab groups', () => {
     const row = groupRow({ id: 'saved:s1', name: 'Research', color: 3, count: 4, savedId: 's1' })
     const { openRow } = await show({ rows: [row], saved: [saved] })
 
-    const button = screen.getByTestId('home-group:saved:s1')
+    const button = screen.getByTestId(`${TESTID}-group:saved:s1`)
     expect(button).toHaveTextContent('Research')
     expect(button).toHaveTextContent(getLL().web.browse.note_count({ count: 4 }))
     expect(button).toHaveTextContent('list · plan · old …')
@@ -363,12 +539,30 @@ describe('Home: favourites and tab groups', () => {
     expect(openRow).toHaveBeenCalledExactlyOnceWith(row, 'p1')
   })
 
+  it('a group’s row counts and names only the notes that are in the vault', async () => {
+    const saved: SavedGroup = {
+      id: 's1',
+      name: 'Research',
+      color: 3,
+      lastActive: 5,
+      tabs: ['Reading/list.md', 'Gone/deleted.md', 'Projects/plan.md'].map((path) => ({ path, cursor: null, scroll: 0 })),
+    }
+    const row = groupRow({ id: 'saved:s1', name: 'Research', count: 3, savedId: 's1' })
+    await show({ rows: [row], saved: [saved] })
+    const button = screen.getByTestId(`${TESTID}-group:saved:s1`)
+    expect(button).toHaveTextContent(getLL().web.browse.note_count({ count: 2 }))
+    expect(button).toHaveTextContent('list · plan')
+    expect(button).not.toHaveTextContent('deleted')
+    // The saved group itself is untouched: a note that comes back is back in it.
+    expect(saved.tabs).toHaveLength(3)
+  })
+
   it('an open group says so, and its row goes to it', async () => {
     const user = userEvent.setup()
     const row = groupRow({ id: 'open:g1', name: '', open: true, groupId: 'g1', paneId: 'p2', count: 1 })
     const { openRow } = await show({ rows: [row], openPaths: { g1: ['Reading/list.md'] } })
 
-    const button = screen.getByTestId('home-group:open:g1')
+    const button = screen.getByTestId(`${TESTID}-group:open:g1`)
     // A group with no name yet is called what the strip calls it.
     expect(button).toHaveTextContent(getLL().web.groups.untitled())
     expect(button).toHaveTextContent(t.groups.open())
@@ -381,11 +575,11 @@ describe('Home: favourites and tab groups', () => {
     const user = userEvent.setup()
     const many = Array.from({ length: 9 }, (_, i) => groupRow({ id: `saved:s${i}`, name: `Group ${i}`, savedId: `s${i}` }))
     await show({ rows: many })
-    const section = screen.getByTestId('home-groups')
+    const section = screen.getByTestId(`${TESTID}-groups`)
     expect(within(section).getAllByRole('listitem')).toHaveLength(6)
-    await user.click(screen.getByTestId('home-groups-all'))
+    await user.click(screen.getByTestId(`${TESTID}-groups-all`))
     expect(within(section).getAllByRole('listitem')).toHaveLength(9)
-    expect(screen.getByTestId('home-groups-all')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId(`${TESTID}-groups-all`)).toHaveAttribute('aria-expanded', 'true')
   })
 })
 
@@ -413,14 +607,19 @@ describe('Home: Recent', () => {
     expect(screen.getByText(t.recent_empty())).toBeInTheDocument()
   })
 
-  it('picks from the unfolded list with the field’s keys', async () => {
+  it('its rows are buttons of their own — tab stops, a press opens — and not the field’s options', async () => {
     const user = userEvent.setup()
     const { onPick, input } = await show()
 
     await user.click(screen.getByTestId(`${TESTID}-recent`))
+    expect(rows().every((row) => row.tagName === 'BUTTON')).toBe(true)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.click(rows()[1])
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('Reading/list.md')
+    // Enter in the empty field takes nothing from a list that is not its own.
     input.focus()
-    await user.keyboard('{ArrowDown}{Enter}')
-    expect(onPick).toHaveBeenCalledWith('Reading/list.md')
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledTimes(1)
   })
 })
 

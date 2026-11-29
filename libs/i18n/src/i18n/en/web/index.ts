@@ -209,9 +209,9 @@ const home = {
     label: 'Find a note, or name a new one',
     placeholder: 'Find a note, or name a new one…',
     results: 'Results',
-    /** Nothing matches: the field offers to make the note it was given the name of. */
+    /** The last row, unless a note already has exactly that name: make the note the field was given the name of. */
     create: 'Create “{name:string}”',
-    create_hint: 'No note matches. Enter makes it.',
+    create_hint: 'A new note at the top of the vault',
   },
   new_note: 'New note',
   folders: {

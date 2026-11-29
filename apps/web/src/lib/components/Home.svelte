@@ -11,11 +11,18 @@
    *    SAME provider the `Mod+O` palette uses (`index.quickOpen`,
    *    recency-seeded, fuzzy-scored) — there is one matcher in this app, and
    *    this is not a second one — over the whole vault (D9). While there is
-   *    a query the results replace everything below. Enter opens the row the
-   *    cursor is on; when nothing matches, the field offers to make a note of
-   *    that name, and Enter makes it. Picking and creating FILL this tab: a
-   *    tab on Home is a slot waiting for a note. *New note* beside the field
-   *    is the same thing without a name, for a click.
+   *    a query the results replace everything below. It is a combobox: the
+   *    arrows move through a listbox the field controls, Enter takes the row
+   *    the cursor is on (the top result, untouched), Escape clears. The last
+   *    row makes a note of the name typed — always there, because a fuzzy
+   *    matcher finds something for nearly any name — unless a note already
+   *    has exactly that name, which then goes first (`home-field.ts`, decided
+   *    from the file list, never from the index's answer). Enter waits while
+   *    the rows still answer an older query. Picking and creating FILL this
+   *    tab: a tab on Home is a slot waiting for a note. *New note* beside
+   *    the field is the same thing without a name, for a click. The field
+   *    takes the keyboard only when the person asked for Home or a new tab
+   *    (`PaneShell.takeHomeFocus`), never because Home merely appeared.
    * 2. **A shelf of the vault's top folders**, the most used first
    *    (`folder-usage.ts`; the tree's order with nothing counted yet), one
    *    row that never wraps. A wide pane draws as many tiles as fit and no
@@ -24,8 +31,9 @@
    *    tile opens the folder browser there, *Browse all N* at the top. Drawn
    *    only where the layout offers the browser.
    * 3. **Favourites and tab groups**, side by side in a wide pane and stacked
-   *    in a narrow one — a container query on the PANE, so a split pane on a
-   *    wide screen stacks. Six rows each, then *All N* in place. The
+   *    in a narrow one — by the PANE's measured width in rem, the one value
+   *    the shelf reads too, so a split pane on a wide screen stacks. Six rows
+   *    each, then *All N* in place. The
    *    favourites are the navigator's own list (`FavouritesList`); a group's
    *    row is the strip-end list's (`GroupShell.rows` / `openRow`): a saved
    *    group reopens here, an open one says so and is gone to. A section
@@ -37,9 +45,13 @@
    * app* and, where an agent can reach the vault, *Connect an agent*. Each is
    * drawn only when the host hands its action in.
    *
-   * The root's testid and the field's, the rows', *New note*'s, *Recent*'s
-   * and the doors' are the ones the launcher before it carried
-   * (`empty-tab:<pane>` and its suffixes).
+   * Every testid here hangs off the root's, which is per pane
+   * (`empty-tab:<pane>`, the launcher's, with its `-input`, `-row`, `-new`,
+   * `-recent` and door suffixes kept): two panes can both be on Home.
+   *
+   * The host keys this component on the vault and the tab (`Pane.svelte`):
+   * the usage counts are read once as it is drawn, and a query belongs to
+   * one tab.
    */
   import { Bot, ChevronDown, FilePlus, Folder, Plus, Search, SlidersHorizontal } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
@@ -49,19 +61,17 @@
   import { SHELF_GAP_PX, SHELF_TILE_PX, loadUsage, mostUsedFirst, tilesThatFit } from '../folder-usage.js'
   import { groupLabel, type GroupShell } from '../group-ui.svelte.js'
   import { segments, within, type Span } from '../highlight.js'
+  import { fieldList, fieldQuery, optionKey, type FieldOption, type FieldRow } from '../home-field.js'
   import { displayName, pickerName } from '../path-names.js'
   import { buildTree } from '../tree-model.js'
   import { CARD, HEADING } from '../ui/styles.js'
   import { getViewShell, shellClock } from '../views.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
-  import type { Workspace } from '../workspace.svelte.js'
+  import { textPaths, type Workspace } from '../workspace.svelte.js'
   import FavouritesList from './FavouritesList.svelte'
   import GroupDot from './GroupDot.svelte'
 
-  export interface PickerRow {
-    path: string
-    spans?: Span[]
-  }
+  export type PickerRow = FieldRow
 
   interface Props {
     workspace: Workspace
@@ -85,6 +95,7 @@
     onCustomise?: () => void
     /** Settings › AI (Outside agents); absent (the browser, where no agent reaches the vault) → not drawn. */
     onAgents?: () => void
+    /** The root's testid, per pane; every other testid here is this plus a suffix. */
     testid: string
   }
 
@@ -106,8 +117,8 @@
 
   /** Rows a list shows before its *All N*. */
   const LIST_LIMIT = 6
-  /** The pane width, in px, from which Home is laid out wide — the markup's `@min-[40rem]`, at the default font size. */
-  const WIDE_PX = 640
+  /** The pane width, in rem, from which Home is laid out wide: the shell's small-screen breakpoint, applied to the pane. */
+  const WIDE_REM = 40
   /** The most tiles a narrow shelf scrolls through; the rest are behind *Browse all*. */
   const SHELF_SCROLL_MAX = 12
   /** The first notes a group's row names. */
@@ -116,74 +127,98 @@
   const shell = getViewShell()
   const clock = shellClock()
   const favourites = getFavouritesContext()
+  /** Unique per instance, so per pane: the combobox's ids. */
+  const uid = $props.id()
   const t = $derived($LL.web.home)
 
-  // ---- the field ----
+  // ---- the field: a combobox over a listbox ----
 
   let input = $state<HTMLInputElement>()
   let query = $state('')
   let rows = $state.raw<PickerRow[]>([])
-  /** The query `rows` answers: a search still on its way offers nothing to create. */
-  let answered = $state('')
+  /** The query `rows` answers (trimmed); null before any answer. */
+  let answered = $state<string | null>(null)
   let active = $state(0)
   /** Folded by default: a wall of notes was the complaint the launcher answered. */
   let recentOpen = $state(false)
 
-  const recentRows = $derived<PickerRow[]>(recent().slice(0, 8).map((path) => ({ path })))
-  /** One list is on screen at a time, and the keyboard acts on whichever it is. */
-  const visible = $derived(query ? rows : recentOpen ? recentRows : [])
-  /** The name the field would give a new note. */
-  const name = $derived(query.trim())
-  /** Nothing matches what was typed: the field offers to make it. */
-  const creating = $derived(name !== '' && answered === query && rows.length === 0)
+  /** What is searched for, and the name a new note would get: the text without the spaces around it. */
+  const q = $derived(fieldQuery(query))
+  const list = $derived(fieldList(query, rows, answered, workspace.ui.files))
+  const options = $derived(list.options)
+  const recentRows = $derived(recent().slice(0, 8))
+  const listId = `${uid}-list`
+  const optionId = (i: number): string => `${uid}-option-${i}`
 
   $effect(() => {
-    const q = query
-    // An empty query is *Recent*'s to answer, so the index is never asked.
-    if (!q) {
+    const asked = q
+    // An empty query is not the index's to answer.
+    if (!asked) {
       rows = []
-      answered = ''
+      answered = null
       return
     }
     void (async () => {
-      const next = await search(q)
+      const next = await search(asked)
       // A slower query resolving late must not overwrite the current list.
-      if (q !== query) return
+      if (asked !== q) return
       rows = next.slice(0, 20)
-      answered = q
+      answered = asked
     })()
   })
 
   // Any change to what is listed puts the cursor back on the first row —
   // otherwise typing one more character silently moves the selection.
+  const listed = $derived(options.map(optionKey).join('\n'))
   $effect(() => {
-    visible.length
+    listed
     active = 0
   })
 
-  function create(): void {
-    if (creating) onCreate(name)
+  // The cursor's row stays in view as the arrows move it.
+  $effect(() => {
+    const at = active
+    if (options.length > 0) document.getElementById(optionId(at))?.scrollIntoView({ block: 'nearest' })
+  })
+
+  function take(option: FieldOption | undefined): void {
+    if (!option) return
+    if (option.kind === 'create') onCreate(option.name)
+    else onPick(option.path)
   }
 
   function onKeydown(e: KeyboardEvent): void {
-    const list = visible
-    if (e.key === 'ArrowDown') active = list.length ? (active + 1) % list.length : 0
-    else if (e.key === 'ArrowUp') active = list.length ? (active - 1 + list.length) % list.length : 0
+    // A key that belongs to an input method composing a character is not ours.
+    if (e.isComposing || e.keyCode === 229) return
+    const count = options.length
+    if (e.key === 'ArrowDown') active = count ? (active + 1) % count : 0
+    else if (e.key === 'ArrowUp') active = count ? (active - 1 + count) % count : 0
     else if (e.key === 'Enter') {
-      const row = list[active]
-      if (row) onPick(row.path)
-      else create()
+      // While the rows still answer an older query, Enter waits: the top
+      // result is not known yet, and creating instead would be a guess.
+      if (!list.pending) take(options[active])
+    } else if (e.key === 'Escape' && query !== '') {
+      query = ''
+      // Escape was the field's: it does not also leave Focus mode.
+      e.stopPropagation()
     } else return
     e.preventDefault()
   }
+
+  // The person asked for Home or a new tab in this pane: the field takes the
+  // keyboard. A Home that merely appears (launch, the last tab closed) does not.
+  $effect(() => {
+    void panes.homeFocusTick
+    if (untrack(() => panes.takeHomeFocus(paneId))) input?.focus()
+  })
 
   // ---- the folder shelf (D8) ----
 
   /** Whether the layout offers the folder browser: without it the shelf has nowhere to go and is not drawn. */
   const browsing = $derived(shell !== null && shell.offersView('browse'))
   /**
-   * Read once, as Home is drawn: the shelf does not reorder under the pointer
-   * while its own tiles are being used.
+   * Read once, as Home is drawn (the host keys it on the vault and the tab):
+   * the shelf does not reorder under the pointer while its tiles are in use.
    */
   const usage = untrack(() => loadUsage(workspace.room, clock.now()))
   const topFolders = $derived(folderContents(buildTree(workspace.ui.files), '').folders)
@@ -192,7 +227,13 @@
   /** The pane's width and the shelf row's, measured; 0 before the first measure (and where nothing lays out). */
   let paneWidth = $state(0)
   let shelfWidth = $state(0)
-  const wide = $derived(paneWidth >= WIDE_PX)
+  /** One rem in px, read where it is set, so `wide` means the same at any root font size. */
+  const remPx = (): number => {
+    const px = typeof document === 'undefined' ? NaN : parseFloat(getComputedStyle(document.documentElement).fontSize)
+    return px > 0 ? px : 16
+  }
+  /** The ONE answer to "is this pane wide": the shelf's tiles and the two lists' columns both read it. */
+  const wide = $derived(paneWidth / remPx() >= WIDE_REM)
   const tiles = $derived(wide ? ranked.slice(0, tilesThatFit(shelfWidth)) : ranked.slice(0, SHELF_SCROLL_MAX))
   /** A tile's box: a fixed width in a wide pane (what `tilesThatFit` counted with), a share of the row in a narrow one. */
   const tileStyle = $derived(wide ? `width: ${SHELF_TILE_PX}px` : 'width: 42%; min-width: 7.5rem; max-width: 11rem')
@@ -205,12 +246,20 @@
   const groupRows = $derived.by(() => {
     if (!groups) return []
     const saved = new Map(panes.savedGroups.map((g) => [g.id, g]))
+    /**
+     * Only the notes that are in the vault are counted and named. The saved
+     * group itself is left alone: the file list can be partial while a shared
+     * folder is still arriving, and a note that is back tomorrow is back in
+     * its group.
+     */
+    const present = new Set(textPaths(workspace.ui.files))
     return groups.rows(paneId).map((row) => {
-      const paths = row.savedId
-        ? (saved.get(row.savedId)?.tabs ?? []).map((w) => w.path).filter((p) => p !== '')
+      const held = row.savedId
+        ? (saved.get(row.savedId)?.tabs ?? []).map((w) => w.path)
         : row.groupId
           ? panes.groupPaths(row.groupId)
           : []
+      const paths = held.filter((p) => present.has(p))
       return { row, count: paths.length, first: paths.slice(0, GROUP_NOTES).map(displayName), more: paths.length > GROUP_NOTES }
     })
   })
@@ -229,40 +278,26 @@
      as whitespace between a mark and the text beside it. -->
 {#snippet marks(text: string, spans: Span[])}{#each segments(text, spans) as seg}{#if seg.hit}<mark class="rounded-sm bg-primary/25 text-base-content">{seg.text}</mark>{:else}{seg.text}{/if}{/each}{/snippet}
 
-{#snippet noteRows(list: PickerRow[])}
-  <ul class="m-0 max-h-72 list-none overflow-y-auto p-0 px-1 pb-1">
-    {#each list as item, i (item.path)}
-      {@const cut = item.path.lastIndexOf('/')}
-      {@const label = pickerName(item.path)}
-      <li>
-        <button
-          type="button"
-          data-testid="{testid}-row"
-          data-row-id={item.path}
-          aria-current={i === active}
-          onclick={() => onPick(item.path)}
-          onmousemove={() => (active = i)}
-          class="{row} {i === active ? 'bg-primary/15' : 'hover:bg-base-200'}"
-        >
-          <span class="shrink-0 truncate text-sm text-base-content">{@render marks(label, within(item.spans, cut + 1, cut + 1 + label.length))}</span>
-          {#if cut > 0}
-            <span class="min-w-0 flex-1 truncate text-xs text-base-content/70">{@render marks(item.path.slice(0, cut), within(item.spans, 0, cut))}</span>
-          {/if}
-        </button>
-      </li>
-    {/each}
-  </ul>
+<!-- A note's name, then its folder: a result row and a Recent row alike. -->
+{#snippet noteLabel(path: string, spans: Span[] | undefined)}
+  {@const cut = path.lastIndexOf('/')}
+  {@const label = pickerName(path)}
+  <span class="shrink-0 truncate text-sm text-base-content">{@render marks(label, within(spans, cut + 1, cut + 1 + label.length))}</span>
+  {#if cut > 0}
+    <span class="min-w-0 flex-1 truncate text-xs text-base-content/70">{@render marks(path.slice(0, cut), within(spans, 0, cut))}</span>
+  {/if}
 {/snippet}
 
-<!-- Sized by the PANE, not the window (`@container`): a four-way split on a
-     wide monitor makes a pane as narrow as a phone. Under 18rem the gutter
-     halves, *New note* is its icon alone and the doors lose their hints; and
-     `min-w-0` + `truncate` keep a label from ever spilling over its
-     neighbour. Each variant is written out because Tailwind's scanner only
-     sees literal class strings. -->
 <!-- Headings, not landmarks: two panes can both be on Home, and the
      navigator beside it has a *Favourites* region of its own — a second
-     region of either name is two landmarks nothing tells apart. -->
+     region of either name is two landmarks nothing tells apart.
+
+     Sized by the PANE, not the window: a four-way split on a wide monitor
+     makes a pane as narrow as a phone. `wide` (measured, in rem) lays out the
+     shelf and the two lists; under 18rem (`@container`) the gutter halves,
+     *New note* is its icon alone and the doors lose their hints; `min-w-0` +
+     `truncate` keep a label from spilling over its neighbour. Each variant is
+     written out because Tailwind's scanner only sees literal class strings. -->
 <div class="@container h-full w-full" bind:clientWidth={paneWidth}>
 <div
   data-testid={testid}
@@ -283,6 +318,11 @@
         bind:this={input}
         bind:value={query}
         onkeydown={onKeydown}
+        role="combobox"
+        aria-expanded={q !== ''}
+        aria-controls={q !== '' ? listId : undefined}
+        aria-activedescendant={q !== '' && options.length > 0 ? optionId(active) : undefined}
+        aria-autocomplete="list"
         placeholder={t.field.placeholder()}
         aria-label={t.field.label()}
         autocomplete="off"
@@ -307,39 +347,51 @@
     </button>
   </div>
 
-  {#if query}
-    <!-- While there is a query, the results are the page. -->
+  {#if q !== ''}
+    <!-- While there is a query, the results are the page. The rows are the
+         field's options: the keyboard stays in the field, which names the
+         one the cursor is on (`aria-activedescendant`); a press takes one. -->
     <div class={CARD} data-testid="{testid}-results">
-      <h3 class="m-0 px-3 pt-2.5 pb-1.5 {HEADING}">{t.field.results()}</h3>
-      {#if creating}
-        <div class="px-1 pb-1">
-          <button
-            type="button"
-            data-testid="{testid}-create"
-            aria-current="true"
-            onclick={create}
-            class="{row} bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+      <h3 id="{uid}-results" class="m-0 px-3 pt-2.5 pb-1.5 {HEADING}">{t.field.results()}</h3>
+      <ul
+        id={listId}
+        role="listbox"
+        aria-labelledby="{uid}-results"
+        aria-busy={list.pending}
+        class="m-0 max-h-80 list-none overflow-y-auto p-0 px-1 pb-1"
+      >
+        {#each options as option, i (optionKey(option))}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -- the combobox owns the keyboard: options are reached by its arrows, never by Tab -->
+          <li
+            id={optionId(i)}
+            role="option"
+            aria-selected={i === active}
+            data-testid={option.kind === 'create' ? `${testid}-create` : `${testid}-row`}
+            data-row-id={option.kind === 'create' ? undefined : option.path}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => take(option)}
+            onmousemove={() => (active = i)}
+            class="{row} cursor-default {i === active ? 'bg-primary/15' : 'hover:bg-base-200'}"
           >
-            <Plus size={14} strokeWidth={1.75} aria-hidden="true" class="shrink-0 self-center text-base-content/70" />
-            <span class="min-w-0 truncate text-sm font-medium text-base-content">{t.field.create({ name })}</span>
-            <span class="min-w-0 flex-1 truncate text-xs text-base-content/70">{t.field.create_hint()}</span>
-          </button>
-        </div>
-      {:else if visible.length > 0}
-        {@render noteRows(visible)}
-      {:else}
-        <!-- The search is on its way: the card keeps its height, and says nothing untrue. -->
-        <div class="pb-3"></div>
-      {/if}
+            {#if option.kind === 'create'}
+              <Plus size={14} strokeWidth={1.75} aria-hidden="true" class="shrink-0 self-center text-base-content/70" />
+              <span class="min-w-0 truncate text-sm font-medium text-base-content">{t.field.create({ name: option.name })}</span>
+              <span class="min-w-0 flex-1 truncate text-xs text-base-content/70">{t.field.create_hint()}</span>
+            {:else}
+              {@render noteLabel(option.path, option.spans)}
+            {/if}
+          </li>
+        {/each}
+      </ul>
     </div>
   {:else}
     {#if browsing && ranked.length > 0}
-      <div data-testid="home-folders">
+      <div data-testid="{testid}-folders">
         <div class="mb-1.5 flex items-baseline gap-2">
           <h3 class="m-0 mr-auto px-1 {HEADING}">{t.folders.heading()}</h3>
           <button
             type="button"
-            data-testid="home-browse-all"
+            data-testid="{testid}-browse-all"
             onclick={() => browse('')}
             class="shrink-0 rounded px-1.5 py-0.5 text-xs text-base-content/80 hover:text-base-content {pressable}"
           >
@@ -350,7 +402,7 @@
              reaches every one and the row scrolls to whichever has the focus. -->
         <ul
           bind:clientWidth={shelfWidth}
-          data-testid="home-shelf"
+          data-testid="{testid}-shelf"
           class="m-0 flex list-none flex-nowrap overflow-x-auto p-0 pb-1"
           style="gap: {SHELF_GAP_PX}px"
         >
@@ -358,7 +410,7 @@
             <li class="shrink-0" style={tileStyle}>
               <button
                 type="button"
-                data-testid="home-folder:{folder.path}"
+                data-testid="{testid}-folder:{folder.path}"
                 title={$LL.web.browse.path.open({ name: folder.name })}
                 onclick={() => browse(folder.path)}
                 class="flex h-full w-full min-w-0 items-start gap-2 {CARD} p-3 text-left {pressable}"
@@ -377,8 +429,8 @@
 
     {#if hasFavourites || hasGroups}
       <div
-        data-testid="home-kept"
-        class="grid grid-cols-1 items-start gap-4 {hasFavourites && hasGroups ? '@min-[40rem]:grid-cols-2' : ''}"
+        data-testid="{testid}-kept"
+        class="grid items-start gap-4 {wide && hasFavourites && hasGroups ? 'grid-cols-2' : 'grid-cols-1'}"
       >
         {#if favourites && hasFavourites}
           <FavouritesList
@@ -387,7 +439,7 @@
             selected={null}
             limit={LIST_LIMIT}
             surface="home"
-            testid="home-favourite"
+            testid="{testid}-favourite"
             onOpen={(path, opts) => shell?.openPath(path, opts)}
             onReveal={(path) => (browsing ? browse(path) : shell?.revealFolder(path))}
             onNotice={(text) => workspace.flash({ level: 'info', text })}
@@ -395,14 +447,14 @@
           />
         {/if}
         {#if groups && hasGroups}
-          <div data-testid="home-groups" class="flex min-w-0 flex-col {CARD}">
+          <div data-testid="{testid}-groups" class="flex min-w-0 flex-col {CARD}">
             <h3 class="m-0 px-3 pt-2.5 pb-1.5 {HEADING}">{t.groups.heading()}</h3>
             <ul class="m-0 list-none p-0 px-1 pb-1">
               {#each shownGroups as entry (entry.row.id)}
                 <li>
                   <button
                     type="button"
-                    data-testid="home-group:{entry.row.id}"
+                    data-testid="{testid}-group:{entry.row.id}"
                     data-open={entry.row.open ? 'true' : 'false'}
                     onclick={() => groups.openRow(entry.row, paneId)}
                     class="flex w-full min-w-0 flex-col gap-0.5 rounded px-2 py-1.5 text-left {pressable}"
@@ -429,7 +481,7 @@
             {#if groupRows.length > LIST_LIMIT}
               <button
                 type="button"
-                data-testid="home-groups-all"
+                data-testid="{testid}-groups-all"
                 aria-expanded={groupsOpen}
                 onclick={() => (groupsOpen = !groupsOpen)}
                 class="mx-1 mb-1 rounded px-2 py-1.5 text-left text-xs text-base-content/80 hover:text-base-content {pressable}"
@@ -441,7 +493,7 @@
         {/if}
       </div>
     {:else}
-      <p data-testid="home-nothing-kept" class="m-0 px-1 text-xs text-base-content/70">{t.nothing_kept()}</p>
+      <p data-testid="{testid}-nothing-kept" class="m-0 px-1 text-xs text-base-content/70">{t.nothing_kept()}</p>
     {/if}
 
     <div class={CARD}>
@@ -463,10 +515,25 @@
         </button>
       </h3>
       {#if recentOpen}
-        {#if visible.length === 0}
+        {#if recentRows.length === 0}
           <p class="m-0 px-3 pb-3 text-xs text-base-content/70">{t.recent_empty()}</p>
         {:else}
-          {@render noteRows(visible)}
+          <!-- Plain buttons, each a tab stop: this list is not the field's. -->
+          <ul class="m-0 max-h-72 list-none overflow-y-auto p-0 px-1 pb-1">
+            {#each recentRows as path (path)}
+              <li>
+                <button
+                  type="button"
+                  data-testid="{testid}-row"
+                  data-row-id={path}
+                  onclick={() => onPick(path)}
+                  class="{row} {pressable}"
+                >
+                  {@render noteLabel(path, undefined)}
+                </button>
+              </li>
+            {/each}
+          </ul>
         {/if}
       {/if}
     </div>

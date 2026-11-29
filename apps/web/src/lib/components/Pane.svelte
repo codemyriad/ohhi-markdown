@@ -777,7 +777,12 @@
         {/key}
       {:else}
         <!-- Home (`navigation-shaping` N5): a tab with no note and no view
-             in it. Picking, creating and *New note* fill THIS tab. -->
+             in it. Picking, creating and *New note* fill THIS tab. Keyed on
+             the vault and the tab: a vault switch swaps the workspace under
+             a pane that stays mounted, and Home reads that vault's usage
+             counts once, as it is drawn; and two Home tabs in one pane must
+             not share a query. -->
+        {#key `${workspace.room}:${tab.id}`}
         <Home
           {workspace}
           {panes}
@@ -793,6 +798,7 @@
           onCustomise={shell ? () => shell.openSettings('customise') : undefined}
           onAgents={shell && desktop ? () => shell.openSettings('ai') : undefined}
         />
+        {/key}
       {/if}
     </div>
   {/if}

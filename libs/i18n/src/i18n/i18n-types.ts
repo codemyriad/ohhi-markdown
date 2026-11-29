@@ -509,7 +509,7 @@ export type NamespaceWebTranslation = {
 			 */
 			create: RequiredParams<'name'>
 			/**
-			 * N​o​ ​n​o​t​e​ ​m​a​t​c​h​e​s​.​ ​E​n​t​e​r​ ​m​a​k​e​s​ ​i​t​.
+			 * A​ ​n​e​w​ ​n​o​t​e​ ​a​t​ ​t​h​e​ ​t​o​p​ ​o​f​ ​t​h​e​ ​v​a​u​l​t
 			 */
 			create_hint: string
 		}
@@ -10030,7 +10030,7 @@ export type TranslationFunctions = {
 				 */
 				create: (arg: { name: string }) => LocalizedString
 				/**
-				 * No note matches. Enter makes it.
+				 * A new note at the top of the vault
 				 */
 				create_hint: () => LocalizedString
 			}
