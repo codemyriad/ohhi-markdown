@@ -4,7 +4,8 @@
  * tree is `tree-model.ts`'s job and tested there; what is asserted here is the
  * one thing only the component knows — which rows offer themselves to a PANE.
  */
-import { cleanup, render, screen } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileRow } from '../workspace.svelte.js'
 import FileTree from './FileTree.svelte'
@@ -40,6 +41,113 @@ function dragTypes(row: HTMLElement): string[] {
   row.dispatchEvent(event)
   return types
 }
+
+describe('FileTree and the favourites (navigation-shaping N3)', () => {
+  function withFavourites(isFavourite: ((path: string) => boolean) | undefined) {
+    const onOp = vi.fn()
+    render(FileTree, {
+      files: FILES,
+      records: {},
+      selected: null,
+      mounts: [],
+      rootShared: false,
+      isFavourite,
+      onSelect: vi.fn(),
+      onOp,
+      onNotice: vi.fn(),
+    })
+    return onOp
+  }
+
+  it('a note’s and a folder’s menu add to the favourites, as the op the host handles', async () => {
+    const onOp = withFavourites(() => false)
+
+    await fireEvent.contextMenu(screen.getByTestId('file-item:notes/welcome.md'), { clientX: 10, clientY: 10 })
+    await fireEvent.click(screen.getByTestId('tree-menu:favourite-add'))
+    await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
+    await fireEvent.click(screen.getByTestId('tree-menu:favourite-add'))
+
+    expect(onOp.mock.calls).toEqual([
+      [{ type: 'favourite', path: 'notes/welcome.md', kind: 'text', on: true }],
+      [{ type: 'favourite', path: 'notes', kind: 'dir', on: true }],
+    ])
+  })
+
+  it('offers the way out for what is a favourite already, and nothing for a binary', async () => {
+    const onOp = withFavourites((path) => path === 'notes')
+
+    await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
+    expect(screen.queryByTestId('tree-menu:favourite-add')).not.toBeInTheDocument()
+    await fireEvent.click(screen.getByTestId('tree-menu:favourite-remove'))
+    expect(onOp).toHaveBeenCalledExactlyOnceWith({ type: 'favourite', path: 'notes', kind: 'dir', on: false })
+
+    await fireEvent.contextMenu(screen.getByTestId('file-item:notes/logo.png'), { clientX: 10, clientY: 10 })
+    expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-menu:favourite-add')).not.toBeInTheDocument()
+  })
+
+  it('has no such item when the host keeps no favourites', async () => {
+    withFavourites(undefined)
+
+    await fireEvent.contextMenu(screen.getByTestId('file-item:notes/welcome.md'), { clientX: 10, clientY: 10 })
+
+    expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-menu:favourite-add')).not.toBeInTheDocument()
+  })
+})
+
+describe('FileTree asked to show a folder the filter is hiding', () => {
+  it('switches the filter back to All, so the folder is on screen where New note now creates', async () => {
+    const user = userEvent.setup()
+    // A vault shared as a whole: *Local only* hides every row of it.
+    const props = {
+      files: FILES,
+      records: {},
+      selected: null,
+      mounts: [],
+      rootShared: true,
+      onSelect: vi.fn(),
+      onOp: vi.fn(),
+      onNotice: vi.fn(),
+    }
+    const view = render(FileTree, props)
+    await user.click(screen.getByTestId('tree-filter'))
+    await user.click(screen.getByTestId('tree-filter:local'))
+    expect(screen.queryByTestId('dir-item:notes')).not.toBeInTheDocument()
+
+    await view.rerender({ ...props, reveal: { path: 'notes' } })
+
+    const dir = await screen.findByTestId('dir-item:notes')
+    expect(dir).toHaveAttribute('aria-expanded', 'true')
+    expect(dir).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('tree-filter')).toHaveTextContent('All')
+  })
+
+  it('leaves the filter alone when the folder is in view under it, or is not in the vault at all', async () => {
+    const user = userEvent.setup()
+    const props = {
+      files: FILES,
+      records: {},
+      selected: null,
+      mounts: [],
+      rootShared: true,
+      onSelect: vi.fn(),
+      onOp: vi.fn(),
+      onNotice: vi.fn(),
+    }
+    const view = render(FileTree, props)
+    await user.click(screen.getByTestId('tree-filter'))
+    await user.click(screen.getByTestId('tree-filter:shared'))
+
+    await view.rerender({ ...props, reveal: { path: 'notes' } })
+    expect(screen.getByTestId('tree-filter')).toHaveTextContent('Shared')
+
+    await user.click(screen.getByTestId('tree-filter'))
+    await user.click(screen.getByTestId('tree-filter:local'))
+    await view.rerender({ ...props, reveal: { path: 'nowhere' } })
+    expect(screen.getByTestId('tree-filter')).toHaveTextContent('Local')
+  })
+})
 
 describe('FileTree as a drag source', () => {
   it('offers a note to a pane, and a folder or a binary only to the tree', () => {

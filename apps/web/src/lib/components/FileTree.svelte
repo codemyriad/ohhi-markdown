@@ -130,7 +130,9 @@
    * only a mount with a relay may carry a pill or feed a rollup.
    */
   const relayPaths = $derived(mounts.filter(mountHasRelay).map((mo) => mo.path))
-  const tree = $derived(buildTree(filterRows(files, filter, mounts, rootShared) as FileRow[]))
+  /** The rows the provenance filter lets through. */
+  const filteredRows = (): FileRow[] => filterRows(files, filter, mounts, rootShared) as FileRow[]
+  const tree = $derived(buildTree(filteredRows()))
   /** Per RELAY-attached mount root: the worst of its docs + its folder doc (Fork 3 B1). */
   const rollups = $derived(
     new Map(
@@ -234,7 +236,13 @@
     if (!reveal) return
     const path = reveal.path
     // Untracked: this runs when a reveal is asked for, not whenever a fold changes.
-    untrack(() => setFolds(unfoldTo(folds, path)))
+    untrack(() => {
+      // A folder the Local / Shared filter is hiding cannot be shown by
+      // unfolding: without this the ask would reveal nothing and still move
+      // the New-note target. It exists, so the filter gives way.
+      if (filter !== 'all' && !dirPaths(filteredRows()).includes(path) && dirPaths(files).includes(path)) filter = 'all'
+      setFolds(unfoldTo(folds, path))
+    })
     contextDir = path
     scrollToRow(`dir-item:${path}`)
   })
