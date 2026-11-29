@@ -175,6 +175,7 @@ export const SIZE_TOKENS = [
   '--ed-size-row',
   '--ed-size-menu-row',
   '--ed-size-status',
+  '--ed-size-group-gutter',
 ] as const
 
 /**

@@ -104,6 +104,7 @@
   --spacing-ed-row: var(--ed-size-row);
   --spacing-ed-menu-row: var(--ed-size-menu-row);
   --spacing-ed-status: var(--ed-size-status);
+  --spacing-ed-group-gutter: var(--ed-size-group-gutter);
   --text-ed-tab-label: var(--ed-size-tab-label);
   --text-ed-tab-label--line-height: calc(4 / 3);
 
