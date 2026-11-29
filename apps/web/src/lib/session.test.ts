@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { getVault, lastVault, upsertVault, type VaultEntry } from './config.js'
-import { createSession, type Session, type SessionHost } from './session.svelte.js'
+import { CLAIM_RETRY_MS, createSession, LEAVE_FLUSH_MS, type Session, type SessionHost } from './session.svelte.js'
 import { dropStorage, useMemStorage } from './storage.fixture.js'
 import type { Workspace, WorkspaceConfig } from './workspace.svelte.js'
 import { applyTheme, themeState } from './theme.svelte.js'
@@ -22,7 +22,13 @@ interface Pending {
   reject(err: Error): void
 }
 
-type FakeWorkspace = Workspace & { disposed: boolean; notices: { code: string; level: string; params?: Record<string, unknown> }[] }
+type FakeWorkspace = Workspace & {
+  disposed: boolean
+  notices: { code: string; level: string; params?: Record<string, unknown> }[]
+  /** How often the session asked it to feed the index again, and to write its pending edits. */
+  reindexed: number
+  flushed: number
+}
 
 function fakeWorkspace(room: string): FakeWorkspace {
   const ws = {
@@ -34,6 +40,10 @@ function fakeWorkspace(room: string): FakeWorkspace {
     },
     readAppFile: async () => null,
     notify: (input: FakeWorkspace['notices'][number]) => void ws.notices.push(input),
+    reindexed: 0,
+    flushed: 0,
+    reindex: () => void ws.reindexed++,
+    flushPending: async () => void ws.flushed++,
   }
   return ws as unknown as FakeWorkspace
 }
@@ -44,6 +54,14 @@ let renames: { room: string; from: string }[]
 let session: Session
 /** The injected clock: a test moves it by hand. */
 let clock: number
+let timers: { at: number; fn: () => void }[]
+/** Move the clock and run what came due. */
+function advance(ms: number): void {
+  clock += ms
+  const due = timers.filter((t) => t.at <= clock)
+  timers = timers.filter((t) => t.at > clock)
+  for (const t of due) t.fn()
+}
 
 function host(): SessionHost {
   return {
@@ -53,6 +71,11 @@ function host(): SessionHost {
     onRenamed: (moves, room) => renames.push(...moves.map((m) => ({ room, from: m.from }))),
     userName: () => 'someone',
     now: () => clock,
+    schedule: (fn, ms) => {
+      const timer = { at: clock + ms, fn }
+      timers.push(timer)
+      return () => void (timers = timers.filter((t) => t !== timer))
+    },
     lastVault: () => null,
     onOpened: (ws) => calls.push(`opened:${ws.room}`),
     setup: (cfg) =>
@@ -79,6 +102,7 @@ beforeEach(() => {
   calls = []
   renames = []
   clock = 1_000
+  timers = []
   session = createSession(host())
 })
 
@@ -289,6 +313,265 @@ describe('createSession', () => {
     expect(wsB.notices).toEqual([])
   })
 
+  describe('the one index, while a switch is in flight (navigation-shaping N7)', () => {
+    /** A host whose index records what reaches it. */
+    function recording(): { h: SessionHost; writes: string[] } {
+      const writes: string[] = []
+      const h = host()
+      h.index = {
+        upsert: (doc) => void writes.push(`upsert:${doc.path}`),
+        remove: (guid) => void writes.push(`remove:${guid}`),
+        rename: (guid, path) => void writes.push(`rename:${guid}:${path}`),
+      }
+      return { h, writes }
+    }
+    const note = (path: string) => ({ guid: path, path, text: '' })
+    async function open(room: string, entry: VaultEntry, at: number): Promise<FakeWorkspace> {
+      const done = session.boot(entry)
+      await tick()
+      const ws = fakeWorkspace(room)
+      pending[at]!.resolve(ws)
+      await done
+      return ws
+    }
+
+    it('a failed switch gives the index back to the open vault and feeds it again', async () => {
+      const { h, writes } = recording()
+      session = createSession(h)
+      const wsA = await open('room-a', A, 0)
+      calls = []
+
+      const toB = session.boot(B)
+      await tick()
+      // While B boots, B's workspace owns the index — A's does not.
+      pending[1]!.cfg.index!.upsert(note('b.md'))
+      pending[0]!.cfg.index!.upsert(note('a-late.md'))
+      expect(writes).toEqual(['upsert:b.md'])
+
+      pending[1]!.reject(new Error('folder moved'))
+      await toB
+      // Emptied of what B wrote, re-attached to A, and A asked to feed it again.
+      expect(calls).toEqual(['index:null', 'index:null', 'index:room-a'])
+      expect(wsA.reindexed).toBe(1)
+      pending[0]!.cfg.index!.upsert(note('a.md'))
+      pending[1]!.cfg.index!.remove('b.md')
+      expect(writes).toEqual(['upsert:b.md', 'upsert:a.md'])
+    })
+
+    it('a cancelled switch: the same, and the cancelled boot writes nothing while it settles', async () => {
+      const { h, writes } = recording()
+      session = createSession(h)
+      const wsA = await open('room-a', A, 0)
+      calls = []
+
+      const toB = session.boot(B)
+      await tick()
+      session.cancel()
+      expect(calls).toEqual(['index:null', 'index:null', 'index:room-a'])
+      expect(wsA.reindexed).toBe(1)
+      expect(session.view).toBe('workspace')
+
+      pending[1]!.cfg.index!.upsert(note('b.md'))
+      pending[1]!.cfg.index!.rename('b.md', 'c.md')
+      expect(writes).toEqual([])
+      pending[1]!.resolve(fakeWorkspace('room-b'))
+      await toB
+      expect(session.workspace).toBe(wsA)
+      // Cancelling again, with nothing in flight, does not feed the index twice.
+      session.cancel()
+      expect(wsA.reindexed).toBe(1)
+    })
+
+    it('a superseded switch whose successor is refused its claim: the open vault still gets the index back', async () => {
+      const { h, writes } = recording()
+      h.claimVault = async (entry) => (entry.room === 'room-c' ? null : () => {})
+      const C: VaultEntry = { name: 'C', room: 'room-c', vault: { kind: 'opfs', id: 'c' } }
+      session = createSession(h)
+      const first = session.boot(A)
+      await tick()
+      await tick()
+      const wsA = fakeWorkspace('room-a')
+      pending[0]!.resolve(wsA)
+      await first
+
+      const toB = session.boot(B)
+      await tick()
+      await tick()
+      await session.boot(C)
+      expect(session.failure).toMatchObject({ room: 'room-c', elsewhere: true })
+      expect(wsA.reindexed).toBe(1)
+      // B is still settling, and stale: nothing it writes is kept.
+      pending[1]!.cfg.index!.upsert(note('b.md'))
+      expect(writes).toEqual([])
+      pending[1]!.resolve(fakeWorkspace('room-b'))
+      await toB
+      expect(session.workspace).toBe(wsA)
+    })
+
+    it('with no vault open, a failed boot leaves the index empty and nobody writing it', async () => {
+      const { h, writes } = recording()
+      session = createSession(h)
+      const done = session.boot(A)
+      await tick()
+      pending[0]!.reject(new Error('no'))
+      await done
+      pending[0]!.cfg.index!.upsert(note('a.md'))
+      expect(writes).toEqual([])
+      expect(calls.every((c) => c === 'index:null')).toBe(true)
+    })
+  })
+
+  describe('the same vault again while its last boot is still settling', () => {
+    it('waits for it: one setup at a time, the claim back before it is asked for, and no “open elsewhere”', async () => {
+      const h = host()
+      const held = new Set<string>()
+      const asked: string[] = []
+      h.claimVault = async (entry) => {
+        asked.push(entry.room)
+        if (held.has(entry.room)) return null
+        held.add(entry.room)
+        return () => void held.delete(entry.room)
+      }
+      session = createSession(h)
+
+      const first = session.boot(A)
+      await tick()
+      await tick()
+      session.cancel()
+      const second = session.boot(A)
+      await tick()
+      await tick()
+      // Not asked for, not set up: the cancelled boot still holds both.
+      expect(asked).toEqual(['room-a'])
+      expect(pending).toHaveLength(1)
+      expect(session.view).toBe('connecting')
+
+      const stale = fakeWorkspace('room-a')
+      pending[0]!.resolve(stale)
+      await first
+      await tick()
+      await tick()
+      expect(stale.disposed).toBe(true)
+      expect(asked).toEqual(['room-a', 'room-a'])
+      expect(pending).toHaveLength(2)
+      const ws = fakeWorkspace('room-a')
+      pending[1]!.resolve(ws)
+      await second
+      expect(session.failure).toBeNull()
+      expect(session.workspace).toBe(ws)
+      expect([...held]).toEqual(['room-a'])
+    })
+
+    it('a claim the browser has not let go of yet is asked for once more, on the clock', async () => {
+      const h = host()
+      let answers: ((() => void) | null)[] = []
+      const asked: number[] = []
+      h.claimVault = async () => {
+        asked.push(clock)
+        return answers.length ? answers.shift()! : () => {}
+      }
+      session = createSession(h)
+      const first = session.boot(A)
+      await tick()
+      await tick()
+      session.cancel()
+      const second = session.boot(A)
+      // The lock is released a moment after its holder lets go: refused once.
+      answers = [null]
+      pending[0]!.resolve(fakeWorkspace('room-a'))
+      await first
+      for (let i = 0; i < 4; i++) await tick()
+      expect(asked).toHaveLength(2)
+      expect(session.view).toBe('connecting')
+      advance(CLAIM_RETRY_MS)
+      for (let i = 0; i < 4; i++) await tick()
+      expect(asked).toEqual([1_000, 1_000, 1_000 + CLAIM_RETRY_MS])
+      pending[1]!.resolve(fakeWorkspace('room-a'))
+      await second
+      expect(session.failure).toBeNull()
+      expect(session.view).toBe('workspace')
+    })
+
+    it('a first ask that is refused is believed at once: another tab does hold it', async () => {
+      const h = host()
+      h.claimVault = async () => null
+      session = createSession(h)
+      await session.boot(A)
+      expect(timers).toEqual([])
+      expect(session.failure).toMatchObject({ room: 'room-a', elsewhere: true })
+    })
+  })
+
+  describe('the vault being left writes its pending edits first', () => {
+    async function openA(): Promise<FakeWorkspace> {
+      const done = session.boot(A)
+      await tick()
+      const ws = fakeWorkspace('room-a')
+      pending[0]!.resolve(ws)
+      await done
+      return ws
+    }
+
+    it('flushed before it is disposed, and only by a switch that lands', async () => {
+      const wsA = await openA()
+      const order: string[] = []
+      ;(wsA as unknown as { flushPending: () => Promise<void> }).flushPending = async () => {
+        order.push(`flush:disposed=${wsA.disposed}`)
+      }
+      const failed = session.boot(B)
+      await tick()
+      pending[1]!.reject(new Error('no'))
+      await failed
+      expect(order).toEqual([])
+
+      const landed = session.boot(B)
+      await tick()
+      pending[2]!.resolve(fakeWorkspace('room-b'))
+      await landed
+      expect(order).toEqual(['flush:disposed=false'])
+      expect(wsA.disposed).toBe(true)
+      expect(timers).toEqual([]) // the bound was cancelled with the flush done
+    })
+
+    it('a flush that never finishes holds the switch for LEAVE_FLUSH_MS on the injected clock, no longer', async () => {
+      const wsA = await openA()
+      ;(wsA as unknown as { flushPending: () => Promise<void> }).flushPending = () => new Promise<void>(() => {})
+      const toB = session.boot(B)
+      await tick()
+      const wsB = fakeWorkspace('room-b')
+      pending[1]!.resolve(wsB)
+      for (let i = 0; i < 4; i++) await tick()
+      expect(session.view).toBe('connecting')
+      expect(session.workspace).toBe(wsA)
+      advance(LEAVE_FLUSH_MS - 1)
+      for (let i = 0; i < 4; i++) await tick()
+      expect(session.workspace).toBe(wsA)
+      advance(1)
+      await toB
+      expect(session.workspace).toBe(wsB)
+      expect(wsA.disposed).toBe(true)
+    })
+
+    it('cancelled while the old vault is still writing: the new one is disposed, the old one stays', async () => {
+      const wsA = await openA()
+      let finish!: () => void
+      ;(wsA as unknown as { flushPending: () => Promise<void> }).flushPending = () => new Promise<void>((r) => (finish = r))
+      const toB = session.boot(B)
+      await tick()
+      const wsB = fakeWorkspace('room-b')
+      pending[1]!.resolve(wsB)
+      for (let i = 0; i < 4; i++) await tick()
+      session.cancel()
+      finish()
+      await toB
+      expect(wsB.disposed).toBe(true)
+      expect(wsA.disposed).toBe(false)
+      expect(session.workspace).toBe(wsA)
+      expect(session.view).toBe('workspace')
+      expect(wsA.reindexed).toBe(1)
+    })
+  })
+
   it('a failed switch changes nothing about which vault was opened last', async () => {
     const first = session.boot(A)
     await tick()
@@ -436,6 +719,8 @@ describe('createSession — a vault theme the vault does not hold (Nord out of t
       room,
       dispose() {},
       readAppFile: async (path: string) => files[path] ?? null,
+      reindex() {},
+      flushPending: async () => {},
       // The boot's own `vault_opened` line is another test's subject.
       notify: (input: { code: string }) => void (input.code !== 'vault_opened' && notices.push(input)),
     }

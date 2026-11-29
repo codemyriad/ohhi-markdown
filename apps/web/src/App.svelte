@@ -234,6 +234,7 @@
     },
     userName: () => loadUser() ?? 'Anonymous',
     now: () => realClock.now(),
+    schedule: (fn, ms) => realClock.schedule(fn, ms),
     lastVault,
     onOpened: (ws, entry) => {
       manager.refresh()

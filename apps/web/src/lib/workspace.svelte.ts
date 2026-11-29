@@ -627,6 +627,21 @@ export interface Workspace {
   resolveThread(path: string, threadId: string, resolved?: boolean): void
   /** Write `<note> (review).md` beside the note with its open threads as CriticMarkup; never the note. */
   exportCriticMarkup(path: string): Promise<{ path: string | null; written: number; skipped: number }>
+  /**
+   * Feed the index every note again, from nothing. The index is derived and
+   * droppable (golden rule 8), and the shell shares ONE between vaults: a
+   * switch that was started and then failed or was cancelled has emptied it
+   * under this vault, which would otherwise never refill — this vault's own
+   * record says every note is indexed already.
+   */
+  reindex(): void
+  /**
+   * Do NOW what every mount's debounced writes were waiting to do: an open
+   * note's last edits into its file, then the doc blobs. Awaited by the shell
+   * before a vault is left for another (`session.svelte.ts`) — `dispose`
+   * cancels those debounces. Never rejects.
+   */
+  flushPending(): Promise<void>
   dispose(): void
 }
 
@@ -2359,6 +2374,14 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
         exists: (p) => ui.files.some((f) => f.path === p),
         createFile: (dir, name, text) => facade.createFile(dir, name, text),
       })
+    },
+    reindex: () => {
+      indexed.clear()
+      syncIndexRows(ui.files)
+    },
+    flushPending: async () => {
+      const sessions = new Set([...registry.all().map((h) => h.session), ...(rootSession ? [rootSession] : [])])
+      await Promise.all([...sessions].map((s) => s.flushPending().catch((err) => console.error('[workspace]', err))))
     },
     dispose: () => {
       for (const manager of undoManagers.values()) manager.destroy()
