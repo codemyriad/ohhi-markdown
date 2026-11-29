@@ -8,6 +8,7 @@
  */
 import { getLL } from '@ohhi/i18n'
 import { MemoryIndex, PathResolver, type LinkRef, type SearchHit } from '@ohhi/index'
+import { displayPath } from './collection-cells.js'
 import { CommandRegistry, type Command } from './commands.js'
 import type { PaletteRow } from './components/Palette.svelte'
 import { aiEnabled } from './ai-config.svelte.js'
@@ -341,7 +342,9 @@ export function createNavigation(): {
       const page = await index.quickOpen(query, { limit: 50, recent })
       return page.items.map((hit) => ({
         id: hit.path,
-        title: hit.path,
+        // A picker names a note, not its file: no `.md` (N1). The spans index
+        // the path, and the title is a prefix of it.
+        title: displayPath(hit.path),
         spans: hit.spans,
         hint: !query && recent.includes(hit.path) ? getLL().web.palette.recent() : undefined,
       }))
@@ -350,7 +353,7 @@ export function createNavigation(): {
     const page = await index.search(query, { limit: 50 })
     return page.items.map((hit: SearchHit) => ({
       id: hit.path,
-      title: hit.path,
+      title: displayPath(hit.path),
       // The tier is WHY the row is where it is, and results are ordered by
       // tier before score. It is also the one thing the snippets cannot show:
       // a note called `Docs` that never writes the word has no snippet at all.

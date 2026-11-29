@@ -35,7 +35,7 @@ describe('mention options', () => {
     expect(opts.map((o) => o.kind)).toEqual(['section', 'section', 'file', 'file', 'file', 'folder', 'folder'])
     const decisions = opts.find((o) => o.title === 'Decisions')!
     expect(decisions).toMatchObject({ kind: 'section', subtitle: 'plan.md › Decisions', ref: { kind: 'section', path: 'notes/plan.md', section: 'Decisions' } })
-    expect(opts.find((o) => o.kind === 'file')).toMatchObject({ title: 'notes/plan.md', subtitle: 'notes', ref: { kind: 'file', path: 'notes/plan.md' } })
+    expect(opts.find((o) => o.kind === 'file')).toMatchObject({ title: 'notes/plan', subtitle: 'notes', ref: { kind: 'file', path: 'notes/plan.md' } })
     expect(opts.find((o) => o.kind === 'folder')).toMatchObject({ title: 'notes/', ref: { kind: 'folder', path: 'notes' } })
   })
 
@@ -46,7 +46,7 @@ describe('mention options', () => {
 
   it('ranks by the query and carries the match spans', async () => {
     const opts = await mentionOptions('ide', sources())
-    expect(opts.map((o) => o.title)).toEqual(['notes/ideas.md'])
+    expect(opts.map((o) => o.title)).toEqual(['notes/ideas'])
     expect(opts[0].spans).toEqual([{ from: 6, to: 9 }])
 
     const harness = await mentionOptions('harn', sources())

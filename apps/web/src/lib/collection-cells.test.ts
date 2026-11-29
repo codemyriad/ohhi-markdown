@@ -11,6 +11,8 @@ import {
   cellText,
   columnKind,
   displayCell,
+  displayName,
+  displayPath,
   groupRows,
   kindOf,
   moveOp,
@@ -215,5 +217,22 @@ describe('new rows and new names', () => {
     expect(uniqueName(new Set(), 'Team', 'Collection', '.base')).toBe('Collection.base')
     expect(uniqueName(new Set(['Team/Collection.base']), 'Team', 'Collection', '.base')).toBe('Collection 2.base')
     expect(uniqueName(new Set(['Collection.base', 'Collection 2.base']), '', 'Collection', '.base')).toBe('Collection 3.base')
+  })
+})
+
+describe('what a picker calls a file', () => {
+  it('displayPath keeps the folders and names the file as displayName does', () => {
+    expect(displayPath('notes/deep/Plan.md')).toBe('notes/deep/Plan')
+    expect(displayPath('Plan.MD')).toBe('Plan')
+    expect(displayPath('Team/Projects.base')).toBe('Team/Projects')
+    // Only the file's own extension goes: a folder named like one, and any other file, stay whole.
+    expect(displayPath('archive.md/logo.png')).toBe('archive.md/logo.png')
+  })
+
+  it('is a prefix of the path, so match spans into the path still fit', () => {
+    for (const path of ['notes/deep/Plan.md', 'Plan.md', 'a/b.base', 'a/b.png']) {
+      expect(path.startsWith(displayPath(path))).toBe(true)
+      expect(displayPath(path).endsWith(displayName(path))).toBe(true)
+    }
   })
 })

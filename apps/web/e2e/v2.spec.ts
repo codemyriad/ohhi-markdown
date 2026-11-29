@@ -34,7 +34,7 @@ test('quick-open finds a note by fuzzy path and opens it', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+o')
   await expect(page.getByTestId('quick-open-input')).toBeVisible()
   await page.getByTestId('quick-open-input').fill('ideas')
-  await expect(page.getByTestId('quick-open-row').first()).toContainText('notes/ideas.md')
+  await expect(page.getByTestId('quick-open-row').first()).toContainText('notes/ideas')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-testid="editor-pane"] .cm-content')).toContainText('Ideas')
 })
@@ -46,7 +46,8 @@ test('search answers from the local index, with snippets', async ({ page }) => {
   await page.getByTestId('search-input').fill('relay')
   const rows = page.getByTestId('search-row')
   await expect(rows.first()).toBeVisible()
-  await expect(rows.first()).toContainText('notes/welcome.md')
+  await expect(rows.first()).toContainText('notes/welcome')
+  await expect(rows.first()).not.toContainText('welcome.md')
   // The snippet is the point: results carry context, not just filenames.
   await expect(rows.first()).toContainText('relay')
 })
@@ -57,7 +58,7 @@ test('search reflects an edit without a reload', async ({ page }) => {
   await type(page, 'zebracrossing is a very unlikely word')
   await page.keyboard.press('ControlOrMeta+Shift+f')
   await page.getByTestId('search-input').fill('zebracrossing')
-  await expect(page.getByTestId('search-row').first()).toContainText('notes/ideas.md')
+  await expect(page.getByTestId('search-row').first()).toContainText('notes/ideas')
 })
 
 test('wikilinks resolve, click through, and unresolved ones create the note', async ({ page }) => {

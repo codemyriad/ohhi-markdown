@@ -242,6 +242,16 @@ export function displayName(path: string): string {
   return (slash === -1 ? path : path.slice(slash + 1)).replace(/\.(md|base)$/i, '')
 }
 
+/**
+ * A whole path as a picker prints it (`navigation-shaping` N1): the folders
+ * kept, the file's name as `displayName` gives it. A prefix of `path`, so
+ * match spans into the path still land on the right characters.
+ */
+export function displayPath(path: string): string {
+  const slash = path.lastIndexOf('/')
+  return path.slice(0, slash + 1) + displayName(path)
+}
+
 /** `Collection.base`, then `Collection 2.base`, … — the first name not taken in `dir`. */
 export function uniqueName(taken: ReadonlySet<string>, dir: string, stem: string, ext: string): string {
   const at = (name: string): string => (dir ? `${dir}/${name}` : name)

@@ -18,6 +18,7 @@
    */
   import { Bot, ChevronDown, FilePlus, FileSearch, Search, SlidersHorizontal } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
+  import { displayName } from '../collection-cells.js'
   import { segments, within, type Span } from '../highlight.js'
   import { CARD, HEADING } from '../ui/styles.js'
 
@@ -182,6 +183,7 @@
         <ul class="max-h-72 overflow-y-auto px-1 pb-1">
           {#each visible as row, i (row.path)}
             {@const cut = row.path.lastIndexOf('/')}
+            {@const name = displayName(row.path)}
             <li>
               <button
                 type="button"
@@ -193,7 +195,7 @@
                 class="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left
                   {i === active ? 'bg-primary/15' : 'hover:bg-base-200'}"
               >
-                <span class="shrink-0 truncate text-sm text-base-content">{@render marks(row.path.slice(cut + 1), within(row.spans, cut + 1, row.path.length))}</span>
+                <span class="shrink-0 truncate text-sm text-base-content">{@render marks(name, within(row.spans, cut + 1, cut + 1 + name.length))}</span>
                 {#if cut > 0}
                   <span class="min-w-0 flex-1 truncate text-xs text-base-content/70">{@render marks(row.path.slice(0, cut), within(row.spans, 0, cut))}</span>
                 {/if}

@@ -323,7 +323,7 @@ test('the empty tab launches: Recent is folded, New note fills THIS tab', async 
   await expect(launcher.locator('[data-testid$="-row"]')).toHaveCount(0)
   await recent.click()
   await expect(recent).toHaveAttribute('aria-expanded', 'true')
-  await expect(launcher.locator('[data-testid$="-row"]').first()).toContainText('welcome.md')
+  await expect(launcher.locator('[data-testid$="-row"]').first()).toContainText('welcome')
 
   // Typing swaps the disclosure for results, over the same matcher as Mod+O.
   await launcher.locator('[data-testid$="-input"]').fill('ideas')

@@ -59,8 +59,9 @@ describe('EmptyTab', () => {
     await user.click(recent)
     expect(recent).toHaveAttribute('aria-expanded', 'true')
     expect(rows()).toHaveLength(2)
-    // Basename first, folder after it — the row's whole point.
-    expect(rows()[0]).toHaveTextContent('welcome.md')
+    // The note's name first — never its `.md` — and the folder after it.
+    expect(rows()[0]).toHaveTextContent('welcome')
+    expect(rows()[0]).not.toHaveTextContent('.md')
     expect(rows()[0]).toHaveTextContent('notes')
   })
 
@@ -80,7 +81,8 @@ describe('EmptyTab', () => {
     // The disclosure is gone: one list is on screen at a time.
     expect(screen.queryByTestId(`${TESTID}-recent`)).toBeNull()
     expect(rows()).toHaveLength(1)
-    expect(rows()[0]).toHaveTextContent('ideas.md')
+    expect(rows()[0]).toHaveTextContent('ideas')
+    expect(rows()[0]).not.toHaveTextContent('.md')
     // The hit is marked, the way the palette marks its own.
     expect(rows()[0].querySelector('mark')?.textContent).toBe('ideas')
 
