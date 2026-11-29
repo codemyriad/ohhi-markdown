@@ -47,7 +47,7 @@
   import { textPaths, type Workspace } from '../workspace.svelte.js'
   import AddTabToGroup from './AddTabToGroup.svelte'
   import CornerStatus from './CornerStatus.svelte'
-  import Dock, { DOCK_CLEAR_PX } from './Dock.svelte'
+  import Dock, { DOCK_CLEAR } from './Dock.svelte'
   import FormatBar from './FormatBar.svelte'
   import GroupChip from './GroupChip.svelte'
   import ModeBar from './ModeBar.svelte'
@@ -119,7 +119,7 @@
    * keeps that much of its first row free, so the strip never covers a
    * control. Zero when no strip floats there.
    */
-  const dockClear = $derived(floatingDock && onNote && layout?.spec.dock.position === 'top-right' ? DOCK_CLEAR_PX : 0)
+  const dockClear = $derived(floatingDock && onNote && layout?.spec.dock.position === 'top-right' ? DOCK_CLEAR : '0px')
 
   /**
    * The floating bars and the dock follow the visible area, not the layout
@@ -363,7 +363,7 @@
     style:--ed-measure={editor ? MEASURES[editor.measure] : undefined}
     style:--ed-float-bottom="{padBottom}px"
     style:--ed-float-top="{padTop}px"
-    style:--ed-dock-clear="{dockClear}px"
+    style:--ed-dock-clear={dockClear}
   >
     <div bind:this={stage} class="relative flex min-h-0 min-w-0 flex-1 bg-base-200">
       <PaneTree node={treeRoot} {ctx} />
