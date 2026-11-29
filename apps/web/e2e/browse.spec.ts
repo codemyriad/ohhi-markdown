@@ -9,7 +9,7 @@
  * `notes/ideas.md` and the binary `notes/img.png`.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { appUrl, dismissToasts, expectAccessible, openByQuickOpen, paneTabs } from './fixtures.js'
+import { appUrl, dismissToasts, expectAccessible, openByQuickOpen, paneTabs, seedProvider } from './fixtures.js'
 
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Note toolbar' })
 const path = (page: Page) => toolbar(page).getByTestId('path')
@@ -51,9 +51,11 @@ test('the path opens the browser; a folder goes in place, Back returns, a note o
   await expect(paneTabs(page)).toHaveCount(2)
   await expect(page.getByTestId('browse-folder:notes')).toContainText('2 notes')
 
-  // Into the folder, then Back and Forward walk the tab's own trail.
+  // Into the folder: the keyboard lands on the folder's name, not on the page.
   await page.getByTestId('browse-folder:notes').click()
   await expect(browser(page)).toHaveAttribute('data-folder', 'notes')
+  await expect(page.getByTestId('browse-title')).toBeFocused()
+  // Back and Forward walk the tab's own trail.
   await toolbar(page).getByTestId('nav:back').click()
   await expect(browser(page)).toHaveAttribute('data-folder', '')
   await toolbar(page).getByTestId('nav:back').click()
@@ -82,6 +84,15 @@ test('the path opens the browser; a folder goes in place, Back returns, a note o
   await expect(paneTabs(page)).toHaveCount(3)
   await expect(paneTabs(page, { selected: true })).toContainText('ideas')
   await expect(path(page).getByTestId('path-level:notes')).not.toHaveAttribute('aria-current', 'page')
+
+  // From the note, another crumb reuses the pane's browser tab: never a second one.
+  await path(page).getByTestId('path-level:').click()
+  await expect(browser(page)).toHaveAttribute('data-folder', '')
+  await expect(paneTabs(page)).toHaveCount(3)
+  await expect(page.getByTestId('editor-area').getByTestId('folder-browser')).toHaveCount(1)
+  // …and the folder it was on is one Back away.
+  await toolbar(page).getByTestId('nav:back').click()
+  await expect(browser(page)).toHaveAttribute('data-folder', 'notes')
 })
 
 test('the browse commands: the vault from anywhere, the open note’s folder', async ({ page }) => {
@@ -138,3 +149,64 @@ test('narrow: the path collapses to the nearest folder with every level behind a
   await expect(path(page)).toHaveAttribute('data-collapsed', 'false')
   await expectAccessible(page, 'the folder browser on a small screen')
 })
+
+/**
+ * The bar's right end carries the sync readout and must never be pushed out
+ * (golden rule 4). The worst case for it: a phone's width, every optional
+ * right-hand readout drawn (a provider → `session`, developer tools →
+ * `inspector`), and a folder whose name is far longer than the bar.
+ */
+for (const width of [360, 400]) {
+  test(`at ${width}px a long folder name truncates and the sync readout stays on the bar`, async ({ page }) => {
+    const LONG = 'A folder with a remarkably long name that no toolbar could ever show in full'
+    await seedProvider(page, 'http://127.0.0.1:9/v1', { devtools: true })
+    await boot(page, `browse-long-${width}`)
+    // The folder and a note in it, from the tree's own menu.
+    await page.getByTestId('toggle-tree').click()
+    await page.getByTestId('file-tree').click({ button: 'right' })
+    await page.getByTestId('tree-menu:new-folder').click()
+    await page.getByTestId('tree-op-name').fill(LONG)
+    await page.getByTestId('tree-op-confirm').click()
+    await expect(page.getByTestId('tree-op-dialog')).toHaveCount(0)
+    await page.getByTestId(`dir-item:${LONG}`).click({ button: 'right' })
+    await page.getByTestId('tree-menu:new-file').click()
+    await expect(path(page).getByTestId(`path-level:${LONG}`)).toBeVisible()
+
+    await page.setViewportSize({ width, height: 780 })
+    await expect(path(page)).toHaveAttribute('data-collapsed', 'true')
+    await expect(toolbar(page).getByTestId('session-open')).toBeVisible()
+    await expect(toolbar(page).getByTestId('inspector-open')).toBeVisible()
+
+    const measured = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>('[data-testid="toolbar"]')!
+      const box = (testid: string) => {
+        const r = bar.querySelector<HTMLElement>(`[data-testid="${testid}"]`)!.getBoundingClientRect()
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }
+      }
+      const crumb = bar.querySelector<HTMLElement>('[data-testid^="path-level:"]')!
+      return {
+        viewport: document.documentElement.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        barOverflow: bar.scrollWidth - bar.clientWidth,
+        left: box('toolbar-left'),
+        right: box('toolbar-right'),
+        path: box('path'),
+        sync: box('sync-pill-note'),
+        crumbTruncated: crumb.scrollWidth > crumb.clientWidth,
+      }
+    })
+    console.log(`toolbar at ${width}px: ${JSON.stringify(measured)}`)
+    expect(measured.pageOverflow).toBe(0)
+    expect(measured.barOverflow).toBe(0)
+    // The sync readout, whole and on screen; the right group ends inside the bar.
+    expect(measured.sync.width).toBeGreaterThan(0)
+    expect(measured.sync.left).toBeGreaterThanOrEqual(0)
+    expect(measured.sync.right).toBeLessThanOrEqual(measured.viewport)
+    expect(measured.right.right).toBeLessThanOrEqual(measured.viewport)
+    // The path gave way instead: it ends before the right group begins, its name cut.
+    expect(measured.path.right).toBeLessThanOrEqual(measured.right.left)
+    expect(measured.path.width).toBeLessThanOrEqual(Math.ceil(width * 0.28) + 1)
+    expect(measured.crumbTruncated).toBe(true)
+    await expectAccessible(page, `the toolbar at ${width}px with a long folder name`)
+  })
+}

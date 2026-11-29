@@ -51,6 +51,8 @@ test('the default layout (no columns) is accessible', async ({ page }) => {
   // The unseeded room's relay-refusal toast is part of what a new install
   // sees, so it is scanned with the shell rather than closed first.
   await expect(page.getByTestId('toast').first()).toBeVisible()
+  // The toolbar's folder path (navigation-shaping N4) is a landmark of its own: labelled, and the only one of its name.
+  await expect(page.getByRole('navigation', { name: 'Folders of this note' })).toHaveCount(1)
   await expectAccessible(page, 'default layout')
 })
 
