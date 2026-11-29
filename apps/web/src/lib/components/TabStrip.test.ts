@@ -86,6 +86,32 @@ describe('TabStrip', () => {
     }
   })
 
+  it('scrolls again when a group unfolds, and when a tab leaves its group without moving', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const id = stripWithGroup()
+      const open = pane()
+      const folded: Pane = { ...open, groups: open.groups.map((g) => ({ ...g, collapsed: true })) }
+      const { rerender } = render(TabStrip, { pane: folded, focused: true, panes, uid: 'u' })
+      const first = scrolled.mock.calls.length
+      // The same fold handed over again: nothing moved.
+      await rerender({ pane: { ...folded } })
+      expect(scrolled.mock.calls.length).toBe(first)
+      // Unfolded: the group's tabs are drawn again and push the active tab along.
+      await rerender({ pane: open })
+      expect(scrolled.mock.calls.length).toBe(first + 1)
+      // A tab leaves the group where it stands: same order, another shape.
+      const group = open.groups.find((g) => g.id === id)!
+      const left: Pane = { ...open, groups: [{ ...group, tabIds: group.tabIds.slice(0, 1) }] }
+      await rerender({ pane: left })
+      expect(scrolled.mock.calls.length).toBe(first + 2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it('gives each run its own tablist, named by its group or by where it is', () => {
     stripWithGroup()
     show()

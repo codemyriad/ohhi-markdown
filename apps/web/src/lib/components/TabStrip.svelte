@@ -32,8 +32,9 @@
    * **Sizes are the scale's** (`navigation-shaping` N6): the strip's height,
    * a tab's label and its close mark read `--ed-size-strip`, `-tab-label` and
    * `-tab-close`, and the strip narrows `--ed-size-control` for its own
-   * controls so they sit inside its hairline. The group shape's gutter
-   * (`mx-1.5`) does NOT scale: `pane-drag.ts`'s `SEAM_INSET` is half of it.
+   * controls so they sit inside its hairline. The gutter beside a group's
+   * shape is `--ed-size-group-gutter` (wider for a finger): it is where a
+   * drop lands outside the group, and the hit test's caller measures it.
    *
    * The `data-slot-*` attributes are what the drag hit test measures — the
    * strip is the only thing that knows where its items are drawn.
@@ -225,11 +226,19 @@
 
   // Keep the active tab in view after a switch, a reorder or a drop — the
   // strip scrolls horizontally and 21 tabs do not fit (the measured vault).
-  // Keyed on WHICH tab is active and the order the tabs stand in, not on the
-  // pane object: a press that only focuses the pane hands the strip a new
-  // object with the same arrangement, and scrolling then would move the strip
-  // under the pointer — the press would land on another tab or chip.
-  const arrangement = $derived(`${pane.active ?? ''}\n${pane.tabs.map((tab) => tab.id).join(' ')}`)
+  // Keyed on what places the active tab — which tab it is, the order the
+  // tabs stand in, which group each is in and whether that group is folded
+  // (a fold or an unfold, a tab joining or leaving a group all move it) — and
+  // not on the pane object: a press that only focuses the pane hands the
+  // strip a new object with the same arrangement, and scrolling then would
+  // move the strip under the pointer, onto another tab or chip.
+  const arrangement = $derived(
+    [
+      pane.active ?? '',
+      pane.tabs.map((tab) => tab.id).join(' '),
+      pane.groups.map((group) => `${group.id}:${group.collapsed ? 1 : 0}:${group.tabIds.join(',')}`).join(' '),
+    ].join('\n')
+  )
   $effect(() => {
     void arrangement
     listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({
@@ -411,7 +420,7 @@
             data-group-shape={run.group.id}
             data-drop-target={joining === run.group.id}
             style="--ed-tab-group: var(--ed-group-{run.group.color})"
-            class="group-shape mx-1.5 my-0.5 flex shrink-0 items-stretch overflow-hidden rounded-md border"
+            class="group-shape mx-ed-group-gutter my-0.5 flex shrink-0 items-stretch overflow-hidden rounded-md border"
           >
             <div
               role="presentation"
@@ -466,7 +475,10 @@
       />
       </span>
     {/if}
-    {#if docked}{@render newTab()}{/if}
+    <!-- Docked, the `+` takes from the run's room at least what it added to
+         the run's content (its box and the same `px-1`): `newTabDocks` then
+         never flips back at the boundary, whatever the control's size. -->
+    {#if docked}<div class="flex shrink-0 items-center px-1">{@render newTab()}</div>{/if}
     {#if current?.path}
       {@const tabId = current.id}
       {@const CurrentIcon = MENU_ICON[currentMode]}
