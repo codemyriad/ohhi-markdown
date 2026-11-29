@@ -44,6 +44,7 @@
               "app.shared",
               "nav.browse-vault",
               "nav.browse-folder",
+              "nav.home",
               "app.reload-resources",
               "view.focus",
               "template.insert",

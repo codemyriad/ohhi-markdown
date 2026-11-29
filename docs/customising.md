@@ -409,6 +409,7 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.shared`
 - `nav.browse-vault`
 - `nav.browse-folder`
+- `nav.home`
 - `app.reload-resources`
 - `view.focus`
 - `template.insert`
