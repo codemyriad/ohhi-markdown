@@ -600,6 +600,25 @@ touching disk. A bulk external change (a git branch switch, 20+ files at once,
 live or discovered at boot) now pauses behind a real **confirm dialog** listing
 the files — nothing is ingested until you apply, and *Not now* defers the batch.
 
+**Favourites.** Notes and folders you chose are listed at the top of the
+navigator, above the tree; the section is drawn only while there is at least
+one. *Add to favourites* / *Remove from favourites* is in the tree's menu for a
+note or a folder and in a tab's menu for its note, and the command
+`favourite.toggle` (no default key) does it for the focused note. A note's row
+opens it (Mod+click: in the background); a folder's row shows that folder in
+the tree — unfolded, scrolled to, and where New note creates. A row's own menu
+(right-click, Shift+F10) removes it or moves it up or down; Delete on a focused
+row removes it from the list, never the note. A favourite follows a rename or a
+move of its note or folder, or of any folder above it. One whose target is not
+in the vault is kept and marked *missing*, with a button to remove it: the file
+list can be incomplete while a shared folder is still arriving, so the app
+never drops one for you. The list is kept per vault through
+`apps/web/src/lib/personal-store.ts` (`PersonalStore`: get, set, subscribe),
+the seam for what belongs to the person; its one backing today is this device
+(localStorage key `editor:personal:<room>:favourites`), so favourites do not
+yet follow you to another device. State and rules:
+`apps/web/src/lib/favourites.svelte.ts`.
+
 **Right-click anything in the tree (2026-09-07).** The context menu replaced
 the old inline row of text buttons, and it is now the only route to sharing:
 
