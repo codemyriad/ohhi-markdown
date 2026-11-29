@@ -19,6 +19,16 @@
  *    is absent is DRAWN as missing (`presentPaths`, `isMissing`), with a way
  *    to remove it, and the person decides.
  *
+ * **Renames are scoped to their vault.** A vault reports renames while it is
+ * still booting — before this list is pointed at it, and while the previous
+ * vault's list is still the one held. So `renamed` takes the room the moves
+ * happened in: the attached vault's are applied, the next vault's are kept
+ * until `attach` and replayed over its stored list, anything else is ignored.
+ *
+ * **A list a newer build wrote is left alone.** The store refuses to replace
+ * it (`personal-store.ts`); this build then shows an empty list and keeps
+ * what the person adds for the session only.
+ *
  * The list functions are pure and return the same array when nothing
  * changed; `createFavourites` holds one list for the open vault and is what
  * the shell's components read.
@@ -171,8 +181,12 @@ export interface Favourites {
   /** Add when absent, remove when present. */
   toggle(favourite: Favourite): void
   move(path: string, delta: -1 | 1): void
-  /** The host's rename hook: every entry at or under a `from` follows it. */
-  renamed(moves: readonly { from: string; to: string }[]): void
+  /**
+   * The host's rename hook: every entry at or under a `from` follows it.
+   * `vaultKey` is the vault the moves happened in — applied when it is the
+   * attached one, kept for it when it is attached next, ignored otherwise.
+   */
+  renamed(vaultKey: string, moves: readonly { from: string; to: string }[]): void
 }
 
 type Change = (list: readonly Favourite[]) => readonly Favourite[]
@@ -180,6 +194,15 @@ type Change = (list: readonly Favourite[]) => readonly Favourite[]
 export function createFavourites(host: FavouritesHost): Favourites {
   let items = $state.raw<readonly Favourite[]>([])
   let store: PersonalStore | null = null
+  /** The vault `items` belongs to, or null. */
+  let attached: string | null = null
+  /** Renames a vault reported before it was attached (it was still booting). */
+  let queued: { vaultKey: string; moves: { from: string; to: string }[] } | null = null
+  /**
+   * The last value the store announced before it answered the first read.
+   * It is newer than whatever that read, already on its way, comes back with.
+   */
+  let heard: { raw: unknown } | null = null
   let unsubscribe: (() => void) | null = null
   /** Bumped on every attach: an answer for a vault since left is dropped. */
   let generation = 0
@@ -194,25 +217,29 @@ export function createFavourites(host: FavouritesHost): Favourites {
 
   function save(): void {
     void store?.set(FAVOURITES_NAME, items.map((f) => ({ path: f.path, kind: f.kind }))).catch(() => {
-      /* the list stays in memory; a backing that refused is not this module's to retry */
+      /* the list stays in memory; a backing that refused (a newer build's list) is not this module's to retry */
     })
   }
 
   function change(fn: Change): void {
+    // Kept for the replay even when it changes nothing HERE: before the store
+    // answered, the list on screen is not the stored one — a rename or a
+    // remove that finds nothing now may find its entry then.
+    if (store && !loaded) early.push(fn)
     const next = fn(items)
     if (next === items) return
     items = next
-    if (!store) return
-    if (loaded) save()
-    else early.push(fn)
+    if (store && loaded) save()
   }
 
   function landed(raw: unknown): void {
     const replay = early
     early = []
     loaded = true
-    items = replay.reduce<readonly Favourite[]>((list, fn) => fn(list), normalizeFavourites(raw))
-    if (replay.length > 0) save()
+    const stored = normalizeFavourites(heard ? heard.raw : raw)
+    heard = null
+    items = replay.reduce<readonly Favourite[]>((list, fn) => fn(list), stored)
+    if (!sameList(items, stored)) save()
   }
 
   return {
@@ -224,16 +251,27 @@ export function createFavourites(host: FavouritesHost): Favourites {
       unsubscribe?.()
       unsubscribe = null
       store = null
+      attached = vaultKey
       items = []
       loaded = false
       early = []
+      heard = null
       if (vaultKey === null) return
+      // What this vault renamed while it was booting comes first in the replay.
+      const before = queued?.vaultKey === vaultKey ? queued.moves : null
+      queued = null
+      if (before) early.push((list) => renameFavourites(list, before))
       const current = (store = host.storeFor(vaultKey))
       unsubscribe = current.subscribe(FAVOURITES_NAME, (raw) => {
         // The value as it is now — from this list's own save (nothing to do)
-        // or from outside. Before the first answer the read is still on its
-        // way and will carry it.
-        if (mine !== generation || !loaded) return
+        // or from outside.
+        if (mine !== generation) return
+        if (!loaded) {
+          // The first read is still on its way and may answer with an older
+          // value than this one: keep it, and prefer it when the read lands.
+          heard = { raw }
+          return
+        }
         const next = normalizeFavourites(raw)
         if (!sameList(next, items)) items = next
       })
@@ -256,7 +294,11 @@ export function createFavourites(host: FavouritesHost): Favourites {
         ? change((list) => removeFavourite(list, favourite.path))
         : change((list) => addFavourite(list, favourite)),
     move: (path, delta) => change((list) => moveFavourite(list, path, delta)),
-    renamed: (moves) => change((list) => renameFavourites(list, moves)),
+    renamed(vaultKey, moves) {
+      if (moves.length === 0) return
+      if (vaultKey === attached) change((list) => renameFavourites(list, moves))
+      else queued = { vaultKey, moves: [...(queued?.vaultKey === vaultKey ? queued.moves : []), ...moves] }
+    },
   }
 }
 

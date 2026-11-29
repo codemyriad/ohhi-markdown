@@ -227,7 +227,7 @@
       // is still open); an open tree over that vault is told to read them again.
       if (followStoredRenames(room, moves, workspace?.room ?? null)) foldsEpoch++
       // So do the favourites (N3): the note, the folder, or anything inside a moved folder.
-      favourites.renamed(moves)
+      favourites.renamed(room, moves)
     },
     userName: () => loadUser() ?? 'Anonymous',
     lastVault,

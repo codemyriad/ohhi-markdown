@@ -131,7 +131,9 @@ describe('a favourite whose target is not in the file list', () => {
 // ---- the state over a store ----
 
 /** A store whose reads wait until the test lets them go — a backing slower than local storage. */
-function slowStore(initial: unknown): PersonalStore & { release(): void; writes: unknown[] } {
+function slowStore(
+  initial: unknown
+): PersonalStore & { release(): void; announce(value: unknown): void; writes: unknown[] } {
   let value = initial
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
@@ -152,6 +154,10 @@ function slowStore(initial: unknown): PersonalStore & { release(): void; writes:
       return () => void listeners.delete(listener)
     },
     release,
+    // A change from outside that the read in flight does not carry.
+    announce: (next) => {
+      for (const listener of [...listeners]) listener(next)
+    },
     writes,
   }
 }
@@ -232,7 +238,7 @@ describe('the open vault’s favourites', () => {
     favourites.add(folder('Projects'))
     favourites.add(note('Projects/Plan.md'))
 
-    favourites.renamed([{ from: 'Projects', to: 'Work' }])
+    favourites.renamed('room-a', [{ from: 'Projects', to: 'Work' }])
 
     expect(favourites.items).toEqual([folder('Work'), note('Work/Plan.md')])
     expect(storedIn(storage, 'room-a')).toEqual([folder('Work'), note('Work/Plan.md')])
@@ -249,7 +255,7 @@ describe('the open vault’s favourites', () => {
     const again = overStorage(storage)
     again.favourites.attach('room-a')
     await settle()
-    again.favourites.renamed([{ from: 'Other.md', to: 'Else.md' }])
+    again.favourites.renamed('room-a', [{ from: 'Other.md', to: 'Else.md' }])
 
     expect(again.favourites.items).toEqual([note('Shared/Late.md')])
     expect(storedIn(storage, 'room-a')).toEqual([note('Shared/Late.md')])
@@ -287,6 +293,93 @@ describe('the open vault’s favourites', () => {
     // toggle was an ADD when it was made, so it does not remove the stored one.
     expect(favourites.items).toEqual([note('Reading.md'), note('Inbox.md'), folder('Projects')])
     expect(store.writes).toEqual([[note('Reading.md'), note('Inbox.md'), folder('Projects')]])
+  })
+
+  it('replays a rename and a remove made while the list was still empty', async () => {
+    const store = slowStore([note('Reading.md'), note('Inbox.md'), folder('Projects')])
+    const favourites = createFavourites({ storeFor: () => store })
+    favourites.attach('room-a')
+
+    // Nothing on screen yet, so neither changes anything here — both still count.
+    favourites.renamed('room-a', [{ from: 'Reading.md', to: 'Reading list.md' }])
+    favourites.remove('Inbox.md')
+    expect(favourites.items).toEqual([])
+
+    store.release()
+    await settle()
+
+    expect(favourites.items).toEqual([note('Reading list.md'), folder('Projects')])
+    expect(store.writes).toEqual([[note('Reading list.md'), folder('Projects')]])
+  })
+
+  it('prefers a value announced before the first read landed over the read’s older answer', async () => {
+    const store = slowStore([note('Old.md')])
+    const favourites = createFavourites({ storeFor: () => store })
+    favourites.attach('room-a')
+
+    // Another window writes while the read is in flight; the read was
+    // answered from before that write.
+    store.announce([note('Old.md'), note('Newer.md')])
+    store.release()
+    await settle()
+
+    expect(favourites.items).toEqual([note('Old.md'), note('Newer.md')])
+    expect(store.writes).toEqual([])
+  })
+
+  it('a rename from a vault still booting is kept for it, and never touches the open vault’s list', async () => {
+    const { favourites, storage } = overStorage()
+    favourites.attach('room-b')
+    await settle()
+    favourites.add(note('Projects/Plan.md'))
+    favourites.attach('room-a')
+    await settle()
+    favourites.add(note('Projects/Plan.md'))
+
+    // room-b boots while room-a is open, and reports a move as it reconciles.
+    favourites.renamed('room-b', [{ from: 'Projects', to: 'Work' }])
+    favourites.renamed('room-b', [{ from: 'Work/Plan.md', to: 'Work/Roadmap.md' }])
+    expect(favourites.items).toEqual([note('Projects/Plan.md')])
+    expect(storedIn(storage, 'room-a')).toEqual([note('Projects/Plan.md')])
+
+    favourites.attach('room-b')
+    await settle()
+    expect(favourites.items).toEqual([note('Work/Roadmap.md')])
+    expect(storedIn(storage, 'room-b')).toEqual([note('Work/Roadmap.md')])
+    expect(storedIn(storage, 'room-a')).toEqual([note('Projects/Plan.md')])
+  })
+
+  it('a first boot’s rename, before any vault is attached, is not dropped; another vault’s is', async () => {
+    const storage = new MemStorage()
+    storage.setItem(
+      personalKey('room-a', FAVOURITES_NAME),
+      JSON.stringify({ version: 1, value: [note('Reading.md')] })
+    )
+    const { favourites } = overStorage(storage)
+
+    favourites.renamed('room-a', [{ from: 'Reading.md', to: 'Reading list.md' }])
+    favourites.attach('room-a')
+    await settle()
+    expect(favourites.items).toEqual([note('Reading list.md')])
+
+    // A vault that never becomes the attached one: its moves go nowhere.
+    favourites.renamed('room-c', [{ from: 'Reading list.md', to: 'Wrong.md' }])
+    expect(favourites.items).toEqual([note('Reading list.md')])
+  })
+
+  it('leaves a list a newer build wrote as it is, and keeps this session’s changes in memory', async () => {
+    const storage = new MemStorage()
+    const newer = JSON.stringify({ version: 2, value: { entries: [] } })
+    storage.setItem(personalKey('room-a', FAVOURITES_NAME), newer)
+    const { favourites } = overStorage(storage)
+    favourites.attach('room-a')
+    await settle()
+
+    favourites.add(note('Reading.md'))
+    await settle()
+
+    expect(favourites.items).toEqual([note('Reading.md')])
+    expect(storage.getItem(personalKey('room-a', FAVOURITES_NAME))).toBe(newer)
   })
 
   it('drops a slow answer for a vault that has since been left', async () => {
