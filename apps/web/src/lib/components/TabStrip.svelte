@@ -225,8 +225,13 @@
 
   // Keep the active tab in view after a switch, a reorder or a drop — the
   // strip scrolls horizontally and 21 tabs do not fit (the measured vault).
+  // Keyed on WHICH tab is active and the order the tabs stand in, not on the
+  // pane object: a press that only focuses the pane hands the strip a new
+  // object with the same arrangement, and scrolling then would move the strip
+  // under the pointer — the press would land on another tab or chip.
+  const arrangement = $derived(`${pane.active ?? ''}\n${pane.tabs.map((tab) => tab.id).join(' ')}`)
   $effect(() => {
-    pane.active
+    void arrangement
     listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
