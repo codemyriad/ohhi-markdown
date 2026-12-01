@@ -623,13 +623,31 @@ move it. Only the target button beside the folder's name — *Show the open
 note's folder* — takes it there. Rows carry the tree's menu (right-click,
 Shift+F10; F2 renames, Delete deletes), a star that adds a folder or a note to
 the favourites, and on a shared folder the tree's marks: who is in it, its
-sync state, or the missing link. A binary is listed, marked *not synced*, and
-does not open. **+ file** / **+ folder** create in the folder on show. There
-is no drag and drop and no Local / Shared filter in this view; a folder the
-navigator is asked to show (a favourite folder's row, the breadcrumb) is
-listed. The view, and per vault the folder the list is on, are kept on the
-device (`config.navigator`); a remembered folder that is gone shows the
-nearest folder above it that is still there. Commands, neither with a default
+sync state, or the missing link. Inside a shared folder, at any depth, the
+same marks stand beside the folder's name. A binary is listed, marked *not
+synced*, and does not open. **+ file** / **+ folder** create in the folder on
+show. There is no drag and drop and no Local / Shared filter in this view.
+
+Besides a folder's row, *Up* and the path line, exactly these move the list,
+each because you asked to see a folder: the target button; the command
+`nav.files-note-folder`; and a *show this folder in the navigator* ask from
+elsewhere — a favourite folder's row (in the navigator, and on Home in a
+layout without the folder browser), a level of the breadcrumb, a shared
+folder's name in the Shared view, and the folder link in the inspector's
+detail. Nothing that merely happened
+moves it: a **folder you just made** (New folder, or a share joined into the
+vault) leaves the list on the folder it was made in, with the new row
+scrolled into view — the tree, by contrast, unfolds to it and makes it where
+New note creates, as before. An ask is answered once, by the view on show,
+and only in the vault it was made in: switching views later does not replay
+it, and neither does opening another vault. The keyboard follows a move you
+make in the list — into a folder, to its name; *Up*, on *Up* while there is
+one — and is left alone when the list changes by itself.
+
+The view, and per vault the folder the list is on, are kept on the
+device (`config.navigator`); the folder follows a rename or a move of itself
+or of any folder above it, is forgotten with its vault, and one that is gone
+shows the nearest folder above it that is still there. Commands, neither with a default
 key: `nav.files-view` switches the view, `nav.files-note-folder` shows the
 open note's folder in the list (switching to it from the tree). Rules:
 `apps/web/src/lib/navigator-list.ts`; the component is

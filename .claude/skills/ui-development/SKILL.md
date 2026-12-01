@@ -245,7 +245,10 @@ and say is shared, never copied: the menu, its keys and its ops are
 shared folder's marks `MountMarks.svelte`, a note's `NoteMarks.svelte` (pill
 from `noteRowStatus`), the star `FavouriteStar.svelte`. The view and each
 vault's listed folder are the device's (`lib/navigator-view.svelte.ts` over
-`config.navigator`); the list never follows the focused note (D10).
+`config.navigator`); the list never follows the focused note (D10). A folder
+ask (`layout.revealDir`, a `RevealAsk` stamped with its room and a kind) is
+answered once by the view on show and taken back: `show` moves the list,
+`created` does not. Switch the view only through `switchFilesView`.
 
 **Sharing and presence live where the thing is (sharing E1–E6; chrome U4's
 *This note* is dissolved)**: presence is drawn in place from

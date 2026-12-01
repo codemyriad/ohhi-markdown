@@ -10,7 +10,7 @@
  * `notes/img.png`.
  */
 import { expect, test, type Page } from '@playwright/test'
-import { expectAccessible, openApp, paneTabs, runCommand } from './fixtures.js'
+import { dismissToasts, expectAccessible, openApp, paneTabs, runCommand } from './fixtures.js'
 
 const navigator = (page: Page) => page.getByTestId('navigator')
 const list = (page: Page) => navigator(page).getByTestId('folder-list')
@@ -43,7 +43,8 @@ test('the switch, into a folder, a note in the main pane, the target button, and
   await expect(list(page).getByTestId('folder-list-title')).toHaveText('notes')
   await expect(list(page).getByTestId('folder-list-title')).toBeFocused()
   await expect(list(page).getByTestId('folder-list-rows').locator('> li')).toHaveCount(3)
-  await expect(list(page).getByTestId('list-note:notes/welcome.md')).toHaveText('welcome')
+  // (The row can also carry a pill's words for assistive tech: the name, not the whole text.)
+  await expect(list(page).getByTestId('list-note:notes/welcome.md')).toContainText('welcome')
   // A binary as the tree shows one: listed, marked, not a button.
   await expect(list(page).getByTestId('list-file:notes/img.png')).toContainText('img.png')
   await expect(list(page).getByTestId('list-file:notes/img.png')).toContainText('not synced')
@@ -84,6 +85,7 @@ test('the switch, into a folder, a note in the main pane, the target button, and
   await page.waitForTimeout(600)
   await page.reload()
   await expect(list(page)).toHaveAttribute('data-folder', 'notes', { timeout: 15_000 })
+  await dismissToasts(page)
   await expect(view(page, 'list')).toHaveAttribute('aria-pressed', 'true')
   await expect(tree(page)).toHaveCount(0)
 
@@ -106,7 +108,8 @@ test('the two commands: switch the view, and show the open note’s folder in th
   await expect(tree(page)).toBeVisible()
 
   // From the tree it switches to the list, on the note's folder.
-  await runCommand(page, "Show the open note's folder in Files")
+  // (No apostrophe in the query: the palette is asked for a plain run of the title.)
+  await runCommand(page, 'folder in Files')
   await expect(list(page)).toHaveAttribute('data-folder', 'notes')
   await expect(list(page).getByTestId('list-note:notes/ideas.md')).toHaveAttribute('aria-current', 'true')
 })
