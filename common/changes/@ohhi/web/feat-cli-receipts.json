@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "When an agent rewrites notes with the `ohhi` command line, the changes now simply appear: no review window for each note, no “files changed at once” dialog, and the activity log says `ohhi` wrote them. Changes from other editors and from git are checked as before.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

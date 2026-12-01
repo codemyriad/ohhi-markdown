@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/agent",
+      "comment": "Every write `ohhi` makes now leaves a small receipt in the vault’s `.ohhi/receipts/`, so a running Oh Hi markdown knows the change was `ohhi`’s. A vault kept in git should ignore that folder.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/agent"
+}

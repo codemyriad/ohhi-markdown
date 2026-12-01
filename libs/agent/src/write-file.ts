@@ -27,8 +27,10 @@
 import {
   hashBytes,
   looksBinary,
+  pruneReceipts,
   renderFile,
   WriteConflictError,
+  writeReceipt,
   type EolFlavor,
   type PreImageJournal,
 } from '@ohhi/vault'
@@ -91,6 +93,9 @@ export interface Committed {
   journalSeq: number | null
 }
 
+/** The name this tool's writes carry in a running app's event log. */
+export const RECEIPT_WRITER = 'ohhi'
+
 /** Journal-then-write. The only place this package writes a note. */
 export async function commit(
   backend: VaultBackend,
@@ -112,10 +117,29 @@ export async function commit(
   if (note.exists && note.bytes) {
     result.journalSeq = await recordPreImage(backend.journal, note.path, note.bytes)
   }
+  await leaveReceipt(backend, note.path, result.hash)
   // `''` is "there was no file here", the same spelling `LcaRecord.contentHash`
   // and every adapter use for absent.
   await writeSwapping(backend, note.path, bytes, note.hash ?? '')
   return result
+}
+
+/**
+ * Leave a write receipt for bytes this tool is about to write. BEFORE the
+ * write, like the pre-image: a running app that sees the file change finds
+ * the receipt already there, and knows this tool wrote exactly these bytes
+ * (`outside-changes-shaping` D1). Never worth failing the write for.
+ */
+export async function leaveReceipt(backend: VaultBackend, path: string, hash: string): Promise<void> {
+  try {
+    const at = backend.clock.now()
+    await writeReceipt(backend.adapter, { v: 1, path, hash, at, writer: RECEIPT_WRITER })
+    await pruneReceipts(backend.adapter, at)
+  } catch (err) {
+    backend.trail?.(
+      `could not leave a write receipt for ${path}: ${err instanceof Error ? err.message : String(err)}`
+    )
+  }
 }
 
 /** The compare-and-swap, with the adapter's error translated to the contract's. */

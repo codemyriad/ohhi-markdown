@@ -164,6 +164,9 @@ The existing directory tree of plain `.md` files (Chris's Obsidian vault) that r
 ### Vendoring
 Copying a dependency's source into our repo and owning it, rather than depending on upstream releases — applied to small frozen/dormant deps: y-codemirror.next, diff-match-patch, node-diff3 (Decision log: "vendor frozen deps, don't call them maintained").
 
+### Write receipt
+A small file a tool leaves in the vault's `.ohhi/receipts/` before it writes a note, naming the path and the hash of the bytes it is about to write. The app matches it against what it finds on disk to recognise the tool's write: taken in under the tool's name, with no review for a large rewrite and no part in the mass-change breaker. See [vault and reconciler](architecture/vault-and-reconciler.md#write-receipts-recognising-a-known-tools-write).
+
 ### Y.Doc
 Yjs's container for one collaborative document — the unit of sync, persistence, and connection. One per enrolled file, plus one [folder doc](#folder-doc) per shared folder. See [primer 01](primers/01-crdts-and-yjs.md#ydoc-and-ytext).
 

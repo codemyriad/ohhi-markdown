@@ -219,6 +219,34 @@ folder carved while the vault was private writes no entry; when the root goes sh
 not name yet, seeded with the mount's folder state, so the linked device finds the
 folder as well as its grant.
 
+## Write receipts: recognising a known tool's write
+
+The app cannot tell who changed a file from the change itself. A tool that wants its
+writes recognised says so: before it writes a note, the `ohhi` CLI leaves a **write
+receipt** in the vault's own `.ohhi/receipts/`, a small JSON file naming the path, the
+SHA-256 of the bytes it is about to write, the time and the tool
+(`libs/vault/src/receipts.ts`; `commit` and `restore` in `libs/agent`).
+
+When the app meets a known note whose file changed, it has already hashed the bytes
+on disk. It looks for a receipt with that path and that hash
+(`MountSessionConfig.trustedWrite`, wired by the shell to `readReceipt`):
+
+- **A match** means the bytes on disk are exactly what the tool wrote. The change is
+  taken in and logged under the tool's name (`actor: agent`), it is never reviewed for
+  being a large rewrite, and it does not count toward the mass-change breaker.
+- **No match** is an unknown writer, handled by the rules below. Anything written over
+  the tool's bytes afterwards has another hash, so a receipt never vouches for it.
+
+The receipt is written before the file, like the pre-image, so it is there by the time
+the watcher's second read lands; and because it stays on disk, a write made while the
+app was closed is recognised at the next launch the same way. Receipts are local:
+`.ohhi/` is never synced, and a receipt vouches for bytes on this device only. A
+receipt is a claim any local process could make, and it buys nothing a real call to
+the tool would not: it skips two heuristics built for stale editors and git, never the
+pre-image journal. The tool prunes receipts older than seven days once the folder
+holds more than 256. A both-sides conflict (`three-way`), a vanished file and a stale
+echo are reviewed whoever wrote.
+
 ## Escalation thresholds
 
 Auto-ingest is for routine external edits. The reconciler escalates to review — same
@@ -226,7 +254,8 @@ Auto-ingest is for routine external edits. The reconciler escalates to review �
 possible but *suspicious* (shaping D2, D2d):
 
 - **Size/ratio threshold:** an external diff that rewrites too much of the file (large
-  absolute churn or high changed-to-total ratio) is not silently merged.
+  absolute churn or high changed-to-total ratio) is not silently merged. Not applied
+  to a write a known tool left a receipt for (below).
 - **Revert-of-recently-flushed:** an external write that reverts spans Editor recently
   flushed escalates instead of ingesting — the stale-editor-buffer signature (Obsidian's
   autosave echoing old content). A small ring of recently-flushed content hashes backs

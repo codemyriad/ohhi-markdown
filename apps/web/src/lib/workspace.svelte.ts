@@ -34,6 +34,7 @@ import {
   lcaGuard,
   MountsFile,
   mountRootsFrom,
+  readReceipt,
   scopedAdapter,
   scopedStoreDir,
   type MountDesc,
@@ -1136,6 +1137,12 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
       joinedShare: opts.joinedShare,
       // Folder records are per mount; every other key is a globally unique guid.
       recordFor: (key) => recordFor(key === FOLDER_RECORD_KEY ? `//folder:${opts.room}` : key),
+      // Write receipts are the vault's (`.ohhi/receipts`), keyed by vault
+      // path: a mount asks with its own path under its folder.
+      trustedWrite: async (rel, diskHash) => {
+        const full = opts.path === '' ? rel : `${opts.path}/${rel}`
+        return (await readReceipt(cfg.adapter, full, diskHash))?.writer ?? null
+      },
       makeShareLink: (relay, room) => encodeShareLink({ relay: relay.url, room, token: relay.token }),
       events: {
         onFiles: () => refreshTree(),

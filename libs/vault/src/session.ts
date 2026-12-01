@@ -94,6 +94,8 @@ export interface VaultSessionOptions {
   quiesceMs?: number
   /** Without one, out-of-map paths are ignored until the next boot scan. */
   enroller?: LiveEnroller
+  /** Write-receipt lookup (`ReconcileContext.trusted`). */
+  trusted?: (path: string, diskHash: string) => Promise<boolean>
 }
 
 export class VaultSession {
@@ -155,6 +157,7 @@ export class VaultSession {
       thresholds: { ...DEFAULT_THRESHOLDS, ...opts.thresholds },
       recentFlushes: new Map(),
       openPaths: new Set(),
+      ...(opts.trusted ? { trusted: opts.trusted } : {}),
     }
   }
 
@@ -469,11 +472,19 @@ export class VaultSession {
     // Only known notes count, and only they are held: a new file cannot
     // overwrite anything, so it is enrolled at once whatever arrives with it
     // (`outside-changes-shaping` D2).
-    if (known.length > this.ctx.thresholds.massChangePaths) {
+    // Nor does a note a known tool rewrote (a write receipt): it is
+    // reconciled as usual, and only the rest can trip the limit.
+    let unknown = known
+    // No lookup, no wait: the limit then decides in the same tick as before.
+    if (this.ctx.trusted && known.length > this.ctx.thresholds.massChangePaths) {
+      unknown = await this.withoutReceipt(known)
+    }
+    if (unknown.length > this.ctx.thresholds.massChangePaths) {
       this.paused = true
-      for (const p of known) this.queuedPaths.add(p)
-      this.events.onBreaker?.([...known])
-      known = []
+      for (const p of unknown) this.queuedPaths.add(p)
+      this.events.onBreaker?.([...unknown])
+      const held = new Set(unknown)
+      known = known.filter((p) => !held.has(p))
     } else if (this.paused) {
       known = known.filter((p) => !this.queuedPaths.has(p))
     }
@@ -484,6 +495,18 @@ export class VaultSession {
     // an attachment or a folder, or one that is neither known nor a candidate
     // (a deletion of a file we never knew), is nothing to read.
     for (const path of known) this.quiesceThenReconcile(path)
+  }
+
+  /** The paths whose bytes on disk no known tool left a receipt for. */
+  private async withoutReceipt(paths: string[]): Promise<string[]> {
+    const trusted = this.ctx.trusted
+    if (!trusted) return paths
+    const out: string[] = []
+    for (const path of paths) {
+      const bytes = await this.adapter.read(path)
+      if (!bytes || !(await trusted(path, hashBytes(bytes)))) out.push(path)
+    }
+    return out
   }
 
   /**

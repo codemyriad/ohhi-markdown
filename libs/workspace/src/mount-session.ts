@@ -226,6 +226,14 @@ export interface MountSessionConfig {
    */
   neverHeld?: boolean
   thresholds?: Partial<ReconcileThresholds>
+  /**
+   * Did a known tool write exactly these bytes to this mount-relative path?
+   * Resolves the tool's name, or null (`outside-changes-shaping` D1: the host
+   * reads the vault's write receipts). A recognised write is logged under
+   * that name, is never reviewed for being a large rewrite, and never counts
+   * toward the mass-change breaker.
+   */
+  trustedWrite?: (path: string, diskHash: string) => Promise<string | null>
   /** Stable reactive record factory, keyed by doc GUID + FOLDER_RECORD_KEY (guids are rename-stable). */
   recordFor: (key: string) => SyncRecordFields
   events?: MountEvents
@@ -1785,7 +1793,10 @@ export class MountSession {
         // transaction itself, so the name is known, not inferred.
         actor = { kind: 'agent', name: origin.name }
       } else if (origin === 'disk') {
-        actor = { kind: 'disk' }
+        // A write a known tool left a receipt for is that tool's, by name.
+        const writer = this.trustedWriters.get(path)
+        this.trustedWriters.delete(path)
+        actor = writer ? { kind: 'agent', name: writer } : { kind: 'disk' }
       } else {
         const doc = this.docs.get(guid)
         actor = attributeUpdate({
@@ -2841,6 +2852,9 @@ export class MountSession {
       folderDoc: this.folderDoc,
       docs: this.docs,
       thresholds: this.cfg.thresholds,
+      // Only with a host lookup: without one the breaker decides at once,
+      // with no read of the batch's files first.
+      ...(this.cfg.trustedWrite ? { trusted: (path: string, diskHash: string) => this.trusted(path, diskHash) } : {}),
       enroller: {
         candidates: (paths) => this.liveCandidates(paths),
         enrol: async (paths) => {
@@ -3406,7 +3420,10 @@ export class MountSession {
       if (!lca) continue
       const bytes = await this.adapter.read(path)
       const diskHash = bytes ? hashBytes(bytes) : ''
-      if (diskHash !== lca.contentHash) changed.push(path)
+      if (diskHash === lca.contentHash) continue
+      // A known tool's write is reconciled below like any small change.
+      if (bytes && (await this.trusted(path, diskHash))) continue
+      changed.push(path)
     }
 
     // Only known notes whose file changed count toward the breaker, and only
@@ -3482,6 +3499,26 @@ export class MountSession {
    * live enrol-on-create must leave them to the write that made them.
    */
   private readonly appWrites = new Set<string>()
+
+  /**
+   * Paths whose bytes on disk a known tool wrote, by the tool's name: set when
+   * the reconciler asks, read once when the ingest is logged.
+   */
+  private readonly trustedWriters = new Map<string, string>()
+
+  /** The host's write-receipt lookup; remembers the writer for the event log. */
+  private async trusted(path: string, diskHash: string): Promise<boolean> {
+    if (!this.cfg.trustedWrite) return false
+    try {
+      const writer = await this.cfg.trustedWrite(path, diskHash)
+      if (writer) this.trustedWriters.set(path, writer)
+      else this.trustedWriters.delete(path)
+      return writer !== null
+    } catch (err) {
+      this.pushError(err)
+      return false
+    }
+  }
 
   /** Known notes whose file changed while closed, held by the breaker at bootScan. */
   private pendingBootBatch: { changed: string[] } | null = null

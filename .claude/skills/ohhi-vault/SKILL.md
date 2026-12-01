@@ -273,6 +273,10 @@ The rules, and why:
   the same way (`updated 1 filter in X.base`). `--keep-links` moves only. **To undo a move, move it
   back** (`ohhi mv <to> <from>`), which follows the links back; `restore
   <note>` reverts that one note's text and leaves the move standing.
+- **A running editor knows your writes are yours.** Each write leaves a
+  small receipt in the vault's `.ohhi/receipts/`; the editor takes a
+  receipted change in without asking, even a full rewrite. If the vault is a
+  git repository, suggest ignoring `.ohhi/receipts/`.
 - **Keep bursts under 20 files.** `mv`/`rm` touching more than 20 files —
   for `mv`, the files moved plus the notes whose links it would rewrite — is
   refused without `--yes`, and that refusal is the **only** guard: the
