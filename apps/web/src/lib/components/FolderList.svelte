@@ -18,7 +18,7 @@
    * (`tree-menu.svelte.ts`), asking the host for the same `TreeOp`s. Not here,
    * on purpose: drag and drop, and a filter.
    */
-  import { untrack, type Snippet } from 'svelte'
+  import { tick, untrack, type Snippet } from 'svelte'
   import { ArrowUp, ChevronRight, FilePlus, FolderPlus, LayoutGrid, LocateFixed } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { folderContents } from '../folder-browse.js'
@@ -26,11 +26,10 @@
   import { filesView } from '../navigator-view.svelte.js'
   import { parentFolder, splitPath } from '../path-names.js'
   import { presenceFor, type PresenceByPath } from '../presence.js'
-  import { mountHasRelay } from '../share-status.js'
   import type { SyncRecord } from '../sync-record.svelte.js'
   import { createTreeMenu } from '../tree-menu.svelte.js'
-  import { buildTree, containingDir, type TreeMenuTarget, type TreeOp } from '../tree-model.js'
-  import { mountRollup, noteRowStatus } from '../tree-status.js'
+  import { buildTree, type TreeMenuTarget, type TreeOp } from '../tree-model.js'
+  import { mountAround, mountRollups, noteRowStatus, rowMountRoots } from '../tree-status.js'
   import IconButton from '../ui/IconButton.svelte'
   import type { FileRow, MountInfo } from '../workspace.svelte.js'
   import ChangeTick from './ChangeTick.svelte'
@@ -101,38 +100,48 @@
   const guids = $derived(new Map(files.map((f) => [f.path, f.guid])))
   const mountByPath = $derived(new Map(mounts.map((mo) => [mo.path, mo])))
   /** Per relay-attached mount root: the worst of its docs and its folder doc, as in the tree. */
-  const rollups = $derived(
-    new Map(mounts.filter(mountHasRelay).map((mo) => [mo.path, mountRollup(files, records, mo.path, mo.room)]))
-  )
+  const rollups = $derived(mountRollups(files, records, mounts))
+  /** The mount roots a note row's pill is decided against, sorted out once for every row. */
+  const rowRoots = $derived(rowMountRoots(mounts))
+  /** The shared folder the list is in — the listed folder itself, or one above it — if any. */
+  const around = $derived(mountAround(listed, mounts))
 
-  const go = (to: string): void => filesView.setFolder(vaultKey, to)
-  /** The target button: the one thing that moves the list to the open note (D10). */
-  const showNoteFolder = (): void => {
-    if (selected) go(containingDir(selected, 'text'))
-  }
-  const open = (path: string, e: MouseEvent): void => onSelect(path, { background: e.metaKey || e.ctrlKey })
-
-  /**
-   * A folder change is a new place in the same column: start at its top, and
-   * put the keyboard on its name. The row that was pressed is gone with the
-   * folder it belonged to, so without this the focus falls to the page. Only
-   * when the focus was in here (or already lost): a command run from the
-   * palette or the editor keeps its own focus.
-   */
   let host = $state<HTMLElement | null>(null)
   let scroller = $state<HTMLElement | null>(null)
   let heading = $state<HTMLElement | null>(null)
+
+  /**
+   * A move the person made HERE: the list goes to `to`, and the keyboard has
+   * somewhere to be once the row or button that was pressed is gone with the
+   * folder it belonged to. Into a folder (a row, a level of the path line)
+   * that is the folder's name; *Up* keeps the focus while there is still an
+   * Up to press again, so a run of them needs no hunting; the target button
+   * stays where it is. Nothing else moves the focus: a list that changes on
+   * its own — the files arriving after launch, a folder renamed, a command
+   * run from the editor — leaves the keyboard where it was.
+   */
+  async function go(to: string, after: 'heading' | 'up' | 'stay' = 'heading'): Promise<void> {
+    filesView.setFolder(vaultKey, to)
+    if (after === 'stay') return
+    await tick()
+    const up = after === 'up' ? host?.querySelector<HTMLElement>('[data-testid="folder-list-up"]') : null
+    ;(up ?? heading)?.focus({ preventScroll: true })
+  }
+  /** The target button: the one thing that moves the list to the open note (D10). */
+  const showNoteFolder = (): void => {
+    if (selected) void go(splitPath(selected).folder, 'stay')
+  }
+  const open = (path: string, e: MouseEvent): void => onSelect(path, { background: e.metaKey || e.ctrlKey })
+
+  /** Another folder is a new place in the same column: start at its top. */
   let shown: string | null = null
   $effect(() => {
     const next = listed
-    const first = shown === null
-    const moved = shown !== next
+    const moved = shown !== null && shown !== next
     shown = next
-    if (first || !moved) return
+    if (!moved) return
     untrack(() => {
       if (scroller) scroller.scrollTop = 0
-      const active = document.activeElement
-      if (!active || active === document.body || host?.contains(active)) heading?.focus({ preventScroll: true })
     })
   })
 
@@ -147,7 +156,8 @@
   /** The list's empty space is the listed folder itself, as the tree's is the vault. */
   function spaceMenu(e: MouseEvent): void {
     if (e.target !== e.currentTarget) return
-    menu.open(e, listed === '' ? { kind: 'root' } : { kind: 'dir', path: listed })
+    // The space cannot hold the focus, so the menu gives it to the folder's name when it closes.
+    menu.open(e, listed === '' ? { kind: 'root' } : { kind: 'dir', path: listed }, undefined, heading)
   }
 
   const star = (path: string, kind: 'dir' | 'text'): void =>
@@ -169,8 +179,9 @@
 >
   <!-- The same header as the tree's, less what only a tree has (collapse, the
        filter): New note and New folder create in the folder on show. -->
-  <div class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-base-300 bg-base-100 px-2 py-1">
-    <h2 class="min-w-0 flex-1 truncate pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+  <div class="flex shrink-0 flex-wrap items-center gap-x-1 border-b border-base-300 bg-base-100 px-2 py-1">
+    <h2 data-testid="files-heading" class="shrink-0 pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+    <div data-testid="files-controls" class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5">
     <IconButton
       label={listed ? t.new_note_in({ dir: listed }) : t.new_note()}
       icon={FilePlus}
@@ -192,6 +203,7 @@
       />
     {/if}
     {@render switcher?.()}
+    </div>
   </div>
 
   <div data-testid="folder-list-head" class="flex shrink-0 items-center gap-0.5 px-2 pt-1">
@@ -200,7 +212,7 @@
         label={b.up({ name: nameOf(parentFolder(listed)) })}
         icon={ArrowUp}
         testid="folder-list-up"
-        onclick={() => go(parentFolder(listed))}
+        onclick={() => go(parentFolder(listed), 'up')}
       />
     {/if}
     <h3
@@ -211,6 +223,11 @@
     >
       {nameOf(listed)}
     </h3>
+    {#if around}
+      <!-- Inside a shared folder: that share's state, as its row in the tree
+           says it — its people and its pill, or the link this device lacks. -->
+      <MountMarks mount={around} status={rollups.get(around.path)} {presence} {presenceByRoom} {self} />
+    {/if}
     <IconButton
       label={t.list.note_folder()}
       icon={LocateFixed}
@@ -303,7 +320,7 @@
               path={entry.path}
               changed={changed.has(entry.path)}
               peers={presenceFor(presence, entry.path)}
-              status={noteRowStatus(records[guids.get(entry.path) ?? ''], entry.path, mounts, rootShared)}
+              status={noteRowStatus(records[guids.get(entry.path) ?? ''], entry.path, rowRoots, rootShared)}
             />
           </button>
           {#if isFavourite}

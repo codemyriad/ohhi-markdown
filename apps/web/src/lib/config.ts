@@ -522,7 +522,17 @@ export function removeVault(room: string): void {
   const cfg = loadConfig()
   cfg.vaults = cfg.vaults.filter((v) => v.room !== room)
   if (cfg.lastRoom === room) cfg.lastRoom = null
+  dropNavigatorFolders(cfg, [room])
   save(cfg)
+}
+
+/** The folder each of these vaults' one-folder list was on goes with the vault (N8). */
+function dropNavigatorFolders(cfg: ReturnType<typeof loadConfig>, rooms: readonly string[]): void {
+  const stored = cfg.navigator?.folders
+  if (!stored || typeof stored !== 'object' || !rooms.some((room) => room in stored)) return
+  const folders = { ...stored }
+  for (const room of rooms) delete folders[room]
+  cfg.navigator = { ...cfg.navigator, folders }
 }
 
 /**
@@ -538,6 +548,7 @@ export function purgeRooms(rooms: string[]): void {
     delete cfg.relayByRoom[room]
   }
   cfg.shares = cfg.shares.filter((s) => !rooms.includes(s.room))
+  dropNavigatorFolders(cfg, rooms)
   save(cfg)
 }
 

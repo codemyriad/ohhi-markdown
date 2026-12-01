@@ -29,8 +29,8 @@
     type FoldState,
   } from '../tree-folds.js'
   import { createTreeMenu } from '../tree-menu.svelte.js'
-  import { mountRollup, noteRowStatus } from '../tree-status.js'
-  import { mountHasRelay, mountTone } from '../share-status.js'
+  import { mountRollups, noteRowStatus, rowMountRoots } from '../tree-status.js'
+  import { mountTone } from '../share-status.js'
   import { presenceFor, type PresenceByPath } from '../presence.js'
   import DropdownMenu from '../ui/DropdownMenu.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -76,8 +76,13 @@
      * the row. The host re-reads it on its clock, so a tick ages out.
      */
     changed?: ReadonlySet<string>
-    /** A folder to expand, focus as the context and scroll to (a NEW object each time). */
+    /**
+     * A folder to expand, focus as the context and scroll to. An ask is
+     * answered once: the tree says so through `onRevealed`, and the host
+     * takes it back — a tree drawn again later does not replay it.
+     */
     reveal?: { path: string } | null
+    onRevealed?: () => void
     /**
      * Whether a path is one of the person's favourites (`navigation-shaping`
      * N3). Given, a note's and a folder's menu offer to add or remove it;
@@ -123,6 +128,7 @@
     presence = {},
     changed = new Set<string>(),
     reveal = null,
+    onRevealed,
     isFavourite,
     browse = false,
     switcher,
@@ -142,13 +148,9 @@
   const filteredRows = (): FileRow[] => filterRows(files, filter, mounts, rootShared) as FileRow[]
   const tree = $derived(buildTree(filteredRows()))
   /** Per RELAY-attached mount root: the worst of its docs + its folder doc (Fork 3 B1). */
-  const rollups = $derived(
-    new Map(
-      mounts
-        .filter(mountHasRelay)
-        .map((mo) => [mo.path, mountRollup(files, records, mo.path, mo.room)])
-    )
-  )
+  const rollups = $derived(mountRollups(files, records, mounts))
+  /** The mount roots a note row's pill is decided against, sorted out once for every row. */
+  const rowRoots = $derived(rowMountRoots(mounts))
   /**
    * Which folders are folded (`tree-folds.ts`): one immutable state, replaced
    * through `setFolds` so every change is also written for this vault.
@@ -200,7 +202,7 @@
    * files are shared, not local (spike S10 Q2) — while only a mount with a
    * relay may carry a pill or feed a rollup; `noteRowStatus` holds that rule.
    */
-  const statusFor = (node: TreeNode) => noteRowStatus(records[node.guid], node.path, mounts, rootShared)
+  const statusFor = (node: TreeNode) => noteRowStatus(records[node.guid], node.path, rowRoots, rootShared)
 
   /** One click folds or unfolds a folder, and makes it where New note creates (N1). */
   function clickDir(node: TreeNode): void {
@@ -250,6 +252,7 @@
     })
     contextDir = path
     scrollToRow(`dir-item:${path}`)
+    untrack(() => onRevealed?.())
   })
 
   /**
@@ -387,8 +390,11 @@
   ondragleave={treeLeave}
 >
   <!-- The toolbar stays put: the TREE scrolls, not the nav (P3). -->
-  <div class="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-base-300 bg-base-100 px-2 py-1">
-    <h2 class="min-w-0 flex-1 truncate pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+  <!-- The heading keeps its width on the first line; in a narrow column, or
+       under a finger's larger controls, the controls wrap under it. -->
+  <div class="flex shrink-0 flex-wrap items-center gap-x-1 border-b border-base-300 bg-base-100 px-2 py-1">
+    <h2 data-testid="files-heading" class="shrink-0 pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+    <div data-testid="files-controls" class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5">
     <IconButton
       label={targetDir ? t.new_note_in({ dir: targetDir }) : t.new_note()}
       icon={FilePlus}
@@ -442,6 +448,7 @@
       {/snippet}
     </DropdownMenu>
     {@render switcher?.()}
+    </div>
   </div>
 
   {#snippet nodeView(node: TreeNode, depth: number)}

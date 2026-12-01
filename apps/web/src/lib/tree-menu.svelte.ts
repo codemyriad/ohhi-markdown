@@ -42,8 +42,13 @@ export interface OpenTreeMenu {
 export interface TreeMenu {
   /** The open menu, or null. */
   readonly current: OpenTreeMenu | null
-  /** Open the menu for a target: at the pointer, at `at`, or — from the keyboard — under the row. */
-  open(e: Event, target: TreeMenuTarget, at?: { x: number; y: number }): void
+  /**
+   * Open the menu for a target: at the pointer, at `at`, or — from the
+   * keyboard — under the row. The focus goes back to the element the event
+   * was on when the menu closes; `returnTo` names another one, for a surface
+   * that cannot hold the focus itself (a list's empty space).
+   */
+  open(e: Event, target: TreeMenuTarget, at?: { x: number; y: number }, returnTo?: HTMLElement | null): void
   close(): void
   /** A picked item: close, then ask the host for its op. */
   run(item: TreeMenuItem): void
@@ -59,7 +64,7 @@ export function createTreeMenu(host: TreeMenuHost): TreeMenu {
   /** The row that opened the menu — focus goes back to it on close. */
   let origin: HTMLElement | null = null
 
-  function open(e: Event, target: TreeMenuTarget, at?: { x: number; y: number }): void {
+  function open(e: Event, target: TreeMenuTarget, at?: { x: number; y: number }, returnTo?: HTMLElement | null): void {
     e.preventDefault()
     e.stopPropagation()
     const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
@@ -72,10 +77,10 @@ export function createTreeMenu(host: TreeMenuHost): TreeMenu {
       const r = el?.getBoundingClientRect()
       point = { x: r ? r.left + 8 : 24, y: r ? r.bottom : 24 }
     }
-    origin = el
+    origin = returnTo ?? el
     // Right-click focuses nothing on its own in Chromium, so take focus here:
     // the menu restores focus to this element when it closes.
-    el?.focus?.()
+    origin?.focus?.()
     const t = getLL().web.tree
     const isFavourite = host.isFavourite()
     current = {

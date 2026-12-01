@@ -5,7 +5,7 @@
  * only WHICH rows get one and what a mount root's rollup is.
  */
 import { pillStatus, worstStatus, type PillStatus, type SyncRecordSnapshot } from './pill-status.js'
-import { inQuietMount, mountHasRelay, type MountLike } from './share-status.js'
+import { mountHasRelay, quietMountRoots, type MountLike } from './share-status.js'
 
 /** Is `path` inside a relay-attached mount (a carved/joined subtree, or a root-shared vault)? */
 export function inRelayMount(path: string, mountPaths: string[], rootShared: boolean): boolean {
@@ -36,16 +36,47 @@ export function rowStatus(status: PillStatus, inRelay: boolean): PillStatus | nu
 export function noteRowStatus(
   record: SyncRecordSnapshot | undefined,
   path: string,
-  mounts: MountLike[],
+  roots: RowMountRoots,
   rootShared: boolean
 ): PillStatus | null {
   if (!record) return null
   // Inside a mount with no relay there is nothing to be in sync with: those
   // records never connect, and an offline dot would blame the network for a
   // missing key (spike S10 Q2, golden rule 4).
-  if (inQuietMount(path, mounts)) return null
-  const relayPaths = mounts.filter(mountHasRelay).map((mo) => mo.path)
-  return rowStatus(pillStatus(record), inRelayMount(path, relayPaths, rootShared))
+  if (roots.quiet.some((root) => path === root || path.startsWith(`${root}/`))) return null
+  return rowStatus(pillStatus(record), inRelayMount(path, roots.relay, rootShared))
+}
+
+/**
+ * The mount roots `noteRowStatus` reads, sorted out once for a whole list of
+ * rows rather than per row: those with a relay, and those without one yet.
+ */
+export interface RowMountRoots {
+  relay: string[]
+  quiet: string[]
+}
+
+export function rowMountRoots(mounts: MountLike[]): RowMountRoots {
+  return { relay: mounts.filter(mountHasRelay).map((mo) => mo.path), quiet: quietMountRoots(mounts) }
+}
+
+/** Per relay-attached mount root: its rollup (`mountRollup`). A mount without a relay has none. */
+export function mountRollups(
+  files: { path: string; kind: string; guid: string }[],
+  records: Record<string, SyncRecordSnapshot>,
+  mounts: MountLike[]
+): Map<string, PillStatus> {
+  return new Map(mounts.filter(mountHasRelay).map((mo) => [mo.path, mountRollup(files, records, mo.path, mo.room)]))
+}
+
+/** The shared folder `folder` is or is inside — the innermost — or undefined. Never the vault's own root. */
+export function mountAround<M extends { path: string }>(folder: string, mounts: readonly M[]): M | undefined {
+  let found: M | undefined
+  for (const mo of mounts) {
+    if (mo.path === '' || !(folder === mo.path || folder.startsWith(`${mo.path}/`))) continue
+    if (!found || mo.path.length > found.path.length) found = mo
+  }
+  return found
 }
 
 /**

@@ -1,14 +1,3 @@
-<script module lang="ts">
-  /**
-   * The folder asks (`layout.revealDir`) this navigator has already answered.
-   * Module-level, so an ask answered once is not answered again when the
-   * navigator is drawn anew — the drawer reopening, the column pinned — and
-   * the one-folder list stays where the person left it
-   * (`navigation-shaping` D10).
-   */
-  const answered = new WeakSet<object>()
-</script>
-
 <script lang="ts">
   /**
    * The navigator column (chrome U2, U3, shell-polish P3): a header row
@@ -29,8 +18,7 @@
   import { rootShareKind, type VaultEntry } from '../config.js'
   import { TREE_WIDTH } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
-  import type { NavigatorView } from '../navigator-list.js'
-  import { filesView } from '../navigator-view.svelte.js'
+  import { filesView, switchFilesView } from '../navigator-view.svelte.js'
   import { changeTicks } from '../changes.js'
   import type { Favourites } from '../favourites.svelte.js'
   import { realClock } from '../real-clock.js'
@@ -104,32 +92,43 @@
   /** Which view of Files is drawn: one value for every navigator on screen, kept on the device (N8). */
   const view = $derived(filesView.view)
   /**
-   * The switch. The button that was pressed leaves with the header it was in
-   * — each view draws its own — so the focus is put on its twin in the new
-   * one, unless it was somewhere else to begin with.
+   * A folder the navigator is asked about (`layout.revealDir`), answered ONCE
+   * by whichever view is on show and then taken back, so neither view replays
+   * it later — the tree drawn again by the switch does not unfold a folder
+   * the person folded since. An ask made in another vault is dropped, never
+   * written into this one's record.
+   *
+   * The tree answers its own (it unfolds, scrolls, and makes the folder the
+   * New-note target) and says so through `onRevealed`. The list answers by
+   * what was asked: a folder someone asked to SEE (a favourite folder's row,
+   * the toolbar's path) is listed — a place the person asked for, which is
+   * not the list following the open note (D10); a folder just MADE leaves the
+   * list on the folder it was made in, with the new row brought into view.
    */
-  async function setView(next: NavigatorView): Promise<void> {
-    if (next === filesView.view) return
-    const here = host?.contains(document.activeElement) ?? false
-    filesView.view = next
-    await tick()
-    if (here) host?.querySelector<HTMLElement>(`[data-testid="files-view:${next}"]`)?.focus()
-  }
-
-  /**
-   * A folder someone asked the navigator to show (a favourite folder's row,
-   * the breadcrumb): the tree unfolds to it; the list goes to it — a place
-   * the person asked for, which is not the list following the open note
-   * (D10). Each ask is answered once, whichever view was on show.
-   */
+  const ask = (): typeof layout.revealDir => (layout.revealDir?.room === workspace.room ? layout.revealDir : null)
+  const answered = (): void => void (layout.revealDir = null)
   $effect(() => {
-    const ask = layout.revealDir
-    if (!ask || answered.has(ask)) return
-    answered.add(ask)
+    const raw = layout.revealDir
+    if (!raw) return
     untrack(() => {
-      if (filesView.view === 'list') filesView.setFolder(workspace.room, ask.path)
+      if (raw.room !== workspace.room) return answered()
+      if (filesView.view !== 'list') return
+      answered()
+      if (raw.kind === 'show') filesView.setFolder(workspace.room, raw.path)
+      else void showCreated(raw.path)
     })
   })
+  /** A folder just made, in the list: its row scrolled to, and focused unless the keyboard is elsewhere. */
+  async function showCreated(path: string): Promise<void> {
+    await tick()
+    const row = [...(host?.querySelectorAll<HTMLElement>('[data-testid^="list-folder:"]') ?? [])].find(
+      (el) => el.dataset.testid === `list-folder:${path}`
+    )
+    if (!row) return
+    row.scrollIntoView?.({ block: 'nearest' })
+    const active = document.activeElement
+    if (!active || active === document.body || host?.contains(active)) row.focus({ preventScroll: true })
+  }
 
   /**
    * The tree's ops, the favourites' own kept here: they are this column's
@@ -209,27 +208,27 @@
       files={workspace.ui.files}
       selected={selectedPath}
       {onOpen}
-      onReveal={(path) => (layout.revealDir = { path })}
+      onReveal={(path) => layout.askReveal(path, 'show')}
       onNotice={(text) => workspace.flash({ level: 'info', text })}
       onEmptied={focusTree}
     />
   {/if}
   <!-- The two views of Files, as a toggle pair in whichever header is drawn. -->
   {#snippet switcher()}
-    <div role="group" aria-label={$LL.web.tree.view.label()} class="ml-auto flex shrink-0 items-center gap-0.5 [--ed-control-width:var(--ed-size-control-narrow)]">
+    <div role="group" aria-label={$LL.web.tree.view.label()} class="flex shrink-0 items-center gap-0.5 [--ed-control-width:var(--ed-size-control-narrow)]">
       <IconButton
         label={$LL.web.tree.view.tree()}
         icon={ListTree}
         pressed={view === 'tree'}
         testid="files-view:tree"
-        onclick={() => setView('tree')}
+        onclick={() => switchFilesView('tree')}
       />
       <IconButton
         label={$LL.web.tree.view.list()}
         icon={FolderOpen}
         pressed={view === 'list'}
         testid="files-view:list"
-        onclick={() => setView('list')}
+        onclick={() => switchFilesView('list')}
       />
     </div>
   {/snippet}
@@ -267,7 +266,8 @@
         self={workspace.user.name}
         presence={workspace.ui.presenceByPath}
         changed={ticks}
-        reveal={layout.revealDir}
+        reveal={ask()}
+        onRevealed={answered}
         isFavourite={favourites ? (path) => favourites.has(path) : undefined}
         {browse}
         {switcher}

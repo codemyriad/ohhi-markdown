@@ -29,6 +29,21 @@ export function listedFolder(tree: readonly TreeNode[], remembered: string): str
 }
 
 /**
+ * Where a remembered folder is after renames and moves, applied in order:
+ * the folder itself, or any folder above it, took a new path and the list
+ * goes with it. The same string back when none of them touched it.
+ */
+export function renamedFolder(folder: string, moves: readonly { from: string; to: string }[]): string {
+  let next = folder
+  for (const { from, to } of moves) {
+    if (!from || !to || from === to || next === '') continue
+    if (next === from) next = to
+    else if (next.startsWith(`${from}/`)) next = to + next.slice(from.length)
+  }
+  return next
+}
+
+/**
  * The levels above `folder`, outermost first: the vault's name, then every
  * folder down to the one around it. Empty at the top of the vault — nothing
  * is above it. Every level, however deep: the list's path line wraps rather
