@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/workspace",
+      "comment": "A note rewritten through the `ohhi` command line no longer opens a review, and many of them at once no longer bring up the “files changed at once” question. The activity log names `ohhi` as the writer.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/workspace"
+}

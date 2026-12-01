@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/vault",
+      "comment": "A tool can leave a receipt for a note it writes, so the app recognises the write as that tool’s.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/vault"
+}

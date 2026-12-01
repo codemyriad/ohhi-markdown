@@ -904,6 +904,14 @@ Three consequences worth knowing before they surprise someone:
   Nothing is lost either way. Expect it; do not retry. It is best-effort: the
   ring is in memory and is thrown away by an app restart or a session restart
   (finding F2), so the same restore may apply silently instead.
+- **The app knows a write was yours.** Before every write, `ohhi` leaves a small
+  receipt in the vault's `.ohhi/receipts/` naming the path and the hash of the bytes
+  it wrote. A running app (or the next launch) that finds a note changed looks for a
+  receipt matching what is on disk. With one, the change is taken in under the name
+  `ohhi` in the activity log, a large rewrite raises no review, and a batch of
+  rewrites is not held. Without one (another editor, git, a script that writes files
+  directly) the app's usual caution applies. Receipts are pruned after seven days.
+  **A vault kept in git should ignore `.ohhi/receipts/`.**
 - **A big batch is not caught by the app.** The mass-change breaker counts paths
   per watch *event* (changed notes it knows; new files never count), and Node's watcher
   emits one path per event, so a CLI burst never reaches it (finding F4).

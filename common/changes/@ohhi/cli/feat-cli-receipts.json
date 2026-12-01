@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/cli",
+      "comment": "Notes written with `ohhi` are taken in by a running Oh Hi markdown without a review, even when most of the note was rewritten.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/cli"
+}

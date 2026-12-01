@@ -63,7 +63,9 @@ holds **resources — data, never code**: `layouts/*.json`, `keymaps/*.json`,
 templates are read from ordered roots — the vault's `.ohhi/` →
 `~/.config/ohhi/` (desktop) → built-in, the vault winning; the device holds
 only its choice of file and its own layout overrides and pins (config, never
-a file — the app never writes a layout file; an agent does). `.ohhi/` is ignored by sync, the index and enrolment; the
+a file — the app never writes a layout file; an agent does). It also holds
+`receipts/`: the small files the `ohhi` CLI leaves so the app recognises its
+writes (`outside-changes-shaping` D1; `docs/architecture/vault-and-reconciler.md`). `.ohhi/` is ignored by sync, the index and enrolment; the
 app's writes there go through the journal. See `quiet-shell-shaping`
 and `docs/customising.md`.
 
