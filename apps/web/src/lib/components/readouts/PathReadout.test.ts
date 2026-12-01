@@ -54,20 +54,38 @@ describe('the path readout (navigation-shaping N4, D5)', () => {
     expect(within(nav).queryByTestId('path-levels')).toBeNull()
   })
 
-  it('a note at the top of the vault shows the vault’s name alone, as does an empty tab', () => {
+  it('a note at the top of the vault shows the vault’s name alone, as does Home', () => {
     expect(setup({ note: 'Welcome.md' }).levels()).toEqual(['Notes'])
     cleanup()
     expect(setup().levels()).toEqual(['Notes'])
   })
 
-  it('each level opens the folder browser there; the vault’s name opens the top', async () => {
+  it('a folder’s level opens the folder browser there; the vault’s name is Home (N5)', async () => {
     const { shell, user } = setup({ note: 'Projects/Plans/Draft.md' })
     await user.click(screen.getByRole('button', { name: 'Projects' }))
     expect(shell.browse).toHaveBeenLastCalledWith('Projects')
     await user.click(screen.getByTestId('path-level:Projects/Plans'))
     expect(shell.browse).toHaveBeenLastCalledWith('Projects/Plans')
+    const vault = screen.getByRole('button', { name: 'Notes' })
+    expect(vault).toHaveAttribute('title', getLL().web.home.title())
+    await user.click(vault)
+    expect(shell.home).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(shell.browse).not.toHaveBeenCalledWith('')
+  })
+
+  it('with Home focused: the vault’s name alone, current and not a control', () => {
+    const { nav } = setup()
+    const current = screen.getByTestId('path-level:')
+    expect(current).toHaveAttribute('aria-current', 'page')
+    expect(current.tagName).toBe('SPAN')
+    expect(within(nav).queryAllByRole('button')).toEqual([])
+  })
+
+  it('from the browser, the vault’s name is Home too', async () => {
+    const { shell, user } = setup({ browsing: 'Projects' })
     await user.click(screen.getByRole('button', { name: 'Notes' }))
-    expect(shell.browse).toHaveBeenLastCalledWith('')
+    expect(shell.home).toHaveBeenCalledTimes(1)
+    expect(shell.browse).not.toHaveBeenCalled()
   })
 
   it('with the browser focused: its own folder’s path, the last level current and not a control', async () => {
@@ -99,6 +117,12 @@ describe('the path readout (navigation-shaping N4, D5)', () => {
     expect(shell.browse).toHaveBeenLastCalledWith('Projects')
     expect(screen.queryByTestId('path-menu')).toBeNull()
 
+    // The first row is Home, as the first level is on a wide bar.
+    await user.click(screen.getByRole('button', { name: t.levels() }))
+    await user.click(within(screen.getByTestId('path-menu')).getAllByRole('menuitem')[0]!)
+    expect(shell.home).toHaveBeenCalledTimes(1)
+    expect(shell.browse).not.toHaveBeenCalledWith('')
+
     // The nearest folder is still a door of its own.
     await user.click(within(nav).getByTestId('path-level:Projects/Plans'))
     expect(shell.browse).toHaveBeenLastCalledWith('Projects/Plans')
@@ -119,19 +143,26 @@ describe('the path readout (navigation-shaping N4, D5)', () => {
 })
 
 describe('the path readout where the layout or the bar changes what a level does', () => {
-  it('a layout that does not offer the browser draws the levels as text: no buttons, no menu', () => {
-    const { nav, levels, shell } = setup({ note: 'Projects/Plans/Draft.md', views: ['log', 'shared'] })
+  it('a layout that does not offer the browser draws the folders as text; the vault’s name is still Home', async () => {
+    const { nav, levels, shell, user } = setup({ note: 'Projects/Plans/Draft.md', views: ['log', 'shared'] })
     expect(levels()).toEqual(['Notes', 'Projects', 'Plans'])
-    expect(within(nav).queryAllByRole('button')).toEqual([])
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent!.trim())).toEqual(['Notes'])
     expect(screen.getByTestId('path-level:Projects').tagName).toBe('SPAN')
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    expect(shell.home).toHaveBeenCalledTimes(1)
     expect(shell.browse).not.toHaveBeenCalled()
   })
 
-  it('…and narrow, the nearest folder alone, still text', () => {
-    const { nav, levels } = setup({ note: 'Projects/Plans/Draft.md', views: ['log'], small: true })
-    expect(levels()).toEqual(['Plans'])
-    expect(within(nav).queryAllByRole('button')).toEqual([])
-    expect(screen.queryByTestId('path-levels')).toBeNull()
+  it('…and narrow, the nearest folder as text, the menu down to Home alone', async () => {
+    const { levels, shell, user } = setup({ note: 'Projects/Plans/Draft.md', views: ['log'], small: true })
+    expect(levels().at(-1)).toBe('Plans')
+    expect(screen.getByTestId('path-level:Projects/Plans').tagName).toBe('SPAN')
+    await user.click(screen.getByRole('button', { name: t.levels() }))
+    const items = within(screen.getByTestId('path-menu')).getAllByRole('menuitem')
+    expect(items.map((el) => el.textContent!.trim())).toEqual(['Notes'])
+    await user.click(items[0]!)
+    expect(shell.home).toHaveBeenCalledTimes(1)
+    expect(shell.browse).not.toHaveBeenCalled()
   })
 
   it('an empty `views` offers every view, the browser included', () => {
@@ -143,5 +174,7 @@ describe('the path readout where the layout or the bar changes what a level does
     const { shell, paneId, user } = setup({ note: 'Projects/Draft.md', ownPane: true })
     await user.click(screen.getByRole('button', { name: 'Projects' }))
     expect(shell.browse).toHaveBeenLastCalledWith('Projects', { paneId })
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    expect(shell.home).toHaveBeenCalledExactlyOnceWith(paneId)
   })
 })

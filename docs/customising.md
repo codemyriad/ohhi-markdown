@@ -302,6 +302,41 @@ Two kinds of palette row cannot be bound, because their ids come and go: one
 `group.open:<id>` per saved tab group and one `template:<name>` per template.
 Bind `template.insert` instead.
 
+**Vaults.** Three commands switch vault, and none ships with a key:
+`vault.switch` opens a picker of the vaults this device knows (the open one
+first, then the most recently opened; type to filter; *Manage vaults…* at the
+end), `vault.last` goes back to the vault that was open before this one — the
+back-and-forth key — and every vault has a command of its own,
+`vault.open:<room>`, listed in the palette as *Open vault: <its name>*. That
+last id is not in the list below, because the set of vaults is this device's,
+but it is stable — the room is the vault's own id — so a keymap file may bind
+it, and the schema accepts it. `spec/ohhi.keymap.v1.schema.json` gained that
+key shape with these commands: a tool pinned to the schema file from before
+them rejects a `vault.open:<room>` key, though the app loads it.
+
+```json
+{
+  "$schema": "ohhi.keymap.v1",
+  "extends": "default",
+  "bindings": {
+    "vault.switch": "Mod+Alt+o",
+    "vault.last": "Mod+Alt+0",
+    "vault.open:0f3b6c1e-7a52-4d19-9c3e-2b8d5a41e6f7": "Mod+Alt+1"
+  }
+}
+```
+
+Settings › Keys lists each vault's command by name, so recording a key there
+writes the id for you. A key bound to a vault that this device does not hold
+does nothing. A vault's own command is never a bar item in a layout: a
+layout file travels with a vault, the list of vaults does not. The second
+line of a vault's row says where it lives and, for a folder someone shared
+that you opened as a vault, *shared with you* — only what this device's
+list of vaults holds for certain.
+
+Leaving a vault writes the notes you were editing to their files first, so
+a switch never leaves the last second of typing out of the markdown.
+
 ---
 
 ## 4. Templates — `.ohhi/templates/<name>.md`
@@ -374,6 +409,7 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.shared`
 - `nav.browse-vault`
 - `nav.browse-folder`
+- `nav.home`
 - `app.reload-resources`
 - `view.focus`
 - `template.insert`
@@ -381,6 +417,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.desktop-download`
 - `app.clear-notifications`
 - `favourite.toggle`
+- `vault.switch`
+- `vault.last`
 - `help.menu`
 - `help.start`
 - `help.shortcuts`
@@ -518,15 +556,18 @@ AI session beside the note, and draws nothing until a provider is added in
 Settings › AI, as `inspector` draws nothing while developer tools are off.
 `path` is the focused note's folders as crumbs (the default layout draws it
 in `toolbar.left`, after `nav`): the vault's name first, then each folder the
-note lives in — never the note's own name. Each crumb opens the folder
-browser (the `browse` view) at that level; on a small screen, or for a path
+note lives in — never the note's own name. A folder's crumb opens the folder
+browser (the `browse` view) at that level; the first crumb, the vault's name,
+is Home (`nav.home`). On a small screen, or for a path
 more than four levels deep (the vault's name counted), it collapses to the
-nearest folder with every level behind one menu. It is the toolbar's one
+nearest folder with every level behind one menu, Home first. It is the toolbar's one
 shrinkable item: its names truncate before anything beside it moves, and the
 right-hand group is never pushed out. With the folder browser focused it
-shows the browser's own folder. A layout whose `views` does not offer
-`browse` still draws the levels, as plain text: no crumb opens a view the
-layout took away. It is not
+shows the browser's own folder; with Home focused, the vault's name alone,
+marked as where you are. A layout whose `views` does not offer
+`browse` still draws the folders, as plain text: no crumb opens a view the
+layout took away. The vault's name stays a door, since Home is not a view a
+layout lists. It is not
 `breadcrumb`, which is the header layout's line (folders and the note's name,
 a crumb opening a popover about the folder); a layout that lists neither
 draws neither.
@@ -594,7 +635,16 @@ note opens as it does from the file tree. A pane holds one browser: opening
 another folder from a note brings that tab forward and moves it, rather than
 adding a tab. Its commands are `nav.browse-vault`
 (the top of the vault) and `nav.browse-folder` (the open note's folder; from
-a browser, the folder around it). Neither has a default key.
+a browser, the folder around it). Neither has a default key. A layout that
+offers `browse` also gets its other doors: a folder's *Browse this folder* and
+the *Browse* button in the file tree, and the folder shelf on Home.
+
+Home is not a view and is in no layout's `views`: it is what a tab with no
+note in it shows — a new tab, and a pane in which nothing is open. `nav.home`
+(no default key) brings the focused pane's Home tab forward, or opens one. It
+holds one field that finds a note or names a new one, a row of the vault's
+top folders (the most used first), your favourites and tab groups, and the
+recent notes, folded.
 
 <!-- generated:view-ids — rushx gen-schemas in apps/web; never hand-edit -->
 - `inspector`

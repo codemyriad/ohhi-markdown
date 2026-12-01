@@ -92,7 +92,8 @@ describe('FileTree folding', () => {
   it('gives folder rows and note rows one height — the note row’s, so no target shrinks', () => {
     tree()
     for (const row of [dir('notes'), screen.getByTestId('file-item:notes/welcome.md'), screen.getByTestId('file-item:todo.md')]) {
-      expect(row).toHaveClass('h-8')
+      // The scale's row (`navigation-shaping` N6): 32px, 44px under a coarse pointer.
+      expect(row).toHaveClass('h-ed-row')
     }
   })
 

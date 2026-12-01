@@ -2,15 +2,21 @@
   /**
    * `path` (`navigation-shaping` N4, D5): where the readout's tab is, as
    * folders — the vault's name, then every folder the note lives in, never
-   * the note's own name (the tab strip says that). Each level opens the
-   * folder browser there (`ViewShell.browse`); the vault's name opens it at
-   * the top. With the browser itself in that tab the crumbs are its own
-   * folder's, the last one marked current, and a level moves that browser in
-   * place. In a per-pane status bar the levels act on THAT pane.
+   * the note's own name (the tab strip says that). A folder's level opens
+   * the folder browser there (`ViewShell.browse`); the first level, the
+   * vault's name, is Home (`ViewShell.home`, what `nav.home` runs;
+   * `navigation-shaping` N5) — the browser at the top of the vault is
+   * `nav.browse-vault` and Home's own *Browse all*. With the browser itself
+   * in that tab the crumbs are its own folder's, the last one marked current,
+   * and a level moves that browser in place; with Home in that tab the
+   * vault's name stands alone, marked current. In a per-pane status bar the
+   * levels act on THAT pane.
    *
    * A layout whose `views` does not offer `browse` hides the browse commands,
-   * and the crumbs follow it: the same levels as plain text — no buttons, no
-   * menu — so the readout never opens a view the layout took away.
+   * and the crumbs follow it: the folders as plain text, and the collapsed
+   * menu down to its first row — so the readout never opens a view the layout
+   * took away. Home is no view a layout can take away, so the vault's name
+   * stays a door.
    *
    * The crumbs are cut by `folderLevels` (`path-names.ts`), the same cut the
    * header layout's `Breadcrumb` draws from; which of them are in the bar is
@@ -39,6 +45,8 @@
   const focused = $derived(targetOf(ctx))
   /** The tab is a folder browser: the crumbs are its folder's, the last one where it is. */
   const browsing = $derived(focused.tab?.view === 'browse')
+  /** The tab is Home — no note, no view: the vault's name is where it is. */
+  const atHome = $derived(focused.tab != null && focused.tab.path == null && !focused.tab.view)
   const folder = $derived(
     browsing ? (focused.tab?.viewArg ?? '') : focused.path ? splitPath(focused.path).folder : ''
   )
@@ -50,26 +58,35 @@
   const placement = $derived(readoutPlacement(ctx, 'start'))
   let menuOpen = $state(false)
 
+  /** The vault's own level (`path: ''`): Home, in any layout. */
+  const isVault = (level: FolderLevel): boolean => level.path === ''
   /** The readout's own pane when a status bar drew it; the focused one otherwise. */
   const go = (level: FolderLevel): void => {
-    if (ctx.pane) shell?.browse(level.path, { paneId: ctx.pane.id })
+    if (isVault(level)) shell?.home(ctx.pane?.id)
+    else if (ctx.pane) shell?.browse(level.path, { paneId: ctx.pane.id })
     else shell?.browse(level.path)
   }
+  /** What a level's door says it does. */
+  const hint = (level: FolderLevel): string => (isVault(level) ? $LL.web.home.title() : t.open({ name: level.name }))
   /** `path-level:Projects/Plans`; the vault's own level is `path-level:`. */
   const testid = (prefix: string, level: FolderLevel): string => `${prefix}:${level.path}`
   const crumb =
-    'min-w-0 truncate rounded px-1 py-0.5 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary'
+    'min-w-0 truncate rounded px-1 py-[calc((var(--ed-size-control)-1rem)/2)] text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
 </script>
 
 <nav
   aria-label={t.label()}
   data-testid="path"
   data-collapsed={crumbs.menu ? 'true' : 'false'}
-  class="flex min-w-0 shrink items-center text-xs {crumbs.menu ? 'max-w-[28vw]' : 'max-w-[32vw]'}"
+  class="flex min-w-0 shrink items-center overflow-hidden text-xs {crumbs.menu ? 'max-w-[28vw]' : 'max-w-[32vw]'}"
 >
+  <!-- The path clips itself (`navigation-shaping` N6): squeezed, it gives way
+       and never paints over the bar's right group, where the sync readout
+       is. Its focus rings are drawn inside the controls for that reason. -->
   <ol class="m-0 flex min-w-0 list-none items-center gap-0.5 p-0">
-    {#if crumbs.menu && doors}
-      {@const levels = crumbs.menu}
+    {#if crumbs.menu && shell}
+      <!-- Every level, the vault's (Home) first; only that one where the layout offers no browser. -->
+      {@const levels = doors ? crumbs.menu : crumbs.menu.slice(0, 1)}
       <li class="flex shrink-0 items-center gap-0.5">
         {#key placement}
           <DropdownMenu {placement} testid="path-menu" bind:open={menuOpen}>
@@ -80,9 +97,9 @@
                 aria-label={t.levels()}
                 title={t.levels()}
                 data-testid="path-levels"
-                class="inline-flex shrink-0 items-center rounded p-1 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+                class="inline-flex h-ed-control w-[var(--ed-control-width,var(--ed-size-control))] shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
-                <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" />
+                <Ellipsis size={16} strokeWidth={1.75} aria-hidden="true" class="size-ed-icon shrink-0" />
               </button>
             {/snippet}
             {#snippet children(attrs)}
@@ -95,7 +112,7 @@
                     go(level)
                   }}
                 >
-                  <span class="block max-w-64 truncate">{level.name}</span>
+                  <span class="block max-w-64 truncate" title={hint(level)}>{level.name}</span>
                 </MenuItem>
               {/each}
             {/snippet}
@@ -107,7 +124,7 @@
     {#each crumbs.shown as level, i (level.path)}
       {@const last = i === crumbs.shown.length - 1}
       <li class="flex min-w-0 items-center gap-0.5 {last ? '' : 'shrink-[2]'}">
-        {#if browsing && last}
+        {#if (browsing || atHome) && last}
           <span
             aria-current="page"
             data-testid={testid('path-level', level)}
@@ -115,7 +132,7 @@
           >
             {level.name}
           </span>
-        {:else if !doors}
+        {:else if shell === null || (!doors && !isVault(level))}
           <span data-testid={testid('path-level', level)} class="min-w-0 truncate px-1 py-0.5 text-base-content/70">
             {level.name}
           </span>
@@ -123,7 +140,7 @@
           <button
             type="button"
             data-testid={testid('path-level', level)}
-            title={t.open({ name: level.name })}
+            title={hint(level)}
             onclick={() => go(level)}
             class={crumb}
           >

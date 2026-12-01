@@ -75,6 +75,18 @@ export interface ViewShell {
    * tab (`PaneShell.browse`). `openView('browse', folder)` says the same.
    */
   browse(folder: string, target?: BrowseTarget): void
+  /**
+   * Home (`navigation-shaping` N5, D5) in a pane — the one named, else the
+   * focused one: its Home tab brought forward, or a new one
+   * (`PaneShell.home`). What the `nav.home` command runs.
+   */
+  home(paneId?: string): void
+  /**
+   * Whether the layout in use offers a view kind (its `views`; `offersView`).
+   * A door to a view the layout took away is not drawn: the folder path's
+   * levels, Home's folder shelf and the tree's *Browse* all ask this.
+   */
+  offersView(id: TabView): boolean
   /** The open vault's name, as the page's heading and the navigator say it. */
   vaultName(): string
   /**
@@ -162,6 +174,16 @@ export function setViewShell(shell: ViewShell): void {
 /** The shell's actions, or null when no shell provided them. Call during component init. */
 export function getViewShell(): ViewShell | null {
   return hasContext(VIEW_SHELL) ? getContext<ViewShell>(VIEW_SHELL) : null
+}
+
+/**
+ * What a tab with no note and no view in it is called: the open vault's name
+ * (`navigation-shaping` D5: the top of the vault is the vault), or `fallback`
+ * where no shell says. Call during component init; read the result reactively.
+ */
+export function homeTabName(fallback: () => string): () => string {
+  const shell = getViewShell()
+  return () => shell?.vaultName() || fallback()
 }
 
 /**

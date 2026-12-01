@@ -307,5 +307,71 @@
     --ed-callout-abstract: var(--ed-callout-tip);
     --ed-callout-todo: var(--ed-callout-note);
     --ed-callout-failure: var(--ed-callout-danger);
+
+    /* --- sizes (navigation-shaping N6) -----------------------------------
+     * One scale for the shell's bars, rows and controls, so no component
+     * holds a height that has to agree with another's. NOT per theme: the
+     * pointer decides. These are the fine-pointer values (a mouse, a
+     * trackpad); the `pointer: coarse` block below restates the scale for a
+     * finger. A theme may still set any of them — its block is in
+     * @layer editor.user, above both — which pins that size at every
+     * pointer. Any length: script that needs one (the dock, for its strip's
+     * width) measures it as drawn.
+     *
+     * The floating format bar, the selection bar and the word count are not
+     * on the scale; nor is any text inside a note. */
+    /* An icon button's box, and the glyph drawn in it. */
+    --ed-size-control: 30px;
+    --ed-size-icon: 16px;
+    /* The toolbar. */
+    --ed-size-bar: 40px;
+    /* The tab strip, and every row that lines up with it: the navigator's
+     * header, the dock panel's tab row, a collection's view tabs. */
+    --ed-size-strip: 36px;
+    --ed-size-tab-label: 13px;
+    /* The close mark's box inside a tab; its glyph is half of it. */
+    --ed-size-tab-close: 22px;
+    /* A row of the tree, of favourites, of the folder browser's list. */
+    --ed-size-row: 32px;
+    /* A one-line menu row. */
+    --ed-size-menu-row: 32px;
+    /* A pane's status bar. */
+    --ed-size-status: 28px;
+    /* The gutter either side of a tab group's shape: where a drop lands
+     * OUTSIDE the group. The drop geometry's seam is half of it, measured
+     * from the strip (`pane-drag.ts`). */
+    --ed-size-group-gutter: 6px;
+    /* DERIVED, never restated per pointer: the control as it is drawn inside
+     * a strip-height row or a status bar — the scale's control, held 4px
+     * inside the row so it never overflows the row's own hairline. */
+    --ed-size-strip-control: min(var(--ed-size-control), calc(var(--ed-size-strip) - 4px));
+    --ed-size-status-control: min(var(--ed-size-control), calc(var(--ed-size-status) - 4px));
+    /* ONE VALUE, not restated per pointer: a control's WIDTH in a toolbar
+     * too narrow to give each control its full width (the bar's own width
+     * under 32rem — a phone). Eight 44px controls do not fit 360px, and the
+     * sync readout is never the one pushed out (golden rule 4): the controls
+     * narrow to this instead, and keep their height. 24px is the width a
+     * control had before the scale, so a phone-width bar leaves the folder
+     * path the room it had. */
+    --ed-size-control-narrow: 24px;
+  }
+
+  /* The coarse-pointer scale: the primary pointer is a finger. Every target
+   * a finger presses is 44px (the tab's close mark, inside a 44px tab,
+   * 32px). Same layer as the defaults, later in source order, so it wins
+   * over them and still loses to a theme. */
+  @media (pointer: coarse) {
+    :root {
+      --ed-size-control: 44px;
+      --ed-size-icon: 20px;
+      --ed-size-bar: 48px;
+      --ed-size-strip: 44px;
+      --ed-size-tab-label: 15px;
+      --ed-size-tab-close: 32px;
+      --ed-size-row: 44px;
+      --ed-size-menu-row: 44px;
+      --ed-size-status: 44px;
+      --ed-size-group-gutter: 12px;
+    }
   }
 }

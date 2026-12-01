@@ -26,11 +26,12 @@
   } from '../panes.js'
   import type { MenuItemAttrs, MenuSeparatorAttrs } from '../ui/DropdownMenu.svelte'
   import ResizeHandle from '../ui/ResizeHandle.svelte'
+  import type { GroupShell } from '../group-ui.svelte.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import type { Workspace } from '../workspace.svelte.js'
   import type { PaneChrome } from '../pane-chrome.js'
   import type { CommandRegistry } from '../commands.js'
-  import type { PickerRow } from './EmptyTab.svelte'
+  import type { PickerRow } from './Home.svelte'
   import Pane from './Pane.svelte'
   import Self from './PaneTree.svelte'
 
@@ -46,14 +47,17 @@
     /** The note's title as an editable heading above its text — the layout's `editor.inlineTitle` (P3). */
     inlineTitle?: boolean
     search: (query: string) => Promise<PickerRow[]>
-    /** The empty tab's *Recent* list: paths this vault opened lately, newest first. */
+    /** Home's *Recent* list: paths this vault opened lately, newest first. */
     recent: () => string[]
-    /** The empty tab's *New note*: the host creates the file and fills THAT tab with it. */
-    newNote: (tabId: string) => void
-    /** The empty tab's *Open note…*: hand over to the quick-open palette. */
-    openQuick: () => void
-    /** Bindings for those two verbs, shown on the launcher when the host knows them. */
-    bindings?: { newNote: string; openQuick: string }
+    /**
+     * Home's *New note*, and its field's *Create*: the host creates the file
+     * — auto-named, or with the name given — and fills THAT tab with it.
+     */
+    newNote: (tabId: string, name?: string) => void
+    /** *New note*'s binding, shown on Home when the host knows it. */
+    bindings?: { newNote: string }
+    /** The tab groups' shell: Home lists the groups and opens one (`navigation-shaping` N5). */
+    groups?: GroupShell
     resolveLink: (target: string, from: string | undefined) => string | null
     createFromLink: (target: string) => void
     linkCandidates: () => string[]

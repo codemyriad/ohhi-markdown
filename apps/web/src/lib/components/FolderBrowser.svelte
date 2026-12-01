@@ -81,7 +81,7 @@
   const entryClass = $derived(
     grid
       ? 'flex h-full w-full min-w-0 items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 text-left'
-      : 'flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
+      : 'flex min-h-ed-row w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
   )
   const pressable = 'hover:bg-base-300/60 focus-visible:outline-2 focus-visible:outline-primary'
   const sectionHeading = 'm-0 mb-2 text-xs font-medium text-base-content/70'
@@ -134,14 +134,19 @@
 
     {#if !contents.exists}
       <!-- A restored tab whose folder was deleted, moved or renamed away. -->
-      <div data-testid="browse-missing" class="flex flex-col items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-4">
-        <h3 class="m-0 text-base font-semibold">{t.missing.title()}</h3>
-        <p class="m-0 text-base-content/80">{t.missing.body({ path: folder })}</p>
+      <div
+        data-testid="browse-missing"
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-base-300 bg-base-100 p-4"
+      >
+        <div class="flex min-w-0 flex-col gap-1">
+          <h3 class="m-0 text-base font-semibold">{t.missing.title()}</h3>
+          <p class="m-0 text-base-content/80">{t.missing.body({ path: folder })}</p>
+        </div>
         <button
           type="button"
           data-testid="browse-missing-up"
           onclick={() => go(up)}
-          class="rounded border border-base-300 px-2.5 py-1 text-xs text-base-content {pressable}"
+          class="ml-auto shrink-0 rounded border border-base-300 px-2.5 py-1 text-xs text-base-content {pressable}"
         >
           {t.missing.up({ name: nameOf(up) })}
         </button>

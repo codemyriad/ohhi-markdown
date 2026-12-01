@@ -360,4 +360,38 @@ describe('command providers', () => {
     expect(registry.bindings()).toEqual([])
     expect(registry.match(key({ key: 'g', ctrlKey: true, shiftKey: true }))).toBeNull()
   })
+
+  it('a bindable provider is listed for binding and matched once a keymap names its id (navigation-shaping N7)', () => {
+    const registry = new CommandRegistry(false)
+    let rooms = ['r1', 'r2']
+    const ran: string[] = []
+    registry.addProvider(
+      () => rooms.map((room) => ({ id: `vault.open:${room}`, title: `Open ${room}`, keys: 'Mod+9', run: () => void ran.push(room) })),
+      { bindable: true }
+    )
+    // Listed, and without a key: a provided `keys` is never a default.
+    expect(registry.bindings().map((b) => [b.id, b.keys, b.defaultKeys])).toEqual([
+      ['vault.open:r1', '', ''],
+      ['vault.open:r2', '', ''],
+    ])
+    expect(registry.match(key({ key: '9', ctrlKey: true }))).toBeNull()
+
+    registry.setKeymap({ 'vault.open:r2': ['Mod+Alt+2'] })
+    expect(registry.match(key({ key: '2', ctrlKey: true, altKey: true }))?.id).toBe('vault.open:r2')
+    expect(registry.binding('vault.open:r2')).toBe('Ctrl+Alt+2')
+    expect(registry.bindings().find((b) => b.id === 'vault.open:r2')).toMatchObject({ keys: 'Mod+Alt+2', overridden: true })
+
+    // The set is re-read on every press: a vault that left the list has no key.
+    rooms = ['r1']
+    expect(registry.match(key({ key: '2', ctrlKey: true, altKey: true }))).toBeNull()
+    expect(registry.effectiveChords('vault.open:r2')).toEqual([])
+  })
+
+  it('a bindable provided command shares a chord with a registered one: Settings names the clash', () => {
+    const registry = new CommandRegistry(false)
+    registry.register({ id: 'nav.search', title: 'Search', keys: 'Mod+Shift+f', run: () => {} })
+    registry.addProvider(() => [{ id: 'vault.open:r1', title: 'Open r1', run: () => {} }], { bindable: true })
+    registry.setKeymap({ 'vault.open:r1': ['Mod+Shift+f'] })
+    expect(registry.bindings().find((b) => b.id === 'nav.search')?.conflicts).toEqual(['Open r1'])
+  })
 })

@@ -33,12 +33,13 @@ import { BUILTIN_LAYOUTS, offersView } from './layout-spec.js'
 import { VIEW_KINDS, type TabView } from './panes.js'
 import { parentFolder, splitPath } from './path-names.js'
 import { viewDef } from './views.js'
+import { vaultCommands, vaultOpenCommands, type VaultSwitchHost } from './vault-switch.js'
 import type { PaneShell } from './workspace-panes.svelte.js'
 
 export interface ShellCommandDeps {
   registry: CommandRegistry
   openPalette(mode: PaletteMode): void
-  panes: Pick<PaneShell, 'commands' | 'readCommands' | 'formatCommands' | 'travel' | 'handleKey'> &
+  panes: Pick<PaneShell, 'commands' | 'readCommands' | 'formatCommands' | 'travel' | 'handleKey' | 'home'> &
     Partial<Pick<PaneShell, 'tableCommands'>>
   groups: Pick<GroupShell, 'commands' | 'savedCommands'>
   daily: Pick<DailyShell, 'openToday' | 'step' | 'steps'>
@@ -100,6 +101,14 @@ export interface ShellCommandDeps {
    * note to the person's list, or takes it out. Absent → no command.
    */
   favourites?: Pick<Favourites, 'toggle'>
+  /**
+   * Switching vault (`navigation-shaping` N7): `vault.switch` opens the
+   * picker, `vault.last` goes back to the previously open vault, and a
+   * provider adds one `vault.open:<room>` per registered vault. All of
+   * them run `switchTo` — the function the navigator's menu calls. Absent →
+   * no commands.
+   */
+  vaults?: VaultSwitchHost
 }
 
 /**
@@ -236,6 +245,19 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
       },
     })
   }
+  // Home (navigation-shaping N5, D5): the focused pane's Home tab brought
+  // forward, or a new one — what the folder path's first level runs too.
+  // Unbound, like the two browse commands beside it.
+  {
+    const t = getLL().web
+    registry.register({
+      id: 'nav.home',
+      title: t.home.commands.home(),
+      group: t.commands.groups.navigate(),
+      when: () => hasVault(),
+      run: () => panes.home(),
+    })
+  }
   // Focus mode (quiet-shell F7, Decision 6): a window state, never saved.
   // `Mod+.` — free in every table, and a plain key on every layout (the
   // shifted `Mod+Shift+.` reads as `>` on a US board, which no binding matches).
@@ -316,6 +338,16 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
         if (path) favourites.toggle({ path, kind: 'note' })
       },
     })
+  }
+  // Switching vault (navigation-shaping N7). No default keys: there is no
+  // free conventional chord (the one editors use for "open recent", `Ctrl+R`,
+  // is the browser's reload, and Obsidian ships its vault switcher unbound) —
+  // a keymap file binds them, the per-vault rows included: a vault's room is
+  // its own stable id, so that provider is bindable (unlike the saved groups').
+  const vaults = deps.vaults
+  if (vaults) {
+    registry.register(...vaultCommands(vaults, () => deps.openPalette('vaults')))
+    registry.addProvider(() => vaultOpenCommands(vaults), { bindable: true })
   }
   // Help (first-run E1): the menu's rows, one command each, so the palette
   // lists them and a keymap can bind them. App-level: they work with no vault.

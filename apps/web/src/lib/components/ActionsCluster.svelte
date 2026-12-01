@@ -31,7 +31,7 @@
       type="button"
       data-testid={r.id}
       onclick={r.run}
-      class="flex items-center gap-2 rounded px-2 py-1 text-left text-sm text-base-content/85 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
+      class="flex min-h-ed-row items-center gap-2 rounded px-2 py-1 text-left text-sm text-base-content/85 hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary"
     >
       <r.icon size={16} aria-hidden="true" class="text-base-content/70" />
       <span class="flex-1">{r.label}</span>

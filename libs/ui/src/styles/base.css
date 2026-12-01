@@ -92,6 +92,22 @@
   --spacing-ed-pane-focus: var(--ed-pane-focus-width);
   --spacing-ed-group-cap: var(--ed-group-cap);
 
+  /* The size scale (navigation-shaping N6): `h-ed-strip`, `size-ed-control`,
+   * `min-h-ed-row`, `text-ed-tab-label`, … Inline like the rest, so a
+   * subtree that restates a size (a strip-height row narrowing its controls)
+   * is read at the use site. */
+  --spacing-ed-control: var(--ed-size-control);
+  --spacing-ed-icon: var(--ed-size-icon);
+  --spacing-ed-bar: var(--ed-size-bar);
+  --spacing-ed-strip: var(--ed-size-strip);
+  --spacing-ed-tab-close: var(--ed-size-tab-close);
+  --spacing-ed-row: var(--ed-size-row);
+  --spacing-ed-menu-row: var(--ed-size-menu-row);
+  --spacing-ed-status: var(--ed-size-status);
+  --spacing-ed-group-gutter: var(--ed-size-group-gutter);
+  --text-ed-tab-label: var(--ed-size-tab-label);
+  --text-ed-tab-label--line-height: calc(4 / 3);
+
   --font-ed-prose: var(--ed-font-prose);
   --font-ed-mono: var(--ed-font-mono);
   --font-ed-ui: var(--ed-font-ui);

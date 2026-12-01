@@ -57,6 +57,7 @@ function setup(over: Partial<ShellCommandDeps> = {}) {
       readCommands: () => [readCmd],
       formatCommands: () => [formatCmd],
       travel: vi.fn(),
+      home: vi.fn(),
       handleKey: () => state.handled,
     },
     groups: { commands: () => [groupCmd], savedCommands: () => [] },
@@ -105,6 +106,26 @@ function setup(over: Partial<ShellCommandDeps> = {}) {
   const shell = installShellCommands(deps)
   return { shell, registry, state, deps, paneCmd, groupCmd, readCmd, formatCmd }
 }
+
+describe('nav.home (navigation-shaping N5, D5)', () => {
+  it('goes Home in the focused pane, has no default key, and sits with the browse commands', () => {
+    const { registry, deps } = setup()
+    const command = registry.get('nav.home')!
+    expect(command.title).toBe(getLL().web.home.commands.home())
+    expect(command.group).toBe(registry.get('nav.browse-folder')!.group)
+    expect(registry.binding('nav.home')).toBe('')
+    void command.run()
+    expect(deps.panes.home).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('is offered in a layout without the browser, and not with no vault open', () => {
+    const hidden = setup({ layout: { treeOpen: true, railOpen: false, spec: { ...PRESETS.default, views: ['log'] } } })
+    const when = hidden.registry.get('nav.home')!.when
+    expect(!when || when()).toBe(true)
+    const closed = setup({ hasWorkspace: () => false })
+    expect(closed.registry.get('nav.home')!.when!()).toBe(false)
+  })
+})
 
 describe('nav.browse-folder (navigation-shaping N4)', () => {
   const browse = (over: Partial<ShellCommandDeps> = {}) => {
@@ -420,6 +441,52 @@ describe('templates (quiet-shell F11)', () => {
     // A provider's rows take no part in the bindings table.
     expect(registry.bindings().map((b) => b.id)).not.toContain('template:meeting')
     expect(registry.bindings().map((b) => b.id)).toContain('template.insert')
+  })
+})
+
+describe('switching vault (navigation-shaping N7)', () => {
+  const notes = { name: 'Notes', room: 'room-notes', vault: { kind: 'opfs' as const, id: 'notes' }, lastOpenedAt: 2 }
+  const handbook = { name: 'Team handbook', room: 'room-handbook', vault: { kind: 'opfs' as const, id: 'handbook' }, lastOpenedAt: 1 }
+  const vaults = (switchTo = vi.fn()) => ({
+    list: () => [notes, handbook],
+    currentRoom: () => notes.room,
+    switchTo,
+    manage: vi.fn(),
+  })
+
+  it('vault.switch opens the vault picker; vault.last and a vault’s own row switch through the host', () => {
+    const switchTo = vi.fn()
+    const { registry, state } = setup({ vaults: vaults(switchTo) })
+    void registry.get('vault.switch')?.run()
+    expect(state.palette).toEqual(['vaults'])
+    void registry.get('vault.last')?.run()
+    void registry.get('vault.open:room-handbook')?.run()
+    expect(switchTo.mock.calls).toEqual([[handbook], [handbook]])
+    expect(registry.available().map((c) => c.title)).toEqual(
+      expect.arrayContaining(['Switch vault…', 'Switch to the last vault', 'Open vault: Team handbook'])
+    )
+  })
+
+  it('none of the three ships with a key, and a vault’s row takes the key a keymap gives it', () => {
+    const switchTo = vi.fn()
+    const { registry, shell } = setup({ vaults: vaults(switchTo) })
+    const rows = registry.bindings().filter((b) => b.id.startsWith('vault.'))
+    expect(rows.map((b) => [b.id, b.defaultKeys])).toEqual([
+      ['vault.switch', ''],
+      ['vault.last', ''],
+      ['vault.open:room-notes', ''],
+      ['vault.open:room-handbook', ''],
+    ])
+    registry.setKeymap({ 'vault.open:room-handbook': ['Mod+Alt+2'], 'vault.last': ['Mod+Alt+0'] })
+    shell.onKeydown(key('2', { ctrlKey: true, altKey: true }))
+    shell.onKeydown(key('0', { ctrlKey: true, altKey: true }))
+    expect(switchTo).toHaveBeenCalledTimes(2)
+  })
+
+  it('without the host there are no vault commands', () => {
+    const { registry } = setup()
+    expect(registry.get('vault.switch')).toBeUndefined()
+    expect(registry.available().some((c) => c.id.startsWith('vault.'))).toBe(false)
   })
 })
 
