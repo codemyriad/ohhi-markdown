@@ -4,10 +4,14 @@ import {
   containingDir,
   dirPaths,
   filterRows,
+  menuOp,
   mountRoots,
   planDrop,
+  rowKeyPlan,
   treeMenuItems,
   type MountLike,
+  type TreeMenuAction,
+  type TreeMenuTarget,
 } from './tree-model.js'
 import type { FileRow } from './workspace.svelte.js'
 
@@ -398,5 +402,81 @@ describe('planDrop', () => {
     // Files INSIDE it still move freely, and other folders are unaffected.
     expect(planDrop('team/n.md', 'archive', [], ['team']).ok).toBe(true)
     expect(planDrop('notes', 'archive', [], ['team']).ok).toBe(true)
+  })
+})
+
+describe('menuOp — what a picked item asks the host for', () => {
+  const dir: TreeMenuTarget = { kind: 'dir', path: 'notes' }
+  const note: TreeMenuTarget = { kind: 'text', path: 'notes/n.md' }
+  const binary: TreeMenuTarget = { kind: 'binary', path: 'notes/p.png' }
+  const root: TreeMenuTarget = { kind: 'root' }
+
+  it('creates in the folder the menu was opened on, the vault root for the empty space', () => {
+    for (const action of ['new-file', 'new-folder', 'new-collection', 'add-share'] as const) {
+      expect(menuOp(action, dir)).toEqual({ type: action, dir: 'notes' })
+      expect(menuOp(action, root)).toEqual({ type: action, dir: '' })
+    }
+  })
+
+  it('renames, moves and deletes a row as the kind it is, and never the root', () => {
+    for (const action of ['rename', 'move', 'delete'] as const) {
+      expect(menuOp(action, dir)).toEqual({ type: action, path: 'notes', kind: 'dir' })
+      expect(menuOp(action, note)).toEqual({ type: action, path: 'notes/n.md', kind: 'text' })
+      expect(menuOp(action, binary)).toEqual({ type: action, path: 'notes/p.png', kind: 'binary' })
+      expect(menuOp(action, root)).toBeNull()
+    }
+  })
+
+  it('sharing and managing a share are one dialog; the rest name their path', () => {
+    expect(menuOp('share', dir)).toEqual({ type: 'share-folder', path: 'notes' })
+    expect(menuOp('manage', dir)).toEqual({ type: 'share-folder', path: 'notes' })
+    for (const action of ['unshare', 'unmount', 'add-link', 'browse'] as const) {
+      expect(menuOp(action, dir)).toEqual({ type: action, path: 'notes' })
+    }
+    expect(menuOp('history', note)).toEqual({ type: 'history', path: 'notes/n.md' })
+  })
+
+  it('a favourite is a folder or a note, in or out', () => {
+    expect(menuOp('favourite-add', dir)).toEqual({ type: 'favourite', path: 'notes', kind: 'dir', on: true })
+    expect(menuOp('favourite-remove', note)).toEqual({ type: 'favourite', path: 'notes/n.md', kind: 'text', on: false })
+    expect(menuOp('favourite-add', binary)).toBeNull()
+    expect(menuOp('favourite-add', root)).toBeNull()
+  })
+
+  it('has an op for every item a menu can hold', () => {
+    const shared = [mount('team', 'joined'), mount('keyless', 'joined', 'needs-token')]
+    const targets: TreeMenuTarget[] = [root, dir, note, binary, { kind: 'dir', path: 'team' }, { kind: 'dir', path: 'keyless' }]
+    const seen = new Set<TreeMenuAction>()
+    for (const target of targets) {
+      for (const item of treeMenuItems(target, { mounts: shared, rootShared: false, favourite: false, browse: true })) {
+        seen.add(item.action)
+        expect(menuOp(item.action, target), `${item.action} on ${target.kind}`).not.toBeNull()
+      }
+    }
+    expect(seen.size).toBeGreaterThan(12)
+  })
+})
+
+describe('rowKeyPlan — F2 and Delete on a row', () => {
+  it('asks for the rename and the delete the menu would', () => {
+    expect(rowKeyPlan('F2', { kind: 'text', path: 'n.md' }, [])).toEqual({ op: { type: 'rename', path: 'n.md', kind: 'text' } })
+    expect(rowKeyPlan('Delete', { kind: 'dir', path: 'notes' }, ['team'])).toEqual({
+      op: { type: 'delete', path: 'notes', kind: 'dir' },
+    })
+  })
+
+  it('refuses on a shared folder’s root, with the menu’s reason', () => {
+    const rename = rowKeyPlan('F2', { kind: 'dir', path: 'team' }, ['team'])
+    const remove = rowKeyPlan('Delete', { kind: 'dir', path: 'team' }, ['team'])
+    expect(rename).toMatchObject({ path: 'team', refusal: expect.stringContaining('team') })
+    expect(remove).toMatchObject({ path: 'team', refusal: expect.stringContaining('team') })
+    expect(rename).not.toEqual(remove)
+    // A note inside it is an ordinary row.
+    expect(rowKeyPlan('F2', { kind: 'text', path: 'team/n.md' }, ['team'])).toHaveProperty('op')
+  })
+
+  it('is nothing for any other key, and for the empty space', () => {
+    expect(rowKeyPlan('Enter', { kind: 'text', path: 'n.md' }, [])).toBeNull()
+    expect(rowKeyPlan('Delete', { kind: 'root' }, [])).toBeNull()
   })
 })

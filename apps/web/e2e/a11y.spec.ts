@@ -185,6 +185,28 @@ test('the navigator with favourites, a row menu and a missing favourite is acces
   await expectAccessible(page, 'a favourite’s menu')
 })
 
+/**
+ * The navigator's one-folder list (navigation-shaping N8): the second view of
+ * Files, which no other scan switches to — at the top of the vault, inside a
+ * folder with its path line and a current note, and with a row's menu open.
+ */
+test('the navigator’s one-folder list is accessible', async ({ page }) => {
+  await openApp(page, 'a11y-folder-list')
+  await page.getByTestId('file-item:notes/welcome.md').click()
+  await page.getByTestId('files-view:list').click()
+  await expect(page.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
+  await expectAccessible(page, 'the one-folder list, top of the vault')
+
+  await page.getByTestId('list-folder:notes').click()
+  await expect(page.getByTestId('folder-list-path')).toBeVisible()
+  await expect(page.getByTestId('list-note:notes/welcome.md')).toHaveAttribute('aria-current', 'true')
+  await expectAccessible(page, 'the one-folder list, inside a folder')
+
+  await page.getByTestId('list-file:notes/img.png').click({ button: 'right' })
+  await expect(page.getByTestId('tree-context-menu')).toBeVisible()
+  await expectAccessible(page, 'the one-folder list, a row menu')
+})
+
 test('the tab-group chrome is accessible', async ({ page }) => {
   await openApp(page, 'a11y-groups')
   await page.getByTestId('file-item:notes/welcome.md').click()

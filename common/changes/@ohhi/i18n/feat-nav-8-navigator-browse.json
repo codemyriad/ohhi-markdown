@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "Internal: English text for the navigator's one-folder view (the Files header's switch, the list's target button and path line, the two commands). The outcome a person notices belongs to the app that renders it.",
+      "type": "none"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}

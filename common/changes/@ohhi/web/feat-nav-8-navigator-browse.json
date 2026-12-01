@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "The navigator's Files section can show one folder at a time instead of the tree: a switch in its header swaps the two, the list stays on the folder you left it on until you move it or press *Show the open note's folder*, and its rows have the tree's menu, a favourite star and a shared folder's marks. The view and the folder are remembered on the device. Two commands, without default keys: `nav.files-view` and `nav.files-note-folder`.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

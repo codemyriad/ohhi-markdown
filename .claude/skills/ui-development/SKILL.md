@@ -236,6 +236,20 @@ the point of refusal: `planDrop`'s reason renders on the hovered row
 tree's context menu (`Share…`, `Add a shared folder here…`, disabled-with-
 reason where mounts would nest) and the command palette — never in the header.
 
+**The navigator's Files section has two views (`navigation-shaping` N8)**: the
+tree (`FileTree.svelte`) and one folder at a time (`FolderList.svelte`, a
+plain `ul` of buttons over `folder-browse.ts`'s lister), behind a toggle pair
+the `Navigator` hands each header as a `switcher` snippet. What a row can do
+and say is shared, never copied: the menu, its keys and its ops are
+`lib/tree-menu.svelte.ts` (over `tree-model.ts` `menuOp` / `rowKeyPlan`), a
+shared folder's marks `MountMarks.svelte`, a note's `NoteMarks.svelte` (pill
+from `noteRowStatus`), the star `FavouriteStar.svelte`. The view and each
+vault's listed folder are the device's (`lib/navigator-view.svelte.ts` over
+`config.navigator`); the list never follows the focused note (D10). A folder
+ask (`layout.revealDir`, a `RevealAsk` stamped with its room and a kind) is
+answered once by the view on show and taken back: `show` moves the list,
+`created` does not. Switch the view only through `switchFilesView`.
+
 **Sharing and presence live where the thing is (sharing E1–E6; chrome U4's
 *This note* is dissolved)**: presence is drawn in place from
 `ui.presenceByPath` through the pure `lib/presence.ts` (on tree rows and mount

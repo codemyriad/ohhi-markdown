@@ -56,6 +56,7 @@
   import { renameStoredUsage } from './lib/folder-usage.js'
   import { recordNoteOpen } from './lib/note-opens.js'
   import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
+  import { filesView, switchFilesView } from './lib/navigator-view.svelte.js'
   import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
   import { installShellCommands, layoutFileSource } from './lib/shell-commands.js'
@@ -124,7 +125,8 @@
     try {
       await ws.addShareMount(join.link, join.dest)
       ws.flash({ level: 'info', text: $LL.web.join_page.landed({ dest: join.dest }) })
-      layout.revealDir = { path: join.dest }
+      // Made, not asked for: the tree shows it; the one-folder list stays where it is.
+      layout.askReveal(join.dest, 'created', ws.room)
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err)
       sharing.addShareOpen = { dir: '', link: join.link, dest: join.dest, error: reason }
@@ -242,6 +244,8 @@
       favourites.renamed(room, moves)
       // And a top folder's usage count goes with its new name (N5).
       renameStoredUsage(room, moves, realClock.now())
+      // And the folder the one-folder list is on (N8): it, or any folder above it.
+      filesView.renamed(room, moves)
     },
     userName: () => loadUser() ?? 'Anonymous',
     now: () => realClock.now(),
@@ -524,7 +528,7 @@
     now: () => realClock.now(),
     share: sharing,
     showHistory: () => layout.showSection('history'),
-    reveal: (path) => (layout.revealDir = { path }),
+    reveal: (path) => layout.askReveal(path, 'created'),
     index: () => (workspace ? nav.index : null),
     inlineTitle: () => layout.spec.editor?.inlineTitle ?? true,
   })
@@ -561,6 +565,14 @@
     },
     flash: (input) => workspace?.flash(input),
     favourites,
+    filesView: {
+      toggle: () => void switchFilesView(),
+      showFolder: (folder) => {
+        if (!workspace) return
+        filesView.setFolder(workspace.room, folder)
+        void switchFilesView('list')
+      },
+    },
     vaults: vaultSwitch,
     templates,
     help: { run: runHelp, menuMounted: () => help.menus > 0 },

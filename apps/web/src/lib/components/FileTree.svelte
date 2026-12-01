@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
-  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, KeyRound, LayoutGrid, ListFilter } from '@lucide/svelte'
+  import { tick, untrack, type Snippet } from 'svelte'
+  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, LayoutGrid, ListFilter } from '@lucide/svelte'
   import { melt } from '@melt-ui/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
-  import { pillStatus, type PillStatus, type SyncRecord } from '../sync-record.svelte.js'
+  import type { SyncRecord } from '../sync-record.svelte.js'
   import type { FileRow, MountInfo } from '../workspace.svelte.js'
   import {
     buildTree,
@@ -12,9 +12,7 @@
     filterRows,
     mountRoots,
     planDrop,
-    treeMenuItems,
     type TreeFilter,
-    type TreeMenuItem,
     type TreeMenuTarget,
     type TreeNode,
     type TreeOp,
@@ -30,14 +28,16 @@
     unfoldTo,
     type FoldState,
   } from '../tree-folds.js'
-  import { inRelayMount, mountRollup, rowStatus } from '../tree-status.js'
-  import { inQuietMount, mountHasRelay, mountTone } from '../share-status.js'
-  import { onlinePeers, presenceFor, stackFor, uniquePeers, type PresenceByPath } from '../presence.js'
+  import { createTreeMenu } from '../tree-menu.svelte.js'
+  import { mountRollups, noteRowStatus, rowMountRoots } from '../tree-status.js'
+  import { mountTone } from '../share-status.js'
+  import { presenceFor, type PresenceByPath } from '../presence.js'
   import DropdownMenu from '../ui/DropdownMenu.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import MenuItem from '../ui/MenuItem.svelte'
-  import PresenceChip from './PresenceChip.svelte'
-  import SyncPill from './SyncPill.svelte'
+  import ChangeTick from './ChangeTick.svelte'
+  import MountMarks from './MountMarks.svelte'
+  import NoteMarks from './NoteMarks.svelte'
   import TreeContextMenu from './TreeContextMenu.svelte'
 
   interface Props {
@@ -76,8 +76,13 @@
      * the row. The host re-reads it on its clock, so a tick ages out.
      */
     changed?: ReadonlySet<string>
-    /** A folder to expand, focus as the context and scroll to (a NEW object each time). */
+    /**
+     * A folder to expand, focus as the context and scroll to. An ask is
+     * answered once: the tree says so through `onRevealed`, and the host
+     * takes it back — a tree drawn again later does not replay it.
+     */
     reveal?: { path: string } | null
+    onRevealed?: () => void
     /**
      * Whether a path is one of the person's favourites (`navigation-shaping`
      * N3). Given, a note's and a folder's menu offer to add or remove it;
@@ -91,6 +96,12 @@
      * folder*. Both ask the host with a `browse` op. Absent: neither.
      */
     browse?: boolean
+    /**
+     * Drawn at the end of the header: the navigator's switch between this
+     * tree and its one-folder list (`navigation-shaping` N8). The host's,
+     * since the choice is — the tree only gives it a place.
+     */
+    switcher?: Snippet
     /**
      * Open a note. `background` = Mod+click, the browser gesture for "a tab,
      * but stay here" (tab-groups B5).
@@ -117,8 +128,10 @@
     presence = {},
     changed = new Set<string>(),
     reveal = null,
+    onRevealed,
     isFavourite,
     browse = false,
+    switcher,
     onSelect,
     onOp,
     onNotice,
@@ -127,28 +140,17 @@
   let host = $state<HTMLElement>()
 
   const t = $derived($LL.web.tree)
-  const m = $derived($LL.web.mounts)
   const FILTER_VALUES: TreeFilter[] = ['all', 'local', 'shared']
   let filter = $state<TreeFilter>('all')
 
   const mountByPath = $derived(new Map(mounts.map((mo) => [mo.path, mo])))
-  /**
-   * Two lists on purpose. The provenance filter counts EVERY mount — a
-   * needs-token mount's files are shared, not local (spike S10 Q2) — while
-   * only a mount with a relay may carry a pill or feed a rollup.
-   */
-  const relayPaths = $derived(mounts.filter(mountHasRelay).map((mo) => mo.path))
   /** The rows the provenance filter lets through. */
   const filteredRows = (): FileRow[] => filterRows(files, filter, mounts, rootShared) as FileRow[]
   const tree = $derived(buildTree(filteredRows()))
   /** Per RELAY-attached mount root: the worst of its docs + its folder doc (Fork 3 B1). */
-  const rollups = $derived(
-    new Map(
-      mounts
-        .filter(mountHasRelay)
-        .map((mo) => [mo.path, mountRollup(files, records, mo.path, mo.room)])
-    )
-  )
+  const rollups = $derived(mountRollups(files, records, mounts))
+  /** The mount roots a note row's pill is decided against, sorted out once for every row. */
+  const rowRoots = $derived(rowMountRoots(mounts))
   /**
    * Which folders are folded (`tree-folds.ts`): one immutable state, replaced
    * through `setFolds` so every change is also written for this vault.
@@ -194,16 +196,13 @@
   /** Where New note / New folder create. */
   const targetDir = $derived(contextDir !== null ? contextDir : containingDir(selected, 'text'))
 
-  /** The pill a file row shows, if any: quiet when good, loud when not (Fork 3 B2/B4). */
-  function statusFor(node: TreeNode): PillStatus | null {
-    const rec = records[node.guid]
-    if (!rec) return null
-    // Inside a mount with no relay there is nothing to be in sync with: those
-    // records never connect, and an offline dot would blame the network for a
-    // missing key (spike S10 Q2, golden rule 4).
-    if (inQuietMount(node.path, mounts)) return null
-    return rowStatus(pillStatus(rec), inRelayMount(node.path, relayPaths, rootShared))
-  }
+  /**
+   * The pill a file row shows, if any: quiet when good, loud when not (Fork 3
+   * B2/B4). The provenance filter counts EVERY mount — a needs-token mount's
+   * files are shared, not local (spike S10 Q2) — while only a mount with a
+   * relay may carry a pill or feed a rollup; `noteRowStatus` holds that rule.
+   */
+  const statusFor = (node: TreeNode) => noteRowStatus(records[node.guid], node.path, rowRoots, rootShared)
 
   /** One click folds or unfolds a folder, and makes it where New note creates (N1). */
   function clickDir(node: TreeNode): void {
@@ -253,6 +252,7 @@
     })
     contextDir = path
     scrollToRow(`dir-item:${path}`)
+    untrack(() => onRevealed?.())
   })
 
   /**
@@ -279,142 +279,18 @@
 
   // ---- context menu ----
 
-  interface MenuState {
-    x: number
-    y: number
-    label: string
-    target: TreeMenuTarget
-    items: TreeMenuItem[]
-  }
-  let menu = $state<MenuState | null>(null)
-  /** The row that opened the menu — focus goes back to it on close. */
-  let menuOrigin: HTMLElement | null = null
-
-  function labelFor(target: TreeMenuTarget): string {
-    return target.kind === 'root' ? t.root_actions() : t.actions_for({ path: target.path })
-  }
-
-  function openMenu(e: Event, target: TreeMenuTarget, at?: { x: number; y: number }): void {
-    e.preventDefault()
-    e.stopPropagation()
-    const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
-    let point = at
-    if (!point && e instanceof MouseEvent && (e.clientX || e.clientY)) {
-      point = { x: e.clientX, y: e.clientY }
-    }
-    if (!point) {
-      // Keyboard invocation: hang the menu off the row's bottom-left corner.
-      const r = el?.getBoundingClientRect()
-      point = { x: r ? r.left + 8 : 24, y: r ? r.bottom : 24 }
-    }
-    menuOrigin = el
-    // Right-click focuses nothing on its own in Chromium, so take focus here:
-    // the menu restores focus to this element when it closes.
-    el?.focus?.()
-    menu = {
-      ...point,
-      label: labelFor(target),
-      target,
-      items: treeMenuItems(target, {
-        mounts,
-        rootShared,
-        ...(isFavourite && target.kind !== 'root' ? { favourite: isFavourite(target.path) } : {}),
-        browse,
-      }),
-    }
-  }
-
   /**
-   * Row keys: Shift+F10 / Menu open the same menu; F2 renames and Delete
-   * deletes (through the same dialogs the menu uses) — chrome U3.
+   * The menu, its keys and the op each item asks for are `tree-menu.svelte.ts`'s:
+   * the navigator's one-folder list draws the same one over the same model.
    */
-  function rowKey(e: KeyboardEvent, target: TreeMenuTarget): void {
-    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-      openMenu(e, target)
-      return
-    }
-    if (target.kind === 'root') return
-    // F2 / Delete bypass the menu, so they need the menu's refusal: a mount
-    // root is owned by another mount session and cannot be renamed or deleted
-    // from the tree. The reason is spoken, not swallowed.
-    if (mountByPath.has(target.path) && (e.key === 'F2' || e.key === 'Delete')) {
-      e.preventDefault()
-      onNotice(
-        'warn',
-        e.key === 'F2'
-          ? m.reason.mount_root_rename({ path: target.path })
-          : m.reason.mount_root_delete({ path: target.path }),
-        target.path
-      )
-      return
-    }
-    if (e.key === 'F2') {
-      e.preventDefault()
-      onOp({ type: 'rename', path: target.path, kind: target.kind })
-    } else if (e.key === 'Delete') {
-      e.preventDefault()
-      onOp({ type: 'delete', path: target.path, kind: target.kind })
-    }
-  }
-
-  function closeMenu(): void {
-    menu = null
-    menuOrigin?.focus()
-    menuOrigin = null
-  }
-
-  function runMenu(item: TreeMenuItem): void {
-    const target = menu?.target
-    closeMenu()
-    if (!target) return
-    const path = target.kind === 'root' ? '' : target.path
-    switch (item.action) {
-      case 'new-file':
-        onOp({ type: 'new-file', dir: path })
-        break
-      case 'new-folder':
-        onOp({ type: 'new-folder', dir: path })
-        break
-      case 'new-collection':
-        onOp({ type: 'new-collection', dir: path })
-        break
-      case 'add-share':
-        onOp({ type: 'add-share', dir: path })
-        break
-      case 'add-link':
-        onOp({ type: 'add-link', path })
-        break
-      case 'history':
-        onOp({ type: 'history', path })
-        break
-      case 'rename':
-      case 'move':
-      case 'delete':
-        if (target.kind !== 'root') onOp({ type: item.action, path, kind: target.kind })
-        break
-      // Sharing and managing an existing share are one dialog, keyed on
-      // whether the folder already is a mount root.
-      case 'share':
-      case 'manage':
-        onOp({ type: 'share-folder', path })
-        break
-      case 'unshare':
-        onOp({ type: 'unshare', path })
-        break
-      case 'unmount':
-        onOp({ type: 'unmount', path })
-        break
-      case 'favourite-add':
-      case 'favourite-remove':
-        if (target.kind === 'dir' || target.kind === 'text') {
-          onOp({ type: 'favourite', path, kind: target.kind, on: item.action === 'favourite-add' })
-        }
-        break
-      case 'browse':
-        onOp({ type: 'browse', path })
-        break
-    }
-  }
+  const menu = createTreeMenu({
+    mounts: () => mounts,
+    rootShared: () => rootShared,
+    isFavourite: () => isFavourite,
+    browse: () => browse,
+    onOp: (op) => onOp(op),
+    onNotice: (level, text, path) => onNotice(level, text, path),
+  })
 
   // ---- drag-and-drop arrange ----
 
@@ -514,8 +390,11 @@
   ondragleave={treeLeave}
 >
   <!-- The toolbar stays put: the TREE scrolls, not the nav (P3). -->
-  <div class="flex shrink-0 items-center gap-0.5 border-b border-base-300 bg-base-100 px-2 py-1">
-    <h2 class="mr-auto pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+  <!-- The heading keeps its width on the first line; in a narrow column, or
+       under a finger's larger controls, the controls wrap under it. -->
+  <div class="flex shrink-0 flex-wrap items-center gap-x-1 border-b border-base-300 bg-base-100 px-2 py-1">
+    <h2 data-testid="files-heading" class="shrink-0 pl-1 text-xs font-semibold tracking-wide text-base-content/70 uppercase">{t.files()}</h2>
+    <div data-testid="files-controls" class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-0.5">
     <IconButton
       label={targetDir ? t.new_note_in({ dir: targetDir }) : t.new_note()}
       icon={FilePlus}
@@ -568,6 +447,8 @@
         {/each}
       {/snippet}
     </DropdownMenu>
+    {@render switcher?.()}
+    </div>
   </div>
 
   {#snippet nodeView(node: TreeNode, depth: number)}
@@ -596,8 +477,8 @@
           data-testid="dir-item:{node.path}"
           draggable="true"
           onclick={() => clickDir(node)}
-          oncontextmenu={(e) => openMenu(e, target)}
-          onkeydown={(e) => rowKey(e, target)}
+          oncontextmenu={(e) => menu.open(e, target)}
+          onkeydown={(e) => menu.key(e, target)}
           ondragstart={(e) => dragStart(e, node.path, false)}
           ondragend={dragEnd}
           ondragover={(e) => dragOver(e, node.path)}
@@ -618,7 +499,7 @@
             {#if folded}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
           </span>
           <span class="truncate font-medium">{node.name}</span>
-          {#if changed.has(node.path)}{@render changeTick(node.path)}{/if}
+          {#if changed.has(node.path)}<ChangeTick path={node.path} />{/if}
           {#if refusal?.dir === node.path}
             <span
               data-testid="drop-refusal"
@@ -627,53 +508,14 @@
               {refusal.reason}
             </span>
           {:else if mount}
-            {@const tone = mountTone(mount.provenance, mount.foreign)}
-            {@const state = mount.status ?? 'active'}
-            {@const whose = tone === 'yours' ? t.shared_by_you() : t.shared_with_you()}
-            <span class="ml-auto flex shrink-0 items-center gap-1.5">
-              {#if state === 'active'}
-                <!-- One chip for the folder's people (P7): whoever is in a
-                     note under it or online in its room — the `👥 N` badge's
-                     count, now with faces. Whose share it is stays in words
-                     for assistive tech; the extent line carries the tint. -->
-                <PresenceChip
-                  peers={uniquePeers([...stackFor(presence, mount).all, ...onlinePeers({ [mount.room]: presenceByRoom[mount.room] ?? [] }, self)])}
-                  testid="mount-presence:{node.path}"
-                />
-                <SyncPill
-                  status={rollups.get(node.path) ?? 'offline'}
-                  testid="sync-pill:{node.path}"
-                />
-                <span data-testid="mount-badge:{node.path}" data-state="active" class="sr-only">{whose}</span>
-              {:else if state === 'needs-token'}
-                <!-- No pill, by design: this mount has no relay to be in sync
-                     with, so it is not offline — this device has no key for it
-                     (spike S10 Q2). Provenance-tinted like the badge it
-                     replaces, with its own icon so the two never read alike. -->
-                <span
-                  data-testid="mount-badge:{node.path}"
-                  data-state="needs-token"
-                  title={m.link_needed_title()}
-                  class="inline-flex items-center gap-0.5 rounded border border-dashed px-1 py-0.5 text-[10px] font-medium text-base-content
-                    {tone === 'yours' ? 'border-primary bg-primary/10' : 'border-secondary bg-secondary/10'}"
-                >
-                  <KeyRound size={12} aria-hidden="true" />
-                  <span aria-hidden="true">{m.link_needed()}</span>
-                  <span class="sr-only">{m.link_needed_sr()}</span>
-                </span>
-              {:else}
-                <!-- Transient, and quiet with it: the adopt/absorb machines
-                     finish on their own and there is nothing to act on. -->
-                <span
-                  data-testid="mount-badge:{node.path}"
-                  data-state={state}
-                  title={state === 'adopting' ? m.attaching_title() : m.folding_back_title()}
-                  class="inline-flex items-center gap-0.5 rounded border border-base-300 px-1 py-0.5 text-[10px] text-base-content/70 italic"
-                >
-                  {state === 'adopting' ? m.attaching() : m.folding_back()}
-                </span>
-              {/if}
-            </span>
+            <MountMarks
+              {mount}
+              status={rollups.get(node.path)}
+              {presence}
+              {presenceByRoom}
+              {self}
+              class="ml-auto"
+            />
           {:else if browse}
             <!-- The pointer's short way to the folder browser (`navigation-shaping`
                  N5), shown while the row is under it. Not a control of its own:
@@ -709,8 +551,8 @@
           data-testid="file-item:{node.path}"
           draggable="true"
           onclick={(e) => clickFile(node.path, e)}
-          oncontextmenu={(e) => openMenu(e, target)}
-          onkeydown={(e) => rowKey(e, target)}
+          oncontextmenu={(e) => menu.open(e, target)}
+          onkeydown={(e) => menu.key(e, target)}
           ondragstart={(e) => dragStart(e, node.path, true)}
           ondragend={dragEnd}
           ondragover={(e) => dragOver(e, containingDir(node.path, 'text'))}
@@ -723,13 +565,12 @@
             : 'text-base-content hover:bg-base-200'}"
         >
           <span class="truncate">{node.name}</span>
-          <span class="flex shrink-0 items-center gap-1.5">
-            {#if changed.has(node.path)}{@render changeTick(node.path)}{/if}
-            <PresenceChip peers={presenceFor(presence, node.path)} testid="tree-presence:{node.path}" />
-            {#if status}
-              <SyncPill {status} testid="sync-pill:{node.path}" />
-            {/if}
-          </span>
+          <NoteMarks
+            path={node.path}
+            changed={changed.has(node.path)}
+            peers={presenceFor(presence, node.path)}
+            {status}
+          />
         </button>
       {:else}
         <!-- Binaries are excluded from sync; the pill never claims them (D2f).
@@ -741,8 +582,8 @@
           tabindex="0"
           data-testid="file-item:{node.path}"
           draggable="true"
-          oncontextmenu={(e) => openMenu(e, target)}
-          onkeydown={(e) => rowKey(e, target)}
+          oncontextmenu={(e) => menu.open(e, target)}
+          onkeydown={(e) => menu.key(e, target)}
           ondragstart={(e) => dragStart(e, node.path, false)}
           ondragend={dragEnd}
           ondragover={(e) => dragOver(e, containingDir(node.path, 'binary'))}
@@ -773,7 +614,7 @@
     aria-label={t.root_label()}
     data-testid="tree-root"
     onclick={clickRoot}
-    oncontextmenu={(e) => openMenu(e, { kind: 'root' })}
+    oncontextmenu={(e) => menu.open(e, { kind: 'root' })}
     ondragover={(e) => dragOver(e, '')}
     ondrop={(e) => drop(e, '')}
     class="min-h-0 flex-1 overflow-y-auto pt-1 pb-8 {dropDir === ''
@@ -786,22 +627,13 @@
   </ul>
 </nav>
 
-{#if menu}
+{#if menu.current}
   <TreeContextMenu
-    x={menu.x}
-    y={menu.y}
-    label={menu.label}
-    items={menu.items}
-    onPick={runMenu}
-    onClose={closeMenu}
+    x={menu.current.x}
+    y={menu.current.y}
+    label={menu.current.label}
+    items={menu.current.items}
+    onPick={menu.run}
+    onClose={menu.close}
   />
 {/if}
-
-{#snippet changeTick(path: string)}
-  <!-- sharing E3: changed by someone else lately. A neutral dot — never a
-       sync colour, which is the pill's alone (golden rule 4). -->
-  <span data-testid="change-tick:{path}" title={$LL.web.shared.tick()} class="relative inline-flex shrink-0">
-    <span aria-hidden="true" class="size-1.5 rounded-full bg-base-content/70"></span>
-    <span class="sr-only">{$LL.web.shared.tick()}</span>
-  </span>
-{/snippet}

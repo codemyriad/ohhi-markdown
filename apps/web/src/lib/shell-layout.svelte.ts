@@ -45,6 +45,20 @@ import { isForeignChange, type Flash, type NoticeInput } from './notices.js'
 import { announceReload, reloadedFile, type ReloadSide } from './resource-reload.js'
 import { toast as showToast, type ToastData } from './ui/toaster.js'
 
+/**
+ * A folder the navigator is asked about, once. `show`: someone asked to see
+ * that folder (a favourite folder's row, the toolbar path) — the tree unfolds
+ * to it and the one-folder list goes to it. `created`: it was just made (New
+ * folder, a share joined into the vault) — the tree shows it as before; the
+ * list stays where it is, on the folder it was made in. `room` is the vault
+ * the ask was made in: no other vault answers it.
+ */
+export interface RevealAsk {
+  path: string
+  room: string | null
+  kind: 'show' | 'created'
+}
+
 /** What the layout needs from the rest of the shell. */
 export interface LayoutHost {
   /** True while the workspace (not the manager or the connecting view) is showing. */
@@ -194,8 +208,14 @@ export interface ShellLayout {
   railOpen: boolean
   /** The dock's active tab — the same tab in the floating panel and the column. */
   railTab: RailSectionId
-  /** A folder the breadcrumb (or a new-folder confirm) asked the navigator to show; new object per ask. */
-  revealDir: { path: string } | null
+  /**
+   * The folder ask waiting for the navigator, or null. Whoever answers it
+   * sets it back to null, so it is answered once; it reads as null while it
+   * is not the open vault's, and is dropped when the vault changes.
+   */
+  revealDir: RevealAsk | null
+  /** Ask the navigator about a folder of the open vault (or of `room`, for a vault still opening). */
+  askReveal(path: string, kind: RevealAsk['kind'], room?: string): void
   readonly linksVisible: boolean
   /**
    * The notification drawer (quiet-shell F13) is open. While it is, the log
@@ -339,7 +359,7 @@ export function createShellLayout(host: LayoutHost): ShellLayout {
   let treeWidth = $state(saved.treeWidth)
   let railOpen = $state(kept && keptRail === nowRail ? kept.railOpen : spec.regions.rail === 'column')
   let railTab = $state<RailSectionId>('links')
-  let revealDir = $state<{ path: string } | null>(null)
+  let revealDir = $state<RevealAsk | null>(null)
   /** Focus mode: session-only, starts off on every boot (never persisted). */
   let focus = $state(false)
   const keeps = (region: RegionId): boolean => !focus || spec.focus.keep.includes(region)
@@ -484,7 +504,14 @@ export function createShellLayout(host: LayoutHost): ShellLayout {
   $effect(() => {
     const room = host.room?.() ?? null
     seenAt = room === null ? null : drawerSeenAt(room)
+    // An ask belongs to the vault it was made in: it does not wait for that vault to come back.
+    untrack(() => {
+      if (revealDir && revealDir.room !== room) revealDir = null
+    })
   })
+  const askReveal = (path: string, kind: RevealAsk['kind'], room?: string): void => {
+    revealDir = { path, room: room ?? host.room?.() ?? null, kind }
+  }
   // Errors, warnings and changes by someone else (`isForeignChange`, the
   // drawer list's own test) since it was last opened; a vault never opened
   // here counts from the session's start, so old history never badges.
@@ -648,8 +675,9 @@ export function createShellLayout(host: LayoutHost): ShellLayout {
       railTab = next
     },
     get revealDir() {
-      return revealDir
+      return revealDir && revealDir.room === (host.room?.() ?? null) ? revealDir : null
     },
+    askReveal,
     set revealDir(next) {
       revealDir = next
     },
@@ -673,7 +701,7 @@ export function createShellLayout(host: LayoutHost): ShellLayout {
     revealInTree(dir) {
       reveal('navigator')
       treeOpen = true
-      revealDir = { path: dir }
+      askReveal(dir, 'show')
     },
     showSection(id) {
       reveal('rail')

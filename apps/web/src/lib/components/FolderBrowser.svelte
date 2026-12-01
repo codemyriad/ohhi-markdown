@@ -17,7 +17,7 @@
    * app knows without asking: a folder's name and how many notes are under
    * it, a file's name.
    */
-  import { ArrowUp, File, FileText, Folder, LayoutGrid, List, Star, Table2 } from '@lucide/svelte'
+  import { ArrowUp, File, FileText, Folder, LayoutGrid, List, Table2 } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { untrack } from 'svelte'
   import { browsePref } from '../browse-layout.svelte.js'
@@ -27,6 +27,7 @@
   import { buildTree } from '../tree-model.js'
   import IconButton from '../ui/IconButton.svelte'
   import { getViewShell, type ViewProps } from '../views.js'
+  import FavouriteStar from './FavouriteStar.svelte'
 
   let { workspace, tab }: ViewProps = $props()
 
@@ -92,28 +93,16 @@
   const sectionHeading = 'm-0 mb-2 text-xs font-medium text-base-content/70'
 </script>
 
-<!--
-  A folder's or a note's star: in the favourites or not, and one press changes
-  it. A control beside the card's own button, never inside it. Shown while the
-  card is under the pointer or holds the focus, always once it is on, and
-  always where the pointer is a finger (nothing hovers there).
--->
+<!-- A folder's or a note's star (`FavouriteStar`), in the card's corner or at the row's end. -->
 {#snippet star(path: string, kind: FavouriteKind, name: string)}
   {#if favourites}
-    {@const on = favourites.has(path)}
-    <span
-      class="absolute {grid ? 'top-1.5 right-1.5' : 'top-1/2 right-1 -translate-y-1/2'} transition-opacity
-        {on ? '' : 'opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100'}"
-    >
-      <IconButton
-        label={on ? $LL.web.favourites.remove_named({ name }) : $LL.web.favourites.add_named({ name })}
-        icon={Star}
-        iconClass={on ? 'fill-current' : ''}
-        pressed={on}
-        testid="browse-favourite:{path}"
-        onclick={() => favourites.toggle({ path, kind })}
-      />
-    </span>
+    <FavouriteStar
+      {name}
+      on={favourites.has(path)}
+      testid="browse-favourite:{path}"
+      onToggle={() => favourites.toggle({ path, kind })}
+      class="absolute {grid ? 'top-1.5 right-1.5' : 'top-1/2 right-1 -translate-y-1/2'}"
+    />
   {/if}
 {/snippet}
 

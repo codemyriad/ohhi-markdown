@@ -424,6 +424,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.desktop-download`
 - `app.clear-notifications`
 - `favourite.toggle`
+- `nav.files-view`
+- `nav.files-note-folder`
 - `vault.switch`
 - `vault.last`
 - `help.menu`
@@ -645,6 +647,12 @@ adding a tab. Its commands are `nav.browse-vault`
 a browser, the folder around it). Neither has a default key. A layout that
 offers `browse` also gets its other doors: a folder's *Browse this folder* and
 the *Browse* button in the file tree, and the folder shelf on Home.
+
+The navigator's Files section has two views of its own, which are not view
+tabs and are in no layout's `views`: the tree, and a list of one folder at a
+time. `nav.files-view` switches between them and `nav.files-note-folder`
+shows the open note's folder in the list; neither has a default key. Which
+view is on show is the device's choice, not a layout field.
 
 Home is not a view and is in no layout's `views`: it is what a tab with no
 note in it shows — a new tab, and a pane in which nothing is open. `nav.home`

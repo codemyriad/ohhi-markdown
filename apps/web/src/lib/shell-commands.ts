@@ -102,6 +102,14 @@ export interface ShellCommandDeps {
    */
   favourites?: Pick<Favourites, 'toggle'>
   /**
+   * The navigator's Files section (`navigation-shaping` N8): `nav.files-view`
+   * switches it between the tree and the one-folder list, and
+   * `nav.files-note-folder` puts that list on a folder, switching to it if
+   * the tree was on show. Both run what the navigator's own controls run.
+   * Absent → no commands.
+   */
+  filesView?: { toggle(): void; showFolder(folder: string): void }
+  /**
    * Switching vault (`navigation-shaping` N7): `vault.switch` opens the
    * picker, `vault.last` goes back to the previously open vault, and a
    * provider adds one `vault.open:<room>` per registered vault. All of
@@ -338,6 +346,38 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
         if (path) favourites.toggle({ path, kind: 'note' })
       },
     })
+  }
+  // The navigator's Files section (navigation-shaping N8): its switch, and
+  // the list's target button — the one thing that moves the list to the open
+  // note (D10). Each opens the navigator first: a view switched out of sight
+  // would read as nothing happening. No default keys.
+  const filesView = deps.filesView
+  if (filesView) {
+    const t = getLL().web
+    registry.register(
+      {
+        id: 'nav.files-view',
+        title: t.tree.commands.files_view(),
+        group: t.commands.groups.navigate(),
+        when: () => hasVault(),
+        run: () => {
+          layout.treeOpen = true
+          filesView.toggle()
+        },
+      },
+      {
+        id: 'nav.files-note-folder',
+        title: t.tree.commands.note_folder(),
+        group: t.commands.groups.navigate(),
+        when: () => hasVault() && deps.selectedPath() != null,
+        run: () => {
+          const path = deps.selectedPath()
+          if (!path) return
+          layout.treeOpen = true
+          filesView.showFolder(splitPath(path).folder)
+        },
+      }
+    )
   }
   // Switching vault (navigation-shaping N7). No default keys: there is no
   // free conventional chord (the one editors use for "open recent", `Ctrl+R`,

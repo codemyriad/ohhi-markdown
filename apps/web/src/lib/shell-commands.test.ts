@@ -431,6 +431,58 @@ describe('favourite.toggle (navigation-shaping N3)', () => {
   })
 })
 
+describe('the Files view commands (navigation-shaping N8)', () => {
+  const files = (over: Partial<ShellCommandDeps> = {}) => {
+    const filesView = { toggle: vi.fn(), showFolder: vi.fn() }
+    const layout = { treeOpen: false, railOpen: false, spec: PRESETS.default }
+    return { ...setup({ filesView, layout, ...over }), filesView, layout }
+  }
+
+  it('nav.files-view switches the view with the navigator open, and has no default key', () => {
+    const { registry, filesView, layout } = files()
+    const row = registry.get('nav.files-view')!
+    expect(row.title).toBe(getLL().web.tree.commands.files_view())
+    expect(row.group).toBe(registry.get('nav.home')!.group)
+    expect(registry.binding('nav.files-view')).toBe('')
+
+    void row.run()
+    expect(filesView.toggle).toHaveBeenCalledExactlyOnceWith()
+    expect(layout.treeOpen).toBe(true)
+  })
+
+  it('nav.files-note-folder puts the list on the focused note’s folder, the top for a note at the top', () => {
+    const { registry, state, filesView, layout } = files()
+    const row = registry.get('nav.files-note-folder')!
+    expect(row.title).toBe(getLL().web.tree.commands.note_folder())
+    expect(registry.binding('nav.files-note-folder')).toBe('')
+
+    state.selected = 'Projects/Plans/Draft.md'
+    void row.run()
+    expect(filesView.showFolder).toHaveBeenLastCalledWith('Projects/Plans')
+    expect(layout.treeOpen).toBe(true)
+    state.selected = 'Welcome.md'
+    void row.run()
+    expect(filesView.showFolder).toHaveBeenLastCalledWith('')
+  })
+
+  it('the second is offered only over a note, neither with no vault open, and neither without the host', () => {
+    const { registry, state, filesView } = files()
+    state.selected = null
+    expect(registry.get('nav.files-note-folder')!.when!()).toBe(false)
+    void registry.get('nav.files-note-folder')!.run()
+    expect(filesView.showFolder).not.toHaveBeenCalled()
+    expect(registry.get('nav.files-view')!.when!()).toBe(true)
+
+    const closed = files({ hasWorkspace: () => false })
+    expect(closed.registry.get('nav.files-view')!.when!()).toBe(false)
+    expect(closed.registry.get('nav.files-note-folder')!.when!()).toBe(false)
+
+    const bare = setup()
+    expect(bare.registry.get('nav.files-view')).toBeUndefined()
+    expect(bare.registry.get('nav.files-note-folder')).toBeUndefined()
+  })
+})
+
 describe('templates (quiet-shell F11)', () => {
   it('template.insert opens the template picker; each file is a palette row, not a binding', () => {
     const rows = [cmd('template:meeting'), cmd('template:daily')]

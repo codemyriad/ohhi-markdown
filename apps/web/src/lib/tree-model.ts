@@ -377,6 +377,63 @@ export function treeMenuItems(
   return items
 }
 
+/**
+ * The op a picked menu item asks the host for, or null when the item has
+ * none for this target. One mapping for every surface that draws the menu —
+ * the tree and the navigator's one-folder list (`navigation-shaping` N8) —
+ * so a row means the same thing wherever it is drawn.
+ */
+export function menuOp(action: TreeMenuAction, target: TreeMenuTarget): TreeOp | null {
+  const path = target.kind === 'root' ? '' : target.path
+  switch (action) {
+    case 'new-file':
+    case 'new-folder':
+    case 'new-collection':
+    case 'add-share':
+      return { type: action, dir: path }
+    case 'add-link':
+    case 'history':
+    case 'unshare':
+    case 'unmount':
+    case 'browse':
+      return { type: action, path }
+    case 'rename':
+    case 'move':
+    case 'delete':
+      return target.kind === 'root' ? null : { type: action, path, kind: target.kind }
+    // Sharing and managing an existing share are one dialog, keyed on
+    // whether the folder already is a mount root.
+    case 'share':
+    case 'manage':
+      return { type: 'share-folder', path }
+    case 'favourite-add':
+    case 'favourite-remove':
+      return target.kind === 'dir' || target.kind === 'text'
+        ? { type: 'favourite', path, kind: target.kind, on: action === 'favourite-add' }
+        : null
+  }
+}
+
+/** What a key on a row asks for: an op, a refusal to say aloud, or nothing. */
+export type RowKeyPlan = { op: TreeOp } | { refusal: string; path: string } | null
+
+/**
+ * F2 renames and Delete deletes, through the dialogs the menu uses (chrome
+ * U3). They bypass the menu, so they need the menu's refusal: a mount root
+ * is owned by another mount session and cannot be renamed or deleted from a
+ * row. The reason is returned to be spoken, not swallowed.
+ */
+export function rowKeyPlan(key: string, target: TreeMenuTarget, mountRootPaths: Iterable<string>): RowKeyPlan {
+  if (target.kind === 'root' || (key !== 'F2' && key !== 'Delete')) return null
+  const { path, kind } = target
+  for (const root of mountRootPaths) {
+    if (root !== path) continue
+    const reason = getLL().web.mounts.reason
+    return { refusal: key === 'F2' ? reason.mount_root_rename({ path }) : reason.mount_root_delete({ path }), path }
+  }
+  return { op: { type: key === 'F2' ? 'rename' : 'delete', path, kind } }
+}
+
 // ---- drag-and-drop arrange (2026-09-07) ----
 
 /** Where a drag may land, and why it may not. */
