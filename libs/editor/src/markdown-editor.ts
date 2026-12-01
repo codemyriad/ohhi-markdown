@@ -112,6 +112,21 @@ function modeExtensions(mode: ViewMode): Extension[] {
   return ext
 }
 
+/**
+ * The scroller's bottom padding, as a scroll margin. A host pads
+ * `.cm-scroller` at the bottom so the last line can scroll clear of what
+ * floats over the editor (the web shell's format bar), but CM6 keeps the caret
+ * in view against the scroller's whole box, padding included — so the line
+ * being typed could sit behind the bar. As a margin, the caret is kept above
+ * it. Read on every measure, so it follows the padding as the bar comes and
+ * goes; one computed-style read, during CM6's measure phase, when layout is
+ * being read anyway. Nothing when there is no padding.
+ */
+export function scrollerPaddingMargin(view: EditorView): { bottom: number } | null {
+  const bottom = Number.parseFloat(getComputedStyle(view.scrollDOM).paddingBottom)
+  return bottom > 0 ? { bottom } : null
+}
+
 export interface MarkdownEditorOptions {
   doc: EngineDoc
   awareness: Awareness | null
@@ -271,6 +286,7 @@ export function createMarkdownEditor(
     // selection (E2).
     proseEditing(),
     EditorView.lineWrapping,
+    EditorView.scrollMargins.of(scrollerPaddingMargin),
     // CM6 renders the content as role="textbox"; without a name it is an
     // unlabelled input to assistive tech (and to the axe gate).
     EditorView.contentAttributes.of({ 'aria-label': 'Note text' }),

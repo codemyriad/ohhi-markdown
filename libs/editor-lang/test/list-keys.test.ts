@@ -146,3 +146,94 @@ describe('Tab off a list line (insertIndent)', () => {
     expect(insertIndent(view as unknown as EditorView)).toBe(false)
   })
 })
+
+/**
+ * Tab and Shift+Tab renumber ordered items in the same transaction: an item
+ * moved into a nested list is numbered for where it lands, and the list it
+ * left closes the gap. `‸` marks the caret; `‹…›` a selection.
+ */
+describe('Tab and Shift+Tab renumber an ordered list', () => {
+  function marked(text: string): { doc: string; at: number | { anchor: number; head: number } } {
+    const open = text.indexOf('‹')
+    if (open >= 0) {
+      const doc = text.replace('‹', '').replace('›', '')
+      return { doc, at: { anchor: open, head: text.indexOf('›') - 1 } }
+    }
+    return { doc: text.replace('‸', ''), at: text.indexOf('‸') }
+  }
+  function press(text: string, cmd = indentListItem) {
+    const { doc, at } = marked(text)
+    let current = makeState(doc, { at, extensions: editor })
+    const start = current
+    const transactions: ReturnType<EditorState['update']>[] = []
+    const view = {
+      get state() {
+        return current
+      },
+      dispatch(spec: TransactionSpec) {
+        const tr = current.update(spec)
+        transactions.push(tr)
+        current = tr.state
+      },
+    } as unknown as EditorView
+    cmd(view)
+    const out = current.doc.toString()
+    const head = current.selection.main.head
+    return { out: current.selection.main.empty ? out.slice(0, head) + '‸' + out.slice(head) : out, transactions, start, end: current }
+  }
+  const tab = (text: string) => press(text).out
+  const untab = (text: string) => press(text, outdentListItem).out
+
+  it('an indented item starts its nested list at 1, and the rest close the gap', () => {
+    expect(tab('1. one\n2. two\n3. sub‸\n4. four')).toBe('1. one\n2. two\n\t1. sub‸\n3. four')
+  })
+
+  it('an item tabbed under a nested list continues its numbers', () => {
+    expect(tab('1. a\n\t1. x\n2. y‸\n3. b')).toBe('1. a\n\t1. x\n\t2. y‸\n2. b')
+  })
+
+  it('outdent puts it back in sequence', () => {
+    expect(untab('1. one\n2. two\n\t1. sub‸\n3. four')).toBe('1. one\n2. two\n3. sub‸\n4. four')
+    expect(untab('1. a\n\t1. b\n\t2. c‸\n\t3. d\n2. e')).toBe('1. a\n\t1. b\n2. c‸\n\t1. d\n3. e')
+  })
+
+  it('a multi-line selection moves and numbers every line', () => {
+    const r = press('1. a\n2. b\n‹3. c\n4. d›\n5. e')
+    expect(r.end.doc.toString()).toBe('1. a\n2. b\n\t1. c\n\t2. d\n3. e')
+    expect(r.end.sliceDoc(r.end.selection.main.from, r.end.selection.main.to)).toBe('1. c\n\t2. d')
+  })
+
+  it('leaves a list that is not in sequence as its author wrote it', () => {
+    expect(tab('1. a\n1. b\n1. c‸\n1. d')).toBe('1. a\n1. b\n\t1. c‸\n1. d')
+    expect(tab('1. a\n3. b‸\n7. c')).toBe('1. a\n\t1. b‸\n7. c')
+  })
+
+  it('keeps the number a list starts at', () => {
+    expect(tab('5. a\n6. b‸\n7. c')).toBe('5. a\n\t1. b‸\n6. c')
+    expect(untab('5. a\n\t1. b‸\n6. c')).toBe('5. a\n6. b‸\n7. c')
+  })
+
+  it('a number that gains or loses a digit keeps the caret in the text', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `${i + 1}. i${i + 1}`).join('\n')
+    expect(untab(`${nine}\n\t1. x‸\n10. j`)).toBe(`${nine}\n10. x‸\n11. j`)
+    expect(tab(`${nine}\n10. j‸\n11. k`)).toBe(`${nine}\n\t1. j‸\n10. k`)
+    // A caret in the marker lands after it, past the new digits.
+    expect(untab(`${nine}\n\t‸1. x`)).toBe(`${nine}\n10. ‸x`)
+  })
+
+  it('bullets and ordered items mixed: each list numbered on its own', () => {
+    expect(tab('1. a\n\t- x\n\t- y\n2. b‸\n3. c')).toBe('1. a\n\t- x\n\t- y\n\t1. b‸\n2. c')
+    expect(tab('- a\n- b‸\n\n1. one\n2. two')).toBe('- a\n\t- b‸\n\n1. one\n2. two')
+  })
+
+  it('stops at a blank line', () => {
+    expect(tab('1. a\n2. b‸\n\n3. c')).toBe('1. a\n\t1. b‸\n\n3. c')
+  })
+
+  it('is one transaction, so one undo restores every number', () => {
+    const r = press('1. one\n2. two\n3. sub‸\n4. four')
+    expect(r.transactions).toHaveLength(1)
+    const undone = r.transactions[0].changes.invert(r.start.doc).apply(r.end.doc)
+    expect(undone.toString()).toBe('1. one\n2. two\n3. sub\n4. four')
+  })
+})

@@ -751,6 +751,13 @@ const editorBaseTheme = EditorView.theme({
     border: '1px solid var(--ed-table-border)',
     padding: '0.25em 0.6em',
     textAlign: 'left',
+    // The editor's line wrapping (`overflow-wrap: anywhere`, `word-break:
+    // break-word`) is inherited, and both let a cell's minimum width fall to
+    // one character: beside a long cell, "ID" became a column one letter
+    // wide. A word stays whole here; a column too wide for the note scrolls
+    // in `.cm-table-wrap`.
+    overflowWrap: 'break-word',
+    wordBreak: 'normal',
   },
   '.cm-table th': { backgroundColor: 'var(--ed-table-header-bg)' },
   '.cm-table tbody tr:nth-child(even)': { backgroundColor: 'var(--ed-table-row-alt-bg)' },

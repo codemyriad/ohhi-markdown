@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/editor",
+      "comment": "Pressing a format key (bold, italic, code, strikethrough, highlight) again at the end of the text just formatted steps out of the formatting instead of removing it. The line being typed stays above the floating format bar, and short table columns no longer collapse to one character wide.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/editor"
+}

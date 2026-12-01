@@ -333,8 +333,8 @@ describe('Tab and Shift+Tab on a list line', () => {
     expect(run(doc, { anchor: 4, head: 8 }).doc).toBe('- a\n\t- b\n- c\n- d\n')
   })
 
-  it('indents ordered items the same way', () => {
-    expect(run('1. a\n2. b\n', 8).doc).toBe('1. a\n\t2. b\n')
+  it('indents ordered items the same way, numbered for the nested list they start', () => {
+    expect(run('1. a\n2. b\n', 8).doc).toBe('1. a\n\t1. b\n')
   })
 
   it('never indents a list\'s first item — it has nothing to nest under, and would become code', () => {
