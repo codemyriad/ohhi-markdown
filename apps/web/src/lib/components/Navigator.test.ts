@@ -6,11 +6,13 @@
  * folder's row asks the tree to show it, and the focus has somewhere to go
  * when the last row leaves.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
+import { navigatorFolder, navigatorView, setNavigatorView } from '../config.js'
 import { createFavourites, type Favourites } from '../favourites.svelte.js'
+import { filesView, resetFilesViewForTest } from '../navigator-view.svelte.js'
 import type { Navigation } from '../navigation.svelte.js'
 import { fakeViewShell } from '../readouts.fixture.js'
 import { viewShellContext, type ViewShell } from '../views.js'
@@ -26,9 +28,10 @@ beforeEach(() => void useMemStorage())
 afterEach(() => {
   cleanup()
   dropStorage()
+  resetFilesViewForTest()
 })
 
-async function setup(withFavourites = true, shell?: ViewShell) {
+async function setup(withFavourites = true, shell?: ViewShell, revealDir: { path: string } | null = null) {
   const storage = new MemStorage()
   let favourites: Favourites | undefined
   if (withFavourites) {
@@ -46,6 +49,8 @@ async function setup(withFavourites = true, shell?: ViewShell) {
       files: [
         { path: 'notes', guid: 'g-dir', kind: 'dir' },
         { path: 'notes/welcome.md', guid: 'g-welcome', kind: 'text' },
+        { path: 'notes/deep/plan.md', guid: 'g-plan', kind: 'text' },
+        { path: 'todo.md', guid: 'g-todo', kind: 'text' },
       ],
       records: {},
       mounts: [],
@@ -59,7 +64,7 @@ async function setup(withFavourites = true, shell?: ViewShell) {
   const layout = {
     treeWidth: 280,
     treeOpen: true,
-    revealDir: null as { path: string } | null,
+    revealDir,
     pinsHonoured: true,
     ownSpec: { regions: { navigator: 'column' } },
     pinned: () => false,
@@ -187,5 +192,128 @@ describe('the navigator and the folder browser (navigation-shaping N5)', () => {
     cleanup()
     await setup()
     expect(screen.queryByTestId('tree-browse')).not.toBeInTheDocument()
+  })
+})
+
+describe('the navigator’s two views of Files (navigation-shaping N8)', () => {
+  const tree = getLL().web.tree
+  const pressed = (view: 'tree' | 'list'): string | null =>
+    screen.getByTestId(`files-view:${view}`).getAttribute('aria-pressed')
+
+  it('draws the tree until the switch is pressed, and the tree is all there with it', async () => {
+    await setup()
+    expect(screen.getByTestId('navigator-files')).toHaveAttribute('data-view', 'tree')
+    expect(screen.queryByTestId('folder-list')).not.toBeInTheDocument()
+
+    // The tree as it was: its landmark, its rows, every control of its header.
+    const nav = screen.getByRole('navigation', { name: tree.files() })
+    expect(nav).toBe(screen.getByTestId('file-tree'))
+    expect(screen.getByRole('tree', { name: tree.root_label() })).toBeInTheDocument()
+    expect(screen.getAllByRole('treeitem').map((el) => el.dataset.testid)).toEqual([
+      'dir-item:notes',
+      'dir-item:notes/deep',
+      'file-item:notes/welcome.md',
+      'file-item:todo.md',
+    ])
+    for (const id of ['new-file', 'new-folder', 'collapse-all', 'tree-filter']) {
+      expect(within(nav).getByTestId(id)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('dir-item:notes')).toHaveAttribute('draggable', 'true')
+
+    // The switch: a named pair in the header, the view on show pressed.
+    const pair = within(nav).getByRole('group', { name: tree.view.label() })
+    expect(within(pair).getAllByRole('button').map((el) => el.getAttribute('aria-label'))).toEqual([
+      tree.view.tree(),
+      tree.view.list(),
+    ])
+    expect(pressed('tree')).toBe('true')
+    expect(pressed('list')).toBe('false')
+  })
+
+  it('the switch swaps the view, keeps the keyboard on the switch, and the device remembers', async () => {
+    const user = userEvent.setup()
+    await setup()
+
+    await user.click(screen.getByRole('button', { name: tree.view.list() }))
+    expect(screen.getByTestId('navigator-files')).toHaveAttribute('data-view', 'list')
+    expect(screen.getByTestId('folder-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('file-tree')).not.toBeInTheDocument()
+    expect(pressed('list')).toBe('true')
+    expect(pressed('tree')).toBe('false')
+    await waitFor(() => expect(screen.getByTestId('files-view:list')).toHaveFocus())
+    expect(navigatorView()).toBe('list')
+
+    await user.click(screen.getByRole('button', { name: tree.view.tree() }))
+    expect(screen.getByTestId('file-tree')).toBeInTheDocument()
+    expect(screen.queryByTestId('folder-list')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('files-view:tree')).toHaveFocus())
+    expect(navigatorView()).toBe('tree')
+  })
+
+  it('comes up in the view the device was left in, on the folder it was left on', async () => {
+    setNavigatorView('list')
+    filesView.setFolder('room-a', 'notes')
+    resetFilesViewForTest()
+
+    await setup()
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', 'notes')
+    expect(screen.getByTestId('folder-list-title')).toHaveTextContent('notes')
+    // The top of the vault is called what the vault is.
+    expect(screen.getByTestId('folder-list-level:')).toHaveTextContent('Vault')
+  })
+
+  it('in the list a note opens through the host, and the star and Browse stay this column’s', async () => {
+    const shell = fakeViewShell()
+    setNavigatorView('list')
+    const { favourites, onOp, onOpen } = await setup(true, shell)
+
+    await fireEvent.click(screen.getByTestId('list-note:todo.md'))
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('todo.md', { background: false })
+
+    await fireEvent.click(screen.getByTestId('list-favourite:notes'))
+    expect(favourites!.items).toEqual([{ path: 'notes', kind: 'folder' }])
+    await fireEvent.contextMenu(screen.getByTestId('list-folder:notes'), { clientX: 10, clientY: 10 })
+    await fireEvent.click(screen.getByTestId('tree-menu:browse'))
+    expect(shell.browse).toHaveBeenLastCalledWith('notes')
+    expect(onOp).not.toHaveBeenCalled()
+
+    // Every other op goes to the host, as the tree's do.
+    await fireEvent.contextMenu(screen.getByTestId('list-folder:notes'), { clientX: 10, clientY: 10 })
+    await fireEvent.click(screen.getByTestId('tree-menu:rename'))
+    await fireEvent.click(screen.getByTestId('new-file'))
+    expect(onOp.mock.calls).toEqual([[{ type: 'rename', path: 'notes', kind: 'dir' }], [{ type: 'new-file', dir: '' }]])
+  })
+
+  it('a folder the navigator is asked to show is listed, once: the list is not put back there later', async () => {
+    setNavigatorView('list')
+    const ask = { path: 'notes/deep' }
+    await setup(true, undefined, ask)
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', 'notes/deep')
+    expect(navigatorFolder('room-a')).toBe('notes/deep')
+
+    // The person moves on; the navigator is drawn anew (the drawer reopening) over the same ask.
+    await fireEvent.click(screen.getByTestId('folder-list-level:'))
+    cleanup()
+    await setup(true, undefined, ask)
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
+  })
+
+  it('an ask answered by the tree is not replayed when the list is switched to', async () => {
+    const user = userEvent.setup()
+    await setup(true, undefined, { path: 'notes/deep' })
+    await user.click(screen.getByTestId('files-view:list'))
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
+  })
+
+  it('with the last favourite gone, the focus goes to the list’s first row', async () => {
+    const user = userEvent.setup()
+    setNavigatorView('list')
+    const { favourites } = await setup()
+    favourites!.add({ path: 'todo.md', kind: 'note' })
+
+    ;(await screen.findByTestId('favourite:todo.md')).focus()
+    await user.keyboard('{Delete}')
+
+    await waitFor(() => expect(screen.getByTestId('list-folder:notes')).toHaveFocus())
   })
 })

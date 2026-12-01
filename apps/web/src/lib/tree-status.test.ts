@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SyncRecordSnapshot } from './pill-status.js'
-import { inRelayMount, mountRollup, rowStatus } from './tree-status.js'
+import type { MountLike } from './share-status.js'
+import { inRelayMount, mountRollup, noteRowStatus, rowStatus } from './tree-status.js'
 
 const rec = (over: Partial<SyncRecordSnapshot>): SyncRecordSnapshot => ({
   connected: true,
@@ -60,5 +61,40 @@ describe('mountRollup', () => {
 
   it('claims less, not more, with nothing to report', () => {
     expect(mountRollup([], {}, 'team', 'room-1')).toBe('offline')
+  })
+})
+
+describe('noteRowStatus — the pill on a note’s row, wherever notes are rows', () => {
+  const mount = (path: string, status: MountLike['status'] = 'active'): MountLike => ({
+    path,
+    provenance: 'joined',
+    status,
+    room: `room:${path}`,
+    link: null,
+  })
+
+  it('draws none for a note with no record', () => {
+    expect(noteRowStatus(undefined, 'team/a.md', [mount('team')], false)).toBeNull()
+  })
+
+  it('inside a shared folder: everything but green', () => {
+    const mounts = [mount('team')]
+    expect(noteRowStatus(rec({}), 'team/a.md', mounts, false)).toBeNull()
+    expect(noteRowStatus(rec({ pendingLocal: true }), 'team/a.md', mounts, false)).toBe('yellow')
+    expect(noteRowStatus(rec({ connected: false }), 'team/a.md', mounts, false)).toBe('offline')
+    expect(noteRowStatus(rec({ diverged: true }), 'team/a.md', mounts, false)).toBe('red')
+  })
+
+  it('outside one: only a divergence, unless the whole vault is shared', () => {
+    const mounts = [mount('team')]
+    expect(noteRowStatus(rec({ connected: false }), 'notes/a.md', mounts, false)).toBeNull()
+    expect(noteRowStatus(rec({ diverged: true }), 'notes/a.md', mounts, false)).toBe('red')
+    expect(noteRowStatus(rec({ connected: false }), 'notes/a.md', mounts, true)).toBe('offline')
+  })
+
+  it('claims nothing inside a share this device holds no link for: it is not offline, it has no relay', () => {
+    const mounts = [mount('team', 'needs-token')]
+    expect(noteRowStatus(rec({ connected: false }), 'team/a.md', mounts, false)).toBeNull()
+    expect(noteRowStatus(rec({ diverged: true }), 'team/a.md', mounts, false)).toBeNull()
   })
 })
