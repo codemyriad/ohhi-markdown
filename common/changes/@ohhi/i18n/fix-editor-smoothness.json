@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "The delete and restore dialogs say what happens in plain words: who the deletion reaches and that a copy of the last version stays on this device.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}
