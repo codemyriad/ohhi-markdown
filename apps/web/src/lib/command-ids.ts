@@ -54,6 +54,8 @@ export const COMMAND_IDS = [
   'app.desktop-download',
   'app.clear-notifications',
   'favourite.toggle',
+  'nav.files-view',
+  'nav.files-note-folder',
   // vault-switch.ts › vaultCommands (navigation-shaping N7)
   'vault.switch',
   'vault.last',

@@ -56,6 +56,7 @@
   import { renameStoredUsage } from './lib/folder-usage.js'
   import { recordNoteOpen } from './lib/note-opens.js'
   import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
+  import { filesView } from './lib/navigator-view.svelte.js'
   import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
   import { installShellCommands, layoutFileSource } from './lib/shell-commands.js'
@@ -561,6 +562,14 @@
     },
     flash: (input) => workspace?.flash(input),
     favourites,
+    filesView: {
+      toggle: () => (filesView.view = filesView.view === 'tree' ? 'list' : 'tree'),
+      showFolder: (folder) => {
+        if (!workspace) return
+        filesView.view = 'list'
+        filesView.setFolder(workspace.room, folder)
+      },
+    },
     vaults: vaultSwitch,
     templates,
     help: { run: runHelp, menuMounted: () => help.menus > 0 },

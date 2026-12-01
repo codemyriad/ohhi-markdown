@@ -12,6 +12,7 @@
  */
 import { normalizeOverrides, type BindingOverrides } from './commands.js'
 import { BROWSE_LAYOUT_DEFAULT, BROWSE_LAYOUTS, type BrowseLayout } from './folder-browse.js'
+import { NAVIGATOR_VIEW_DEFAULT, NAVIGATOR_VIEWS, type NavigatorView } from './navigator-list.js'
 import { parseKeymapChoice, type KeymapChoice } from './keymap-spec.js'
 import { normalizeLayout, type LayoutPrefs } from './layout.js'
 import { normalizePins, type LayoutPins } from './pin-layout.js'
@@ -255,6 +256,13 @@ interface AppConfigV2 {
    * or list. Device-level — it is about this screen — and additive on read.
    */
   browse?: { layout?: BrowseLayout }
+  /**
+   * The navigator's Files section (`navigation-shaping` N8): the tree or one
+   * folder at a time, and the folder that list is on, per vault room.
+   * Device-level — it is where one person was looking on one screen — and
+   * additive on read.
+   */
+  navigator?: { view?: NavigatorView; folders?: Record<string, string> }
   /** The browser-storage note was dismissed. Device-level: the grant is per browser profile. */
   storageNoticeDismissed?: boolean
   /**
@@ -792,6 +800,35 @@ export function browseLayout(): BrowseLayout {
 export function setBrowseLayout(layout: BrowseLayout): void {
   const cfg = loadConfig()
   cfg.browse = { ...cfg.browse, layout }
+  save(cfg)
+}
+
+// ---- the navigator's Files view (navigation-shaping N8) ----
+
+/** The tree or the one-folder list; anything else stored reads as the default. */
+export function navigatorView(): NavigatorView {
+  const stored = loadConfig().navigator?.view
+  return NAVIGATOR_VIEWS.includes(stored as NavigatorView) ? (stored as NavigatorView) : NAVIGATOR_VIEW_DEFAULT
+}
+
+export function setNavigatorView(view: NavigatorView): void {
+  const cfg = loadConfig()
+  cfg.navigator = { ...cfg.navigator, view }
+  save(cfg)
+}
+
+/** The folder this vault's list was left on ('' = the top of the vault, and the answer when none is stored). */
+export function navigatorFolder(room: string): string {
+  const stored = loadConfig().navigator?.folders
+  const folder = stored && typeof stored === 'object' ? stored[room] : undefined
+  return typeof folder === 'string' ? folder : ''
+}
+
+export function setNavigatorFolder(room: string, folder: string): void {
+  const cfg = loadConfig()
+  const stored = cfg.navigator?.folders
+  const folders = stored && typeof stored === 'object' ? stored : {}
+  cfg.navigator = { ...cfg.navigator, folders: { ...folders, [room]: folder } }
   save(cfg)
 }
 

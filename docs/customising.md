@@ -424,6 +424,8 @@ Every key in a keymap's `bindings`, and every entry of a layout's
 - `app.desktop-download`
 - `app.clear-notifications`
 - `favourite.toggle`
+- `nav.files-view`
+- `nav.files-note-folder`
 - `vault.switch`
 - `vault.last`
 - `help.menu`

@@ -1,9 +1,21 @@
+<script module lang="ts">
+  /**
+   * The folder asks (`layout.revealDir`) this navigator has already answered.
+   * Module-level, so an ask answered once is not answered again when the
+   * navigator is drawn anew — the drawer reopening, the column pinned — and
+   * the one-folder list stays where the person left it
+   * (`navigation-shaping` D10).
+   */
+  const answered = new WeakSet<object>()
+</script>
+
 <script lang="ts">
   /**
    * The navigator column (chrome U2, U3, shell-polish P3): a header row
    * carrying pin / unpin (the tab strip's height: both read `--ed-size-strip`), the
    * actions cluster, the person's favourites while there are any
-   * (`navigation-shaping` N3), the file tree, and the vault row — switcher, settings —
+   * (`navigation-shaping` N3), the Files section — the tree, or one folder at
+   * a time (N8), behind a switch in its header — and the vault row — switcher, settings —
    * with a resize handle on its edge. The vault's sync rollup
    * left the row (Round 2, P7): the toolbar's `sync` readout is the one
    * door to Shared now. Pin and unpin are icons (P7): in the drawer, *Pin
@@ -11,11 +23,14 @@
    * layout's own setting. Layout state is `shell-layout`'s; every action is
    * a callback, so this stays a view.
    */
-  import { Pin, PinOff, Settings } from '@lucide/svelte'
+  import { tick, untrack } from 'svelte'
+  import { FolderOpen, ListTree, Pin, PinOff, Settings } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { rootShareKind, type VaultEntry } from '../config.js'
   import { TREE_WIDTH } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
+  import type { NavigatorView } from '../navigator-list.js'
+  import { filesView } from '../navigator-view.svelte.js'
   import { changeTicks } from '../changes.js'
   import type { Favourites } from '../favourites.svelte.js'
   import { realClock } from '../real-clock.js'
@@ -29,6 +44,7 @@
   import ActionsCluster from './ActionsCluster.svelte'
   import FavouritesList from './FavouritesList.svelte'
   import FileTree from './FileTree.svelte'
+  import FolderList from './FolderList.svelte'
   import PinWideOnly from './PinWideOnly.svelte'
   import VaultSwitcher from './VaultSwitcher.svelte'
 
@@ -74,14 +90,46 @@
   let host = $state<HTMLElement>()
   /**
    * The last favourite was removed and its list left the page: the focus goes
-   * to the first row of the tree, or — an empty vault — to the tree's New note.
+   * to the first row of the Files section — the tree's, or the list's — or,
+   * with nothing in it, to its New note.
    */
   function focusTree(): void {
     const target =
       host?.querySelector<HTMLElement>('[data-testid="file-tree"] [role="treeitem"]') ??
+      host?.querySelector<HTMLElement>('[data-testid="folder-list-rows"] button') ??
       host?.querySelector<HTMLElement>('[data-testid="new-file"]')
     target?.focus()
   }
+
+  /** Which view of Files is drawn: one value for every navigator on screen, kept on the device (N8). */
+  const view = $derived(filesView.view)
+  /**
+   * The switch. The button that was pressed leaves with the header it was in
+   * — each view draws its own — so the focus is put on its twin in the new
+   * one, unless it was somewhere else to begin with.
+   */
+  async function setView(next: NavigatorView): Promise<void> {
+    if (next === filesView.view) return
+    const here = host?.contains(document.activeElement) ?? false
+    filesView.view = next
+    await tick()
+    if (here) host?.querySelector<HTMLElement>(`[data-testid="files-view:${next}"]`)?.focus()
+  }
+
+  /**
+   * A folder someone asked the navigator to show (a favourite folder's row,
+   * the breadcrumb): the tree unfolds to it; the list goes to it — a place
+   * the person asked for, which is not the list following the open note
+   * (D10). Each ask is answered once, whichever view was on show.
+   */
+  $effect(() => {
+    const ask = layout.revealDir
+    if (!ask || answered.has(ask)) return
+    answered.add(ask)
+    untrack(() => {
+      if (filesView.view === 'list') filesView.setFolder(workspace.room, ask.path)
+    })
+  })
 
   /**
    * The tree's ops, the favourites' own kept here: they are this column's
@@ -166,26 +214,68 @@
       onEmptied={focusTree}
     />
   {/if}
-  <div class="min-h-0 flex-1">
-    <FileTree
-      files={workspace.ui.files}
-      records={workspace.ui.records}
-      selected={selectedPath}
-      vaultKey={workspace.room}
-      {foldsEpoch}
-      mounts={workspace.ui.mounts}
-      rootShared={workspace.ui.linked}
-      presenceByRoom={workspace.ui.presenceByRoom}
-      self={workspace.user.name}
-      presence={workspace.ui.presenceByPath}
-      changed={ticks}
-      reveal={layout.revealDir}
-      isFavourite={favourites ? (path) => favourites.has(path) : undefined}
-      {browse}
-      onSelect={onOpen}
-      onOp={handleOp}
-      onNotice={(level, text, path) => workspace.flash({ level, text, path })}
-    />
+  <!-- The two views of Files, as a toggle pair in whichever header is drawn. -->
+  {#snippet switcher()}
+    <div role="group" aria-label={$LL.web.tree.view.label()} class="ml-auto flex shrink-0 items-center gap-0.5 [--ed-control-width:var(--ed-size-control-narrow)]">
+      <IconButton
+        label={$LL.web.tree.view.tree()}
+        icon={ListTree}
+        pressed={view === 'tree'}
+        testid="files-view:tree"
+        onclick={() => setView('tree')}
+      />
+      <IconButton
+        label={$LL.web.tree.view.list()}
+        icon={FolderOpen}
+        pressed={view === 'list'}
+        testid="files-view:list"
+        onclick={() => setView('list')}
+      />
+    </div>
+  {/snippet}
+  <div data-testid="navigator-files" data-view={view} class="min-h-0 flex-1">
+    {#if view === 'list'}
+      <FolderList
+        files={workspace.ui.files}
+        records={workspace.ui.records}
+        selected={selectedPath}
+        vaultKey={workspace.room}
+        {vaultName}
+        mounts={workspace.ui.mounts}
+        rootShared={workspace.ui.linked}
+        presenceByRoom={workspace.ui.presenceByRoom}
+        self={workspace.user.name}
+        presence={workspace.ui.presenceByPath}
+        changed={ticks}
+        isFavourite={favourites ? (path) => favourites.has(path) : undefined}
+        {browse}
+        {switcher}
+        onSelect={onOpen}
+        onOp={handleOp}
+        onNotice={(level, text, path) => workspace.flash({ level, text, path })}
+      />
+    {:else}
+      <FileTree
+        files={workspace.ui.files}
+        records={workspace.ui.records}
+        selected={selectedPath}
+        vaultKey={workspace.room}
+        {foldsEpoch}
+        mounts={workspace.ui.mounts}
+        rootShared={workspace.ui.linked}
+        presenceByRoom={workspace.ui.presenceByRoom}
+        self={workspace.user.name}
+        presence={workspace.ui.presenceByPath}
+        changed={ticks}
+        reveal={layout.revealDir}
+        isFavourite={favourites ? (path) => favourites.has(path) : undefined}
+        {browse}
+        {switcher}
+        onSelect={onOpen}
+        onOp={handleOp}
+        onNotice={(level, text, path) => workspace.flash({ level, text, path })}
+      />
+    {/if}
   </div>
   <div class="flex min-w-0 items-center gap-1 border-t border-base-300 px-2 py-1">
     <VaultSwitcher current={{ room: workspace.room, name: vaultName }} {vaults} {onSwitch} {onManage} />
