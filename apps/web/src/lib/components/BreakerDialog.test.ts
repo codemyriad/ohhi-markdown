@@ -14,8 +14,7 @@ const batch: HeldBatch = {
   room: 'r-team',
   path: 'team',
   paths: Array.from({ length: 24 }, (_, i) => `team/plans/n${i}.md`),
-  added: 21,
-  changed: 3,
+  changed: 24,
   removed: 0,
 }
 
@@ -27,12 +26,12 @@ function open(queued = 0) {
 }
 
 describe('BreakerDialog', () => {
-  it('names the folder, splits new from changed, and says what each choice does', async () => {
+  it('names the folder, says what would change, and says what each choice does', async () => {
     open()
     const dialog = await screen.findByRole('alertdialog', { name: t.title({ count: 24, where: 'team' }) })
     expect(dialog).toHaveAccessibleDescription(t.description())
     expect(screen.getByTestId('breaker-summary')).toHaveTextContent(
-      `${t.summary.added({ count: 21 })} · ${t.summary.changed({ count: 3 })}`
+      t.summary.changed({ count: 24 })
     )
     expect(dialog).toHaveTextContent(t.choices())
     expect(screen.queryByTestId('breaker-queue')).toBeNull()

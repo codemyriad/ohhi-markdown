@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "An agent or a script that writes many new files no longer brings up the “files changed at once” dialog: the files appear in the tree and sync straight away. The dialog remains for a mass rewrite of existing notes, such as a git branch switch.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

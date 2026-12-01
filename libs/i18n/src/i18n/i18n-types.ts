@@ -6359,15 +6359,10 @@ export type NamespaceWebTranslation = {
 		 */
 		title: RequiredParams<'count' | 'where'>
 		/**
-		 * T​h​i​s​ ​l​o​o​k​s​ ​l​i​k​e​ ​a​ ​b​u​l​k​ ​c​h​a​n​g​e​:​ ​a​ ​g​i​t​ ​b​r​a​n​c​h​ ​s​w​i​t​c​h​,​ ​a​ ​f​o​l​d​e​r​ ​d​r​o​p​p​e​d​ ​i​n​,​ ​a​n​ ​a​g​e​n​t​’​s​ ​b​a​t​c​h​.​ ​N​o​n​e​ ​o​f​ ​i​t​ ​h​a​s​ ​b​e​e​n​ ​t​a​k​e​n​ ​i​n​ ​o​r​ ​s​y​n​c​e​d​ ​y​e​t​.
+		 * T​h​i​s​ ​l​o​o​k​s​ ​l​i​k​e​ ​a​ ​b​u​l​k​ ​c​h​a​n​g​e​ ​t​o​ ​n​o​t​e​s​ ​y​o​u​ ​a​l​r​e​a​d​y​ ​h​a​v​e​,​ ​s​u​c​h​ ​a​s​ ​a​ ​g​i​t​ ​b​r​a​n​c​h​ ​s​w​i​t​c​h​.​ ​N​o​n​e​ ​o​f​ ​i​t​ ​h​a​s​ ​b​e​e​n​ ​t​a​k​e​n​ ​i​n​ ​o​r​ ​s​y​n​c​e​d​ ​y​e​t​.
 		 */
 		description: string
 		summary: {
-			/**
-			 * {​c​o​u​n​t​}​ ​n​e​w
-			 * @param {number} count
-			 */
-			added: RequiredParams<'count'>
 			/**
 			 * {​c​o​u​n​t​}​ ​c​h​a​n​g​e​d
 			 * @param {number} count
@@ -15610,14 +15605,10 @@ export type TranslationFunctions = {
 			 */
 			title: (arg: { count: number, where: string }) => LocalizedString
 			/**
-			 * This looks like a bulk change: a git branch switch, a folder dropped in, an agent’s batch. None of it has been taken in or synced yet.
+			 * This looks like a bulk change to notes you already have, such as a git branch switch. None of it has been taken in or synced yet.
 			 */
 			description: () => LocalizedString
 			summary: {
-				/**
-				 * {count} new
-				 */
-				added: (arg: { count: number }) => LocalizedString
 				/**
 				 * {count} changed
 				 */

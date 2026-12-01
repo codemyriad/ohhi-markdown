@@ -75,12 +75,13 @@ vault-snapshot.sh restore ~/Notes projects 3f2a1c9        # or a whole folder
   by more than about 60% (on notes over about 240 characters), or the note also
   changed in Oh Hi markdown in the meantime. **Keep theirs** takes the version on disk,
   which is your restore.
-- **Many files at once.** If more than 20 files changed while Oh Hi markdown was
-  closed, it stops at a *"N files changed at once"* dialog before syncing any
+- **Many notes rewritten at once.** If more than 20 notes Oh Hi markdown already
+  knows changed on disk at once (a git branch switch, a restore), it stops at a *"N files changed at once"* dialog before syncing any
   of them, one dialog per shared folder that has such a batch. **Apply changes**
   goes ahead. **Not now** closes the dialog and keeps the files waiting: they stay
   listed under *Waiting for you* in the Shared view, with a **Review…** button, until
-  you apply them.
+  you apply them. New files are never held: they appear at once, however many
+  arrive together.
 
 For a big restore, **quit Oh Hi markdown first, then restore, then open it**. You get
 one dialog listing everything, instead of the changes flowing out one note at a

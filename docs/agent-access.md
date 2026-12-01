@@ -798,7 +798,7 @@ and `ohhi restore <the original path>` puts it back where it was.
 
 **More than 20 files needs `--yes`** (`mv` too). This is the *only* guard on a
 burst: the app's mass-change breaker counts paths **per watch event** (changed
-notes it knows plus new files), and Node's recursive watcher delivers one path
+notes it knows; new files never count), and Node's recursive watcher delivers one path
 per event, so a CLI writing 25 files
 produces 25 batches of one and never reaches it (Spike S11-Q5, finding F4).
 Anything claiming Editor's breaker catches a big CLI batch is wrong.
@@ -905,7 +905,7 @@ Three consequences worth knowing before they surprise someone:
   ring is in memory and is thrown away by an app restart or a session restart
   (finding F2), so the same restore may apply silently instead.
 - **A big batch is not caught by the app.** The mass-change breaker counts paths
-  per watch *event* (changed notes and new files alike), and Node's watcher
+  per watch *event* (changed notes it knows; new files never count), and Node's watcher
   emits one path per event, so a CLI burst never reaches it (finding F4).
   `ohhi`'s own `--yes` rule at 20 files is the guard.
 

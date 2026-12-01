@@ -351,8 +351,6 @@ export interface HeldBatch {
   path: string
   /** Every held path, vault-relative. */
   paths: string[]
-  /** New files applying would enrol. */
-  added: number
   /** Known notes applying would reconcile with their changed file. */
   changed: number
   /** Entries applying would remove. */

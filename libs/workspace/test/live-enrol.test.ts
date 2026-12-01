@@ -333,96 +333,44 @@ describe('live enrol-on-create — a session restart in the middle', () => {
 })
 
 /**
- * A boot batch held behind the breaker (or dismissed with "Not now") is the
- * dialog's to apply: its files, and the folders that hold them, are not
- * enrolled live behind it. And one dialog covers everything held.
+ * New files are never held (`outside-changes-shaping` D2): a new file cannot
+ * overwrite anything, so any number of them is enrolled at once, at launch
+ * and while running. The breaker is for known notes that changed.
  */
-describe('live enrol-on-create — a held or dismissed boot batch', () => {
+describe('live enrol-on-create — new files are never held', () => {
   const added = Array.from({ length: 21 }, (_, i) => `batch/n${i}.md`)
   const dirs = (s: MountSession) => s.files().filter((r) => r.kind === 'dir').map((r) => r.path).sort()
 
-  async function heldBoot() {
+  it('21 new notes written while the app was closed are enrolled at launch, with their folder', async () => {
     const adapter = new MemVaultAdapter()
     await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
     const storeDir = new MemStoreDir()
     const first = await boot(adapter, { storeDir })
     first.session.dispose()
-    // While the app was closed: 21 new notes in a new folder.
     for (const p of added) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
     const raised: string[][] = []
-    const booted = await boot(adapter, { storeDir, onBreaker: (paths) => raised.push(paths) })
-    expect(raised).toHaveLength(1)
-    expect(textPaths(booted.session)).toEqual(['keep.md'])
-    return { adapter, raised, ...booted }
-  }
-
-  /** An outside writer touches one of the batch's files, and the folder over them. */
-  async function touchBatch(adapter: MemVaultAdapter, clock: SimClock): Promise<void> {
-    adapter.externalWrite('batch/n3.md', enc.encode('batch/n3.md\nedited\n'))
-    await settle(clock)
-    adapter.emitBatch(['batch'])
-    await settle(clock)
-  }
-
-  it('while held, a watch event naming its file or its folder enrols neither', async () => {
-    const { adapter, session, clock, errors } = await heldBoot()
-    await touchBatch(adapter, clock)
-    expect(textPaths(session)).toEqual(['keep.md'])
-    expect(dirs(session)).toEqual([])
-    // Confirm still applies the whole batch, the edited file with its new bytes.
-    await session.confirmBreaker()
+    const { session, errors } = await boot(adapter, { storeDir, onBreaker: (paths) => raised.push(paths) })
+    expect(raised).toEqual([])
     expect(textPaths(session)).toEqual(['keep.md', ...added].sort())
     expect(dirs(session)).toEqual(['batch'])
-    expect(session.docForPath('batch/n3.md')?.getText()).toBe('batch/n3.md\nedited\n')
+    expect(session.docForPath('batch/n3.md')?.getText()).toBe('batch/n3.md\n')
     expect(errors).toEqual([])
     session.dispose()
   })
 
-  it('after "Not now", they wait for the next launch: no live enrol either', async () => {
-    const { adapter, session, clock, errors } = await heldBoot()
-    session.dismissBreaker()
-    await touchBatch(adapter, clock)
-    expect(textPaths(session)).toEqual(['keep.md'])
-    expect(dirs(session)).toEqual([])
-    // A file that is not the batch's still enrols live.
-    adapter.externalWrite('other.md', enc.encode('other\n'))
-    await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', 'other.md'])
-    expect(errors).toEqual([])
-    session.dispose()
-  })
-
-  it('a 21-file watch batch while it is held joins it: the host hears the whole list, and confirm applies both', async () => {
-    const { adapter, session, clock, raised, errors } = await heldBoot()
-    const drop = Array.from({ length: 21 }, (_, i) => `drop/m${i}.md`)
+  it('21 new notes in one watch event are enrolled while the app runs', async () => {
+    const adapter = new MemVaultAdapter()
+    await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
+    const raised: string[][] = []
+    const { session, clock, errors } = await boot(adapter, { onBreaker: (paths) => raised.push(paths) })
     adapter.autoEmit = false
-    for (const p of drop) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+    for (const p of added) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
     adapter.autoEmit = true
-    adapter.emitBatch(drop)
+    adapter.emitBatch(added)
     await settle(clock)
-    expect(raised).toHaveLength(2)
-    expect([...raised[1]!].sort()).toEqual([...added, ...drop].sort())
-    expect(textPaths(session)).toEqual(['keep.md'])
-
-    await session.confirmBreaker()
-    await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', ...added, ...drop].sort())
+    expect(raised).toEqual([])
+    expect(textPaths(session)).toEqual(['keep.md', ...added].sort())
     expect(errors).toEqual([])
-    session.dispose()
-  })
-
-  it('a 21-file watch batch while it is held is dropped with it on "Not now"', async () => {
-    const { adapter, session, clock, raised } = await heldBoot()
-    const drop = Array.from({ length: 21 }, (_, i) => `drop/m${i}.md`)
-    adapter.autoEmit = false
-    for (const p of drop) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
-    adapter.autoEmit = true
-    adapter.emitBatch(drop)
-    await settle(clock)
-    session.dismissBreaker()
-    await settle(clock)
-    expect(raised).toHaveLength(2)
-    expect(textPaths(session)).toEqual(['keep.md'])
     session.dispose()
   })
 })
@@ -524,35 +472,48 @@ describe('live enrol-on-create — a carve that starts while a new file settles'
   })
 })
 
-describe('live enrol-on-create — the watch breaker counts new files', () => {
-  const batch = Array.from({ length: 21 }, (_, i) => `drop/n${i}.md`)
+/** 21 known notes, one over the limit when all of them change at once. */
+const SET = Array.from({ length: 21 }, (_, i) => `set/n${i}.md`)
+
+async function seeded(): Promise<MemVaultAdapter> {
+  const adapter = new MemVaultAdapter()
+  await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
+  for (const p of SET) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+  return adapter
+}
+
+/** Something outside rewrites every note of `paths` in one watch event. */
+async function rewriteAll(adapter: MemVaultAdapter, paths: string[], mark: string): Promise<void> {
+  adapter.autoEmit = false
+  for (const p of paths) await adapter.writeAtomic(p, enc.encode(`${p}\n${mark}\n`))
+  adapter.autoEmit = true
+  adapter.emitBatch(paths)
+}
+
+describe('the watch breaker holds a mass rewrite of known notes', () => {
   async function held() {
-    const adapter = new MemVaultAdapter()
-    await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
-    let breaker: string[] | null = null
+    const adapter = await seeded()
+    const raised: string[][] = []
     const events: AppEvent[] = []
-    const booted = await boot(adapter, { onBreaker: (paths) => (breaker = paths), onEvent: (e) => events.push(e) })
-    adapter.autoEmit = false
-    for (const p of batch) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
-    adapter.autoEmit = true
-    adapter.emitBatch(batch)
-    await settle()
-    return { ...booted, breaker: () => breaker, events }
+    const booted = await boot(adapter, { onBreaker: (paths) => raised.push(paths), onEvent: (e) => events.push(e) })
+    await rewriteAll(adapter, SET, 'rewritten')
+    await settle(booted.clock)
+    expect(raised).toHaveLength(1)
+    return { adapter, raised, events, ...booted }
   }
 
-  it('21 new files in one event trip the breaker, and nothing enrols while held', async () => {
-    const { session, breaker } = await held()
-    expect(breaker()?.sort()).toEqual([...batch].sort())
-    expect(textPaths(session)).toEqual(['keep.md'])
+  it('21 known notes rewritten in one event trip it, and none is taken in while held', async () => {
+    const { session, raised } = await held()
+    expect([...raised[0]!].sort()).toEqual([...SET].sort())
+    expect(session.docForPath('set/n7.md')?.getText()).toBe('set/n7.md\n')
     session.dispose()
   })
 
-  it('confirm enrols them', async () => {
+  it('confirm takes them in', async () => {
     const { session, clock, errors } = await held()
     await session.confirmBreaker()
     await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', ...batch].sort())
-    expect(session.docForPath('drop/n7.md')?.getText()).toBe('drop/n7.md\n')
+    expect(session.docForPath('set/n7.md')?.getText()).toBe('set/n7.md\nrewritten\n')
     expect(errors).toEqual([])
     session.dispose()
   })
@@ -562,141 +523,114 @@ describe('live enrol-on-create — the watch breaker counts new files', () => {
     expect(await session.createFile('', 'made', 'mine\n')).toBe('made.md')
     await session.confirmBreaker()
     await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', 'made.md', ...batch].sort())
+    expect(session.docForPath('set/n7.md')?.getText()).toBe('set/n7.md\nrewritten\n')
     expect(errors).toEqual([])
     session.dispose()
   })
 
-  it('dismiss enrols none, and the log records what was let go', async () => {
-    const { session, events } = await held()
-    expect(events.filter((e) => e.kind === 'breaker.dismissed')).toEqual([])
+  it('dismiss takes none in, and the log records what was let go', async () => {
+    const { session, clock, events } = await held()
     session.dismissBreaker()
-    await settle()
-    expect(textPaths(session)).toEqual(['keep.md'])
-    const dismissed = events.filter((e) => e.kind === 'breaker.dismissed')
-    expect(dismissed.map((e) => e.payload)).toEqual([{ count: 21 }])
+    await settle(clock)
+    expect(session.docForPath('set/n7.md')?.getText()).toBe('set/n7.md\n')
+    expect(events.filter((e) => e.kind === 'breaker.dismissed').map((e) => e.payload)).toEqual([{ count: 21 }])
     // A second dismiss with nothing held logs nothing.
     session.dismissBreaker()
     expect(events.filter((e) => e.kind === 'breaker.dismissed')).toHaveLength(1)
     session.dispose()
   })
-})
 
-/**
- * A held batch holds its own files and nothing else (`outside-changes`
- * findings 2 to 4): what an outside writer does afterwards is handled as
- * usual, a second large batch joins the held one and the host hears the whole
- * held list again, and a known note waiting in a held batch does not read as
- * matching its file.
- */
-describe('a held watch batch holds only its own files', () => {
-  const batch = Array.from({ length: 21 }, (_, i) => `drop/n${i}.md`)
-  async function held() {
-    const adapter = new MemVaultAdapter()
-    await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
-    const raised: string[][] = []
-    const booted = await boot(adapter, { onBreaker: (paths) => raised.push(paths) })
-    adapter.autoEmit = false
-    for (const p of batch) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
-    adapter.autoEmit = true
-    adapter.emitBatch(batch)
-    await settle()
-    expect(raised).toHaveLength(1)
-    return { adapter, raised, ...booted }
-  }
-
+  /**
+   * A held batch holds its own notes and nothing else (`outside-changes`
+   * findings 2 to 4).
+   */
   it('one new note written from outside afterwards is enrolled', async () => {
     const { adapter, session, clock, errors } = await held()
     adapter.externalWrite('single.md', enc.encode('on its own\n'))
     await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', 'single.md'])
     expect(session.docForPath('single.md')?.getText()).toBe('on its own\n')
-    // The batch is still held, and the confirm still applies it.
-    await session.confirmBreaker()
-    await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', 'single.md', ...batch].sort())
     expect(errors).toEqual([])
     session.dispose()
   })
 
-  it('an outside edit to a known note afterwards is taken in', async () => {
+  it('an outside edit to a known note outside the batch is taken in', async () => {
     const { adapter, session, clock, errors } = await held()
     adapter.externalWrite('keep.md', enc.encode('kept\nand more\n'))
     await settle(clock)
     expect(session.docForPath('keep.md')?.getText()).toBe('kept\nand more\n')
-    expect(textPaths(session)).toEqual(['keep.md'])
     expect(errors).toEqual([])
     session.dispose()
   })
 
-  it('a file of the held batch written again stays held, and the confirm takes its last bytes', async () => {
+  it('a note of the held batch written again stays held, and the confirm takes its last bytes', async () => {
     const { adapter, session, clock, raised, errors } = await held()
-    adapter.externalWrite('drop/n3.md', enc.encode('drop/n3.md\nedited\n'))
+    adapter.externalWrite('set/n3.md', enc.encode('set/n3.md\nagain\n'))
     await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md'])
+    expect(session.docForPath('set/n3.md')?.getText()).toBe('set/n3.md\n')
     expect(raised).toHaveLength(1)
     await session.confirmBreaker()
     await settle(clock)
-    expect(session.docForPath('drop/n3.md')?.getText()).toBe('drop/n3.md\nedited\n')
-    expect(errors).toEqual([])
-    session.dispose()
-  })
-
-  it('a second large batch joins it, and the host is told the whole held list', async () => {
-    const { adapter, session, clock, raised, errors } = await held()
-    const more = Array.from({ length: 21 }, (_, i) => `more/m${i}.md`)
-    adapter.autoEmit = false
-    for (const p of more) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
-    adapter.autoEmit = true
-    adapter.emitBatch(more)
-    await settle(clock)
-    expect(raised).toHaveLength(2)
-    expect([...raised[1]!].sort()).toEqual([...batch, ...more].sort())
-    expect(textPaths(session)).toEqual(['keep.md'])
-    await session.confirmBreaker()
-    await settle(clock)
-    expect(textPaths(session)).toEqual(['keep.md', ...batch, ...more].sort())
+    expect(session.docForPath('set/n3.md')?.getText()).toBe('set/n3.md\nagain\n')
     expect(errors).toEqual([])
     session.dispose()
   })
 })
 
 describe('a held batch says what it holds', () => {
-  const added = Array.from({ length: 21 }, (_, i) => `batch/n${i}.md`)
+  const MORE = Array.from({ length: 21 }, (_, i) => `more/m${i}.md`)
+
+  it('a second mass rewrite joins it, and the host is told the whole held list', async () => {
+    const adapter = await seeded()
+    for (const p of MORE) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+    const raised: { paths: string[]; detail: unknown }[] = []
+    const { session, clock, errors } = await boot(adapter, {
+      onBreaker: (paths, detail) => raised.push({ paths, detail }),
+    })
+    await rewriteAll(adapter, SET, 'rewritten')
+    await settle(clock)
+    await rewriteAll(adapter, MORE, 'rewritten')
+    await settle(clock)
+    expect(raised).toHaveLength(2)
+    expect([...raised[1]!.paths].sort()).toEqual([...SET, ...MORE].sort())
+    expect(raised[1]!.detail).toEqual({ changed: 42, removed: 0 })
+    await session.confirmBreaker()
+    await settle(clock)
+    expect(session.docForPath('more/m4.md')?.getText()).toBe('more/m4.md\nrewritten\n')
+    expect(session.docForPath('set/n4.md')?.getText()).toBe('set/n4.md\nrewritten\n')
+    expect(errors).toEqual([])
+    session.dispose()
+  })
 
   async function heldLaunch() {
-    const adapter = new MemVaultAdapter()
-    await adapter.writeAtomic('keep.md', enc.encode('kept\n'))
+    const adapter = await seeded()
     const storeDir = new MemStoreDir()
     const first = await boot(adapter, { storeDir })
     first.session.dispose()
-    // While the app was closed: 21 new notes, and one known note edited.
-    for (const p of added) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
-    await adapter.writeAtomic('keep.md', enc.encode('kept\nedited while closed\n'))
+    // While the app was closed: every known note of the set rewritten, and three new notes.
+    for (const p of SET) await adapter.writeAtomic(p, enc.encode(`${p}\nedited while closed\n`))
+    for (const p of ['new/a.md', 'new/b.md', 'new/c.md']) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
     const raised: { paths: string[]; detail: unknown }[] = []
-    const booted = await boot(adapter, {
-      storeDir,
-      onBreaker: (paths, detail) => raised.push({ paths, detail }),
-    })
+    const booted = await boot(adapter, { storeDir, onBreaker: (paths, detail) => raised.push({ paths, detail }) })
     return { adapter, raised, ...booted }
   }
 
-  it('the host hears how many are new and how many changed', async () => {
+  it('at launch the changed notes are held and counted, and the new notes are enrolled beside them', async () => {
     const { session, raised } = await heldLaunch()
     expect(raised).toHaveLength(1)
-    expect(raised[0]!.paths).toHaveLength(22)
-    expect(raised[0]!.detail).toEqual({ added: 21, changed: 1, removed: 0 })
+    expect([...raised[0]!.paths].sort()).toEqual([...SET].sort())
+    expect(raised[0]!.detail).toEqual({ changed: 21, removed: 0 })
+    expect(textPaths(session)).toEqual(['keep.md', 'new/a.md', 'new/b.md', 'new/c.md', ...SET].sort())
     session.dispose()
   })
 
   it('a known note waiting in the batch does not read as matching its file, until the confirm', async () => {
     const { session, clock, records, errors } = await heldLaunch()
-    const guid = session.files().find((r) => r.path === 'keep.md')!.guid
+    const guid = session.files().find((r) => r.path === 'set/n2.md')!.guid
     await settle(clock)
     expect(records.get(guid)?.diskMatchesCrdt).toBe(false)
     await session.confirmBreaker()
     await settle(clock)
-    expect(session.docForPath('keep.md')?.getText()).toBe('kept\nedited while closed\n')
+    expect(session.docForPath('set/n2.md')?.getText()).toBe('set/n2.md\nedited while closed\n')
     expect(records.get(guid)?.diskMatchesCrdt).toBe(true)
     expect(errors).toEqual([])
     session.dispose()

@@ -307,7 +307,6 @@ describe('SharedView: files waiting for the person', () => {
     room: 'cs',
     path: 'CS',
     paths: [],
-    added: 0,
     changed: 0,
     removed: 0,
     ...over,
@@ -321,16 +320,16 @@ describe('SharedView: files waiting for the person', () => {
 
   it('lists one row per holding room with what it holds, the vault itself included', () => {
     setup({
-      heldBatches: [held({ added: 321, changed: 22 }), held({ room: 'root', path: '', added: 30 })],
+      heldBatches: [held({ changed: 22, removed: 3 }), held({ room: 'root', path: '', changed: 30 })],
     })
     const card = screen.getByTestId('shared-waiting')
     expect(within(card).getByRole('heading', { name: new RegExp(t.waiting.title()) })).toBeInTheDocument()
     expect(screen.getByTestId('shared-waiting-row:CS')).toHaveTextContent(
-      `${b.added({ count: 321 })} · ${b.changed({ count: 22 })}`
+      `${b.changed({ count: 22 })} · ${b.removed({ count: 3 })}`
     )
     const root = screen.getByTestId('shared-waiting-row:')
     expect(root).toHaveTextContent(t.waiting.this_vault())
-    expect(root).toHaveTextContent(b.added({ count: 30 }))
+    expect(root).toHaveTextContent(b.changed({ count: 30 }))
   })
 
   it('shows the rows in a vault that shares nothing', () => {
@@ -339,7 +338,7 @@ describe('SharedView: files waiting for the person', () => {
   })
 
   it('Review brings that room’s batch back into the dialog', async () => {
-    const { user, showHeldBatch } = setup({ heldBatches: [held({ added: 21 })] })
+    const { user, showHeldBatch } = setup({ heldBatches: [held({ changed: 21 })] })
     await user.click(screen.getByRole('button', { name: `${t.waiting.review()} CS` }))
     expect(showHeldBatch).toHaveBeenCalledWith('cs')
   })

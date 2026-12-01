@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "The “files changed at once” dialog no longer mentions new files, which are never held.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}
