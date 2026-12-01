@@ -61,14 +61,24 @@ export function showsStrip(chrome: PaneChrome, pane: Pick<Pane, 'tabs' | 'groups
 /**
  * Where the strip's new-tab `+` goes (Chris, 2026-10-06): right after the last
  * tab while the tabs fit, docked at the strip's right end (left of the mode
- * control) once they overflow. `content` is the scrolling run's content width
- * and `room` its visible width, measured in whichever place the `+` is now.
- * The one test holds in both: in the run, content = tabs + `+`; docked, the
- * `+` left the run AND took its own width from the run's room — so moving it
- * never flips the answer back (no oscillation at the boundary).
+ * control) once they overflow.
+ *
+ * `tabs` is the width of the tabs alone and `button` the room the `+` takes
+ * in the run (its box and padding) — neither depends on where the `+` is.
+ * `room` is the run's visible width, measured where the `+` is now: docked,
+ * the `+` takes its own width (and the end controls' gap) out of it.
+ *
+ * One test in both places — do the tabs AND the `+` fit the room — so it is
+ * stable by construction: undocked, the room is the widest it gets, and a
+ * run that overflows it still overflows the narrower docked room; docked,
+ * the `+` comes back only when it would fit even in the narrower room, so it
+ * fits the wider one it returns to. The docked control's width only sets how
+ * wide that band of hysteresis is, never whether the answer flips back. (It
+ * once compared the run's content, which the `+` leaves on docking: a docked
+ * `+` that took less room than its slot in the run flipped every frame.)
  */
-export function newTabDocks(run: { content: number; room: number }): boolean {
-  return run.content > run.room + 0.5
+export function newTabDocks(run: { tabs: number; button: number; room: number }): boolean {
+  return run.tabs + run.button > run.room + 0.5
 }
 
 /** The focused pane's own edge: only when there is more than one pane to tell apart. */

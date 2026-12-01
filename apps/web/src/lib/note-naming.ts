@@ -14,30 +14,49 @@
  * minutes later. So the time is passed in (the host's clock) and a late
  * taker gets nothing.
  *
+ * A note made WITH a name (Home's field) asks for the other end: its text
+ * (`requestText`). It has its name, so the caret goes into its body — the
+ * same slot and window, so a person who made a note never ends on nothing.
+ *
  * One slot, not a queue: only the note made last is waiting to be named.
  */
 
 /** How long a new note waits for its title to mount. */
 export const NAMING_WINDOW_MS = 2000
 
-let pending: { path: string; at: number } | null = null
+/** Where a note just made takes the keyboard: its title (to be named) or its text. */
+export type Arrival = 'title' | 'text'
 
-/** The note at `path` was just created (at `now`) and is about to be opened. */
+let pending: { path: string; at: number; focus: Arrival } | null = null
+
+/** The note at `path` was just created (at `now`) and is about to be opened: ask for its name. */
 export function requestNaming(path: string, now: number): void {
-  pending = { path, at: now }
+  pending = { path, at: now, focus: 'title' }
+}
+
+/** The note at `path` was just created (at `now`) with its name: the caret goes into its text. */
+export function requestText(path: string, now: number): void {
+  pending = { path, at: now, focus: 'text' }
 }
 
 /**
- * True — once — when `path` is the note waiting to be named and the wait has
- * not run out. A request that has run out is dropped whoever asks.
+ * Where the note at `path` takes the keyboard — once — when it is the note
+ * just made and the wait has not run out; null otherwise. A request that
+ * has run out is dropped whoever asks.
  */
-export function takeNaming(path: string, now: number): boolean {
-  if (!pending) return false
+export function takeArrival(path: string, now: number): Arrival | null {
+  if (!pending) return null
   if (now - pending.at > NAMING_WINDOW_MS || now < pending.at) {
     pending = null
-    return false
+    return null
   }
-  if (pending.path !== path) return false
+  if (pending.path !== path) return null
+  const { focus } = pending
   pending = null
-  return true
+  return focus
+}
+
+/** True — once — when `path` is the note waiting to be named (`takeArrival` is `'title'`). */
+export function takeNaming(path: string, now: number): boolean {
+  return takeArrival(path, now) === 'title'
 }
