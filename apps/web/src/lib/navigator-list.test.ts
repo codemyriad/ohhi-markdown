@@ -1,8 +1,17 @@
 /** The one-folder list's pure half (`navigation-shaping` N8), and what the device keeps of it. */
 import type { FileRow } from '@ohhi/workspace'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { loadConfig, navigatorFolder, navigatorView, setBrowseLayout, setNavigatorFolder, setNavigatorView } from './config.js'
-import { ancestorLevels, listedFolder } from './navigator-list.js'
+import {
+  loadConfig,
+  navigatorFolder,
+  navigatorView,
+  purgeRooms,
+  removeVault,
+  setBrowseLayout,
+  setNavigatorFolder,
+  setNavigatorView,
+} from './config.js'
+import { ancestorLevels, listedFolder, renamedFolder } from './navigator-list.js'
 import { filesView, resetFilesViewForTest } from './navigator-view.svelte.js'
 import { dropStorage, seedStored, useMemStorage } from './storage.fixture.js'
 import { buildTree } from './tree-model.js'
@@ -54,6 +63,30 @@ describe('the levels above a folder', () => {
       { name: 'd', path: 'a/b/c/d' },
       { name: 'e', path: 'a/b/c/d/e' },
     ])
+  })
+})
+
+describe('a remembered folder after renames and moves', () => {
+  it('goes with the folder itself, and with any folder above it', () => {
+    expect(renamedFolder('Projects/Plans', [{ from: 'Projects/Plans', to: 'Projects/Drafts' }])).toBe('Projects/Drafts')
+    expect(renamedFolder('Projects/Plans/2026', [{ from: 'Projects', to: 'Archive/Work' }])).toBe('Archive/Work/Plans/2026')
+    // In order: a rename, then a move of what it became.
+    expect(
+      renamedFolder('a/b', [
+        { from: 'a', to: 'x' },
+        { from: 'x/b', to: 'y' },
+      ])
+    ).toBe('y')
+  })
+
+  it('is left alone by anything else: a sibling, a note, a name that only starts the same, the top', () => {
+    const moves = [
+      { from: 'Projects/Other', to: 'Elsewhere' },
+      { from: 'Projects/Plans/n.md', to: 'Projects/Plans/m.md' },
+      { from: 'Proj', to: 'P' },
+    ]
+    expect(renamedFolder('Projects/Plans', moves)).toBe('Projects/Plans')
+    expect(renamedFolder('', [{ from: 'Projects', to: 'P' }])).toBe('')
   })
 })
 
@@ -122,5 +155,43 @@ describe('what the device keeps of the Files view', () => {
     filesView.setFolder('room-a', 'Projects')
     expect(filesView.view).toBe('list')
     expect(filesView.folder('room-a')).toBe('Projects')
+  })
+})
+
+describe('the listed folder over the life of a vault', () => {
+  beforeEach(() => void useMemStorage())
+  afterEach(() => {
+    dropStorage()
+    resetFilesViewForTest()
+  })
+
+  it('follows a rename in its own vault, live and stored, and no other vault’s', () => {
+    filesView.setFolder('room-a', 'Projects/Plans')
+    setNavigatorFolder('room-b', 'Projects/Plans')
+
+    filesView.renamed('room-a', [{ from: 'Projects', to: 'Work' }])
+    expect(filesView.folder('room-a')).toBe('Work/Plans')
+    expect(navigatorFolder('room-a')).toBe('Work/Plans')
+    expect(navigatorFolder('room-b')).toBe('Projects/Plans')
+
+    // A vault still opening reports its renames while another is on screen: its stored folder follows.
+    filesView.renamed('room-b', [{ from: 'Projects/Plans', to: 'Plans' }])
+    expect(navigatorFolder('room-b')).toBe('Plans')
+    // Nothing of it moved: nothing is written.
+    const before = JSON.stringify(loadConfig().navigator)
+    filesView.renamed('room-c', [{ from: 'Projects', to: 'Work' }])
+    expect(JSON.stringify(loadConfig().navigator)).toBe(before)
+  })
+
+  it('is forgotten with its vault: removed from the registry, or purged', () => {
+    setNavigatorView('list')
+    setNavigatorFolder('room-a', 'Projects')
+    setNavigatorFolder('room-b', 'Reading')
+    setNavigatorFolder('room-c', 'Later')
+
+    removeVault('room-a')
+    expect(loadConfig().navigator).toEqual({ view: 'list', folders: { 'room-b': 'Reading', 'room-c': 'Later' } })
+    purgeRooms(['room-b', 'room-x'])
+    expect(loadConfig().navigator).toEqual({ view: 'list', folders: { 'room-c': 'Later' } })
   })
 })

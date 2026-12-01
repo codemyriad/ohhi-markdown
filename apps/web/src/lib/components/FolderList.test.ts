@@ -136,11 +136,44 @@ describe('the one-folder list: moving', () => {
     expect(listed()).toBe('Projects/Plans')
     expect(rows()).toEqual(['list-note:Projects/Plans/Draft.md'])
 
+    // Up keeps the keyboard while there is another Up to press; at the top it goes to the name.
     await user.click(screen.getByRole('button', { name: b.up({ name: 'Projects' }) }))
     expect(listed()).toBe('Projects')
-    await user.click(screen.getByRole('button', { name: b.up({ name: 'Notes' }) }))
+    expect(screen.getByTestId('folder-list-up')).toHaveFocus()
+    await user.keyboard('{Enter}')
     expect(listed()).toBe('')
     expect(screen.queryByTestId('folder-list-up')).toBeNull()
+    expect(title()).toHaveFocus()
+  })
+
+  it('takes no focus for a move the person did not make here: files arriving, a folder gone, another surface', async () => {
+    const { view } = setup({ files: [] }, 'Projects/Plans')
+    expect(listed()).toBe('')
+    // The files arrive after launch and the remembered folder is applied.
+    await view.rerender({ files: FILES })
+    await tick()
+    expect(listed()).toBe('Projects/Plans')
+    expect(document.body).toHaveFocus()
+
+    // The folder is deleted under it.
+    await view.rerender({ files: FILES.filter((row) => !row.path.startsWith('Projects/Plans')) })
+    await tick()
+    expect(listed()).toBe('Projects')
+    expect(document.body).toHaveFocus()
+
+    // A command or a favourite moves it while the keyboard is in the list: it stays on its row.
+    screen.getByTestId('list-note:Projects/Plan.md').focus()
+    filesView.setFolder(ROOM, '')
+    await tick()
+    expect(listed()).toBe('')
+    expect(title()).not.toHaveFocus()
+  })
+
+  it('the target button keeps the keyboard when it moves the list', async () => {
+    const { user } = setup({ selected: 'Reading/Notes.md' }, 'Projects')
+    await user.click(screen.getByTestId('folder-list-locate'))
+    expect(listed()).toBe('Reading')
+    expect(screen.getByTestId('folder-list-locate')).toHaveFocus()
   })
 
   it('the path line names every level above, the vault first, and each one goes there', async () => {
@@ -299,6 +332,16 @@ describe('the one-folder list: the tree’s menu and keys', () => {
     expect(onOp).toHaveBeenLastCalledWith({ type: 'new-file', dir: 'Projects' })
   })
 
+  it('a menu opened on the list’s empty space gives the keyboard to the folder’s name when it closes', async () => {
+    const user = userEvent.setup()
+    setup({}, 'Projects')
+    await fireEvent.contextMenu(screen.getByTestId('folder-list-rows'), { clientX: 10, clientY: 10 })
+    expect(screen.getByTestId('tree-context-menu')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByTestId('tree-context-menu')).toBeNull()
+    expect(title()).toHaveFocus()
+  })
+
   it('the menu gives the focus back to its row; F2 and Delete ask as the tree’s do, and a shared folder’s root says why not', async () => {
     const user = userEvent.setup()
     const { onOp, onNotice } = setup({ mounts: [mount('Reading')] })
@@ -399,6 +442,38 @@ describe('the one-folder list: a shared folder’s row', () => {
     expect(within(row).queryByTestId('sync-pill:Reading')).toBeNull()
   })
 
+  it('inside a shared folder the head says that share’s state: its people and pill, at any depth', () => {
+    const shared = {
+      files: [...FILES, text('Reading/Deep/Inner.md')],
+      mounts: [mount('Reading')],
+      records: { '//folder:room:Reading': record(), 'g:Reading/Notes.md': record({ pendingLocal: true }) },
+      presenceByRoom: { 'room:Reading': ['Ada', 'me'] },
+      self: 'me',
+    }
+    const first = setup(shared, 'Reading')
+    const head = screen.getByTestId('folder-list-head')
+    expect(within(head).getByTestId('mount-presence:Reading')).toHaveAttribute('title', 'Ada')
+    expect(within(head).getByTestId('sync-pill:Reading')).toHaveAttribute('data-status', 'yellow')
+    expect(within(head).getByTestId('mount-badge:Reading')).toHaveTextContent(t.shared_by_you())
+    first.view.unmount()
+
+    // A folder inside the share: still that share's.
+    const deeper = setup(shared, 'Reading/Deep')
+    expect(within(screen.getByTestId('folder-list-head')).getByTestId('sync-pill:Reading')).toBeInTheDocument()
+    deeper.view.unmount()
+
+    // Outside any share, and at the top of the vault: nothing.
+    setup(shared, 'Projects')
+    expect(screen.getByTestId('folder-list-head').querySelector('[data-testid^="sync-pill:"], [data-testid^="mount-badge:"]')).toBeNull()
+  })
+
+  it('inside a share this device holds no link for, the head shows the missing link and no pill', () => {
+    setup({ mounts: [mount('Reading', { status: 'needs-token', provenance: 'joined', foreign: true })] }, 'Reading')
+    const head = screen.getByTestId('folder-list-head')
+    expect(within(head).getByTestId('mount-badge:Reading')).toHaveAttribute('data-state', 'needs-token')
+    expect(within(head).queryByTestId('sync-pill:Reading')).toBeNull()
+  })
+
   it('a note inside one shows its pill only when it is not in sync, as in the tree', () => {
     setup(
       {
@@ -413,6 +488,41 @@ describe('the one-folder list: a shared folder’s row', () => {
     expect(within(row).getByTestId('sync-pill:Reading/Notes.md')).toHaveAttribute('data-status', 'offline')
     expect(within(row).getByTestId('tree-presence:Reading/Notes.md')).toBeInTheDocument()
     expect(within(row).getByTestId('change-tick:Reading/Notes.md')).toBeInTheDocument()
+  })
+})
+
+describe('the Files header in a narrow column', () => {
+  it('the heading keeps its width and the controls wrap under it, in the list and in the tree', () => {
+    const check = (root: HTMLElement): void => {
+      const heading = within(root).getByTestId('files-heading')
+      expect(heading).toHaveTextContent(t.files())
+      expect(heading).toHaveClass('shrink-0')
+      expect(heading).not.toHaveClass('truncate')
+      expect(heading).not.toHaveClass('min-w-0')
+      expect(heading.parentElement).toHaveClass('flex-wrap')
+      // Every control is in one group that wraps as a whole, then inside itself.
+      const controls = within(root).getByTestId('files-controls')
+      expect(controls).toHaveClass('flex-wrap', 'min-w-0')
+      expect(controls.previousElementSibling).toBe(heading)
+      expect(within(controls).getByTestId('new-file')).toBeInTheDocument()
+      expect(within(controls).getByTestId('new-folder')).toBeInTheDocument()
+    }
+    const list = setup({}, 'Projects')
+    check(screen.getByTestId('folder-list'))
+    list.view.unmount()
+
+    render(FileTree, {
+      files: FILES,
+      records: {},
+      selected: null,
+      mounts: [],
+      rootShared: false,
+      onSelect: vi.fn(),
+      onOp: vi.fn(),
+      onNotice: vi.fn(),
+    })
+    check(screen.getByTestId('file-tree'))
+    expect(within(screen.getByTestId('files-controls')).getByTestId('tree-filter')).toBeInTheDocument()
   })
 })
 

@@ -10,14 +10,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
-import { navigatorFolder, navigatorView, setNavigatorView } from '../config.js'
+import { loadConfig, navigatorFolder, navigatorView, setNavigatorView } from '../config.js'
 import { createFavourites, type Favourites } from '../favourites.svelte.js'
-import { filesView, resetFilesViewForTest } from '../navigator-view.svelte.js'
+import { filesView, resetFilesViewForTest, switchFilesView } from '../navigator-view.svelte.js'
 import type { Navigation } from '../navigation.svelte.js'
 import { fakeViewShell } from '../readouts.fixture.js'
 import { viewShellContext, type ViewShell } from '../views.js'
 import { devicePersonalStore } from '../personal-store.js'
-import type { ShellLayout } from '../shell-layout.svelte.js'
+import type { RevealAsk, ShellLayout } from '../shell-layout.svelte.js'
 import { dropStorage, MemStorage, useMemStorage } from '../storage.fixture.js'
 import type { Workspace } from '../workspace.svelte.js'
 import Navigator from './Navigator.svelte'
@@ -31,7 +31,28 @@ afterEach(() => {
   resetFilesViewForTest()
 })
 
-async function setup(withFavourites = true, shell?: ViewShell, revealDir: { path: string } | null = null) {
+/**
+ * The layout as the navigator reads it. One object outlives the navigators
+ * drawn over it (the drawer closing and reopening), as the real one does.
+ */
+function fakeLayout(revealDir: RevealAsk | null = null) {
+  return {
+    treeWidth: 280,
+    treeOpen: true,
+    revealDir,
+    askReveal(path: string, kind: RevealAsk['kind']) {
+      this.revealDir = { path, room: 'room-a', kind }
+    },
+    pinsHonoured: true,
+    ownSpec: { regions: { navigator: 'column' } },
+    pinned: () => false,
+    unpin: vi.fn(),
+    commitTreeWidth: vi.fn(),
+  }
+}
+const ask = (path: string, kind: RevealAsk['kind'] = 'show', room = 'room-a'): RevealAsk => ({ path, room, kind })
+
+async function setup(withFavourites = true, shell?: ViewShell, layout = fakeLayout()) {
   const storage = new MemStorage()
   let favourites: Favourites | undefined
   if (withFavourites) {
@@ -61,16 +82,6 @@ async function setup(withFavourites = true, shell?: ViewShell, revealDir: { path
       selectedPath: null,
     },
   } as unknown as Workspace
-  const layout = {
-    treeWidth: 280,
-    treeOpen: true,
-    revealDir,
-    pinsHonoured: true,
-    ownSpec: { regions: { navigator: 'column' } },
-    pinned: () => false,
-    unpin: vi.fn(),
-    commitTreeWidth: vi.fn(),
-  }
   const nav = { registry: { binding: () => '' }, open: vi.fn() } as unknown as Navigation
   const onOp = vi.fn()
   const onOpen = vi.fn()
@@ -149,7 +160,7 @@ describe('the navigator and the favourites', () => {
     await fireEvent.click(screen.getByTestId('favourite:notes'))
 
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('notes/welcome.md', { background: false })
-    expect(layout.revealDir).toEqual({ path: 'notes' })
+    expect(layout.revealDir).toEqual({ path: 'notes', room: 'room-a', kind: 'show' })
   })
 
   it('Delete on the last favourite says what happened and puts the focus on the tree’s first row', async () => {
@@ -286,23 +297,91 @@ describe('the navigator’s two views of Files (navigation-shaping N8)', () => {
 
   it('a folder the navigator is asked to show is listed, once: the list is not put back there later', async () => {
     setNavigatorView('list')
-    const ask = { path: 'notes/deep' }
-    await setup(true, undefined, ask)
+    const layout = fakeLayout(ask('notes/deep'))
+    await setup(true, undefined, layout)
     expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', 'notes/deep')
     expect(navigatorFolder('room-a')).toBe('notes/deep')
+    // Answered, so taken back.
+    expect(layout.revealDir).toBeNull()
 
-    // The person moves on; the navigator is drawn anew (the drawer reopening) over the same ask.
+    // The person moves on; the navigator is drawn anew (the drawer reopening) over the same layout.
     await fireEvent.click(screen.getByTestId('folder-list-level:'))
     cleanup()
-    await setup(true, undefined, ask)
+    await setup(true, undefined, layout)
     expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
   })
 
-  it('an ask answered by the tree is not replayed when the list is switched to', async () => {
+  it('an ask answered by the tree is not replayed: not by the list, and not by the tree drawn again', async () => {
     const user = userEvent.setup()
-    await setup(true, undefined, { path: 'notes/deep' })
+    const layout = fakeLayout(ask('notes/deep'))
+    await setup(true, undefined, layout)
+    // The tree answered: unfolded to it, and it is where New note creates.
+    expect(screen.getByTestId('dir-item:notes/deep')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: tree.new_note_in({ dir: 'notes/deep' }) })).toBeInTheDocument()
+    expect(layout.revealDir).toBeNull()
+
+    // The person folds it and picks the vault root again.
+    await user.click(screen.getByTestId('dir-item:notes/deep'))
+    await user.click(screen.getByTestId('tree-root'))
+    expect(screen.getByTestId('dir-item:notes/deep')).toHaveAttribute('aria-expanded', 'false')
+
     await user.click(screen.getByTestId('files-view:list'))
     expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
+    await user.click(screen.getByTestId('files-view:tree'))
+    expect(screen.getByTestId('dir-item:notes/deep')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: tree.new_note() })).toBeInTheDocument()
+  })
+
+  it('an ask made in another vault is dropped: neither view answers it, and nothing is written for this vault', async () => {
+    setNavigatorView('list')
+    const layout = fakeLayout(ask('notes/deep', 'show', 'room-other'))
+    await setup(true, undefined, layout)
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', '')
+    expect(loadConfig().navigator?.folders ?? {}).toEqual({})
+    expect(layout.revealDir).toBeNull()
+
+    cleanup()
+    setNavigatorView('tree')
+    resetFilesViewForTest()
+    await setup(true, undefined, fakeLayout(ask('notes/deep', 'show', 'room-other')))
+    expect(screen.getByTestId('dir-item:notes/deep')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: tree.new_note() })).toBeInTheDocument()
+  })
+
+  it('a folder just made does not move the list: it stays on the folder it was made in, the new row in view', async () => {
+    setNavigatorView('list')
+    filesView.setFolder('room-a', 'notes')
+    const layout = fakeLayout(ask('notes/deep', 'created'))
+    await setup(true, undefined, layout)
+    expect(screen.getByTestId('folder-list')).toHaveAttribute('data-folder', 'notes')
+    expect(navigatorFolder('room-a')).toBe('notes')
+    expect(layout.revealDir).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('list-folder:notes/deep')).toHaveFocus())
+
+    // The tree's answer to the same ask is what it was: the new folder shown, and the New-note target.
+    cleanup()
+    setNavigatorView('tree')
+    resetFilesViewForTest()
+    await setup(true, undefined, fakeLayout(ask('notes/deep', 'created')))
+    expect(screen.getByRole('button', { name: tree.new_note_in({ dir: 'notes/deep' }) })).toBeInTheDocument()
+  })
+
+  it('one switch for the toggle and the command: run over a tree row, the keyboard lands on the new view’s toggle', async () => {
+    await setup()
+    screen.getByTestId('file-item:todo.md').focus()
+    await switchFilesView()
+    expect(screen.getByTestId('folder-list')).toBeInTheDocument()
+    expect(screen.getByTestId('files-view:list')).toHaveFocus()
+
+    screen.getByTestId('list-note:todo.md').focus()
+    await switchFilesView('tree')
+    expect(screen.getByTestId('files-view:tree')).toHaveFocus()
+
+    // A focus that was somewhere else stays there.
+    screen.getByTestId('open-settings').focus()
+    await switchFilesView()
+    expect(screen.getByTestId('folder-list')).toBeInTheDocument()
+    expect(screen.getByTestId('open-settings')).toHaveFocus()
   })
 
   it('with the last favourite gone, the focus goes to the list’s first row', async () => {

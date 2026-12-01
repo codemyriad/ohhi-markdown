@@ -119,7 +119,31 @@ describe('createShellLayout', () => {
     layout.treeOpen = false
     layout.revealInTree('docs')
     expect(layout.treeOpen).toBe(true)
-    expect(layout.revealDir).toEqual({ path: 'docs' })
+    expect(layout.revealDir).toEqual({ path: 'docs', room: null, kind: 'show' })
+  })
+
+  it('a folder ask is stamped with the vault it was made in, read only there, and dropped when the vault changes', () => {
+    room.value = 'room-a'
+    build()
+    flushSync()
+    layout.askReveal('docs/new', 'created')
+    expect(layout.revealDir).toEqual({ path: 'docs/new', room: 'room-a', kind: 'created' })
+    // Answered: whoever did takes it back.
+    layout.revealDir = null
+    expect(layout.revealDir).toBeNull()
+
+    // Made for a vault that is not the open one: not this vault's to answer.
+    layout.askReveal('theirs', 'show', 'room-b')
+    expect(layout.revealDir).toBeNull()
+    room.value = 'room-b'
+    expect(layout.revealDir).toEqual({ path: 'theirs', room: 'room-b', kind: 'show' })
+
+    // Left unanswered (the navigator was closed) when another vault opens: gone for good.
+    room.value = 'room-a'
+    flushSync()
+    room.value = 'room-b'
+    flushSync()
+    expect(layout.revealDir).toBeNull()
   })
 
   it('toasts each new error or warning once, in the words of its code', () => {
