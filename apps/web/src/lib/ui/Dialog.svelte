@@ -167,9 +167,9 @@
           use:melt={$close}
           aria-label={$LL.common.close()}
           data-testid={closeTestid}
-          class="absolute top-3 right-3 rounded p-1 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+          class="absolute top-2 right-2 flex size-ed-control items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <X size={16} aria-hidden="true" />
+          <X size={16} aria-hidden="true" class="size-ed-icon shrink-0" />
         </button>
       {/if}
       <div class="min-h-0 flex-1 overflow-y-auto {flush ? '' : 'px-4 pt-3 pb-4'}">

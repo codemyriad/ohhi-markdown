@@ -108,8 +108,22 @@ export type Carrying = 'tab' | 'group'
  * Half of the gutter the strip leaves beside a group's shape: where the
  * indicator sits when a drop lands outside a group that has no neighbour on
  * that side to share a seam with.
+ *
+ * The gutter is on the size scale (`--ed-size-group-gutter`: 6px, 12px
+ * under a coarse pointer), so the inset is an argument: the caller, which
+ * already measures the strip, passes half of the gutter it finds there
+ * (`seamInsetOf`). This is the fine-pointer value, for a caller with no
+ * shape to measure.
  */
-const SEAM_INSET = 3
+export const SEAM_INSET = 3
+
+/**
+ * The seam inset for a gutter of `gutterPx` (a group shape's side margin as
+ * the strip draws it): half of it, or the default when it is not a length.
+ */
+export function seamInsetOf(gutterPx: number | null | undefined): number {
+  return typeof gutterPx === 'number' && Number.isFinite(gutterPx) && gutterPx > 0 ? gutterPx / 2 : SEAM_INSET
+}
 
 /** One drop region: a group's whole shape, or a single loose tab. */
 interface Region {
@@ -165,9 +179,10 @@ export function stripDrop(
   x: number,
   tabCount: number,
   bounds: StripBounds,
-  carrying: Carrying = 'tab'
+  carrying: Carrying = 'tab',
+  seamInset: number = SEAM_INSET
 ): StripDrop {
-  const spot = dropAt(slots, x, tabCount, bounds, carrying)
+  const spot = dropAt(slots, x, tabCount, bounds, carrying, seamInset)
   // The indicator is drawn where the tabs are, never over the end controls.
   const indicatorX = Math.min(Math.max(spot.indicatorX, bounds.left), bounds.right)
   return { ...spot, indicatorX }
@@ -178,7 +193,8 @@ function dropAt(
   x: number,
   tabCount: number,
   bounds: StripBounds,
-  carrying: Carrying
+  carrying: Carrying,
+  seamInset: number
 ): StripDrop {
   const stripLeft = bounds.left
   if (x < bounds.left) return { at: 0, indicatorX: bounds.left, groupId: null }
@@ -191,8 +207,8 @@ function dropAt(
   const outside = (prev: Region | undefined, next: Region | undefined): StripDrop => {
     const at = next ? next.index : tabCount
     if (prev && next) return { at, indicatorX: (prev.right + next.left) / 2, groupId: null }
-    if (next) return { at, indicatorX: next.left - (next.groupId ? SEAM_INSET : 0), groupId: null }
-    if (prev) return { at, indicatorX: prev.right + (prev.groupId ? SEAM_INSET : 0), groupId: null }
+    if (next) return { at, indicatorX: next.left - (next.groupId ? seamInset : 0), groupId: null }
+    if (prev) return { at, indicatorX: prev.right + (prev.groupId ? seamInset : 0), groupId: null }
     return { at, indicatorX: stripLeft, groupId: null }
   }
 

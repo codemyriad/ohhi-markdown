@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Home's tab is called by the vault's name and has an icon like every tab that is not a note. A tab group's row on Home says its name and how many notes it holds, without listing them. The card for a folder that is no longer there puts its button on the right.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

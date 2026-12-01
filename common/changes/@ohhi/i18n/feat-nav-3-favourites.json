@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "Internal: English text for favourites (the navigator's list, its menu, the tree's and a tab's menu items, the command). The outcome a person notices belongs to the app that renders it.",
+      "type": "none"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}

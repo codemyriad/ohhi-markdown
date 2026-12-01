@@ -10,7 +10,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { SimClock } from '@ohhi/testkit'
 import { slotsFrom } from '../pane-drag.js'
@@ -61,6 +61,57 @@ function show(): void {
 }
 
 describe('TabStrip', () => {
+  it('scrolls the active tab into view when the arrangement changes, not when the pane is merely handed over again', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      for (const path of FILES) panes.open(path)
+      harness.flush()
+      const { rerender } = render(TabStrip, { pane: pane(), focused: false, panes, uid: 'u' })
+      const first = scrolled.mock.calls.length
+      expect(first).toBeGreaterThan(0)
+      // A press that focuses the pane: a new object, the same tabs, the same active one.
+      const same = pane()
+      await rerender({ pane: { ...same, tabs: [...same.tabs] }, focused: true })
+      expect(scrolled.mock.calls.length).toBe(first)
+      // A switch: another tab is the active one.
+      await rerender({ pane: { ...same, active: same.tabs[0].id } })
+      expect(scrolled.mock.calls.length).toBe(first + 1)
+      // A reorder: the same active tab, standing somewhere else.
+      await rerender({ pane: { ...same, active: same.tabs[0].id, tabs: [...same.tabs].reverse() } })
+      expect(scrolled.mock.calls.length).toBe(first + 2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  it('scrolls again when a group unfolds, and when a tab leaves its group without moving', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const id = stripWithGroup()
+      const open = pane()
+      const folded: Pane = { ...open, groups: open.groups.map((g) => ({ ...g, collapsed: true })) }
+      const { rerender } = render(TabStrip, { pane: folded, focused: true, panes, uid: 'u' })
+      const first = scrolled.mock.calls.length
+      // The same fold handed over again: nothing moved.
+      await rerender({ pane: { ...folded } })
+      expect(scrolled.mock.calls.length).toBe(first)
+      // Unfolded: the group's tabs are drawn again and push the active tab along.
+      await rerender({ pane: open })
+      expect(scrolled.mock.calls.length).toBe(first + 1)
+      // A tab leaves the group where it stands: same order, another shape.
+      const group = open.groups.find((g) => g.id === id)!
+      const left: Pane = { ...open, groups: [{ ...group, tabIds: group.tabIds.slice(0, 1) }] }
+      await rerender({ pane: left })
+      expect(scrolled.mock.calls.length).toBe(first + 2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it('gives each run its own tablist, named by its group or by where it is', () => {
     stripWithGroup()
     show()

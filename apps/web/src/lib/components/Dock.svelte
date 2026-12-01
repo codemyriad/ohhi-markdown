@@ -1,15 +1,23 @@
 <script lang="ts" module>
-  /** The strip's width (p-1 around a 24 px `IconButton`) and its gap to the edge. */
-  const STRIP_PX = 32
+  /**
+   * The strip's width is its control's — `--ed-size-control`, the size scale's
+   * (`navigation-shaping` N6) — inside `p-1`; `GAP_PX` is its gap to the edge.
+   * The control is read from the token where the dock stands (`stripPx`), so
+   * the strip is as wide in the geometry here as the stylesheet draws it.
+   */
+  const STRIP_PAD_PX = 8
   const GAP_PX = 6
+  /** The fine-pointer control, for when the token cannot be read (no layout yet). */
+  const CONTROL_FALLBACK_PX = 30
 
   /**
    * What a full-width view under the closed strip keeps clear at its top
    * right (a collection's toolbar, QA round 1): the strip and a gap either
    * side. `EditorArea` publishes it as `--ed-dock-clear` while the strip
    * floats top right; a view that fills its pane pads its first row by it.
+   * A CSS length over the same token, so it grows with the strip.
    */
-  export const DOCK_CLEAR_PX = STRIP_PX + GAP_PX * 2
+  export const DOCK_CLEAR = `calc(var(--ed-size-control) + ${STRIP_PAD_PX + GAP_PX * 2}px)`
 
   /**
    * Focus handed between the two `Dock`s (Round 3 Q3): pinned, the strip
@@ -58,6 +66,8 @@
   import { RAIL_SECTIONS, railForm } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
   import type { ShellLayout } from '../shell-layout.svelte.js'
+  import { coarsePointerQuery, sizeTokenPx } from '../size-tokens.js'
+  import { themeState } from '../theme.svelte.js'
   import IconButton from '../ui/IconButton.svelte'
   import { currentInsets } from '../ui/visual-viewport.js'
   import type { Workspace } from '../workspace.svelte.js'
@@ -141,6 +151,16 @@
   }
   let place = $state<Place>({ top: 0, bottom: 0, right: 0, panelTop: 0, panelBottom: 0, compact: false })
 
+  /**
+   * The scale's control as the stylesheet resolves it where the dock stands.
+   * Read when the effect below starts and when the pointer or the theme
+   * changes — never per measure: reading it adds a probe node, which the
+   * mutation observer would answer with another measure.
+   */
+  let controlPx = CONTROL_FALLBACK_PX
+  /** The closed strip's width as drawn now: the control inside the strip's padding. */
+  const stripPx = (): number => controlPx + STRIP_PAD_PX
+
   function measure(): void {
     if (!area) return
     const box = area.getBoundingClientRect()
@@ -170,7 +190,7 @@
       right: box.right - anchor.rect.right + scrollbar,
       panelTop: Math.min(...edge.map((r) => r.rect.top)) - box.top,
       panelBottom: box.bottom - Math.max(...edge.map((r) => r.rect.bottom)),
-      compact: margin < STRIP_PX + GAP_PX * 2,
+      compact: margin < stripPx() + GAP_PX * 2,
     }
   }
 
@@ -194,7 +214,7 @@
    */
   function liftOver(box: DOMRect, paneBottom: number, paneRight: number): number {
     const right = paneRight - GAP_PX
-    const left = right - STRIP_PX
+    const left = right - stripPx()
     let bottom = box.bottom - paneBottom
     for (const el of area?.querySelectorAll<HTMLElement>(BOTTOM_FLOATS) ?? []) {
       const r = el.getBoundingClientRect()
@@ -209,6 +229,9 @@
   $effect(() => {
     if (form !== 'float' || !area) return
     void position
+    // A theme may restate the sizes: a change of theme is a change of the strip's width.
+    void themeState.name
+    controlPx = sizeTokenPx(area, '--ed-size-control', CONTROL_FALLBACK_PX)
     let frame = 0
     const schedule = (): void => {
       cancelAnimationFrame(frame)
@@ -231,12 +254,21 @@
       schedule()
     })
     mutations.observe(area, { childList: true, subtree: true })
+    // The pointer changing (a tablet docked, a mouse plugged in) changes the
+    // strip's width without resizing anything this observes.
+    const pointer = coarsePointerQuery()
+    const onPointer = (): void => {
+      controlPx = sizeTokenPx(area, '--ed-size-control', CONTROL_FALLBACK_PX)
+      schedule()
+    }
+    pointer?.addEventListener('change', onPointer)
     observeBodies()
     schedule()
     return () => {
       cancelAnimationFrame(frame)
       resize.disconnect()
       mutations.disconnect()
+      pointer?.removeEventListener('change', onPointer)
     }
   })
 

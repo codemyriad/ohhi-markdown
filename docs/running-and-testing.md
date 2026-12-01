@@ -503,8 +503,17 @@ instead of a dead-end screen. Your name, vault registry, and settings persist
 in `localStorage` (`editor:config`, migrated automatically from the pre-M2
 keys).
 
-Inside a workspace, the header's **vault name ▾** switches between vaults or
-returns to the manager, and **⚙** opens Settings (display name, default relay,
+Inside a workspace, the **vault name ▾** at the navigator's foot switches
+between vaults (most recently opened first, each saying where it lives) or
+returns to the manager; the palette's *Switch vault…* (`vault.switch`) is the
+same list as a picker, *Switch to the last vault* (`vault.last`) goes back to
+the one before, and every vault has its own *Open vault: …* row
+(`vault.open:<room>`) — none bound by default, all bindable (see
+`docs/customising.md`). Every one of them is the same switch: a vault open in
+another tab or a folder that has moved lands on the manager with the reason on
+its row. Each successful open is written to the vault's Log as *<name> opened
+in …* — measured from the request to the workspace being shown. **⚙** opens
+Settings (display name, default relay,
 relay operator secret for the upcoming in-app share minting, remembered
 shares/vaults).
 
@@ -599,6 +608,76 @@ follow on every peer — and deletes journal each file's pre-image before
 touching disk. A bulk external change (a git branch switch, 20+ files at once,
 live or discovered at boot) now pauses behind a real **confirm dialog** listing
 the files — nothing is ingested until you apply, and *Not now* defers the batch.
+
+**Favourites.** Notes and folders you chose are listed at the top of the
+navigator, above the tree; the section is drawn only while there is at least
+one. *Add to favourites* / *Remove from favourites* is in the tree's menu for a
+note or a folder and in a tab's menu for its note, and the command
+`favourite.toggle` (no default key) does it for the focused note. A note's row
+opens it (Mod+click: in the background); a folder's row shows that folder in
+the tree — unfolded, scrolled to, and where New note creates. A row's own menu
+(right-click, Shift+F10) removes it or moves it up or down; Delete on a focused
+row removes it from the list, never the note, and a short notice says so. When
+a row is removed the focus moves to the next row, else the previous, else the
+tree. A folder the tree's Local / Shared filter is hiding is shown by switching
+the filter back to All. A favourite follows a rename or a
+move of its note or folder, or of any folder above it — in the vault the rename
+happened in, including one reported while that vault was still opening. One whose target is not
+in the vault is kept and marked *missing*, with a button to remove it: the file
+list can be incomplete while a shared folder is still arriving, so the app
+never drops one for you. The list is kept per vault through
+`apps/web/src/lib/personal-store.ts` (`PersonalStore`: get, set, subscribe),
+the seam for what belongs to the person; its one backing today is this device
+(localStorage key `editor:personal:<room>:favourites`), so favourites do not
+yet follow you to another device. A value is replaced whole (last writer
+wins), and an entry written by a newer version of the app is never
+overwritten: an older build shows an empty list and keeps what you add for
+that session only. State and rules:
+`apps/web/src/lib/favourites.svelte.ts`.
+
+**Home.** A tab with no note in it shows Home, and the strip calls it by the vault's name: a new tab (`Mod+T`), and a pane
+in which nothing is open. Launch does not show it over your tabs — they come
+back as they were. The command `nav.home` (no default key) and the first level
+of the toolbar's folder path (the vault's name) go to the focused pane's Home
+tab, or open one; that tab is always loose at the end of the strip, never a
+member of a tab group. Asked for this way, or as a new tab, the field has the
+keyboard; a Home that merely appears (at launch, after the last tab closes)
+does not take it. From the top: one field that filters every note in the vault
+with quick open's own matching. It is a combobox: the arrows move through the
+results, Enter opens the one the cursor is on (the top result, untouched) and
+Escape clears. The last row creates a note of the name typed at the top of
+the vault (the caret lands in its text, since it has its name) — always
+offered, since a fuzzy match finds something for nearly any name — unless a
+note already has exactly that name, in any folder and whatever its case: that
+note is then listed first and nothing offers a second. Whether such a note
+exists is read from the vault's file list, never from the index's answer. Beside
+the field, *New note* makes an untitled one, named in its title as from
+anywhere else. Then a single row of the vault's top-level folders, the most used first;
+a tile opens the folder browser there and *Browse all N* opens it at the top.
+A wide pane draws as many tiles as fit; a narrow one scrolls the row sideways.
+Then your favourites and your tab groups — side by side in a wide pane,
+stacked in a narrow one, by the pane's own width, so a split pane stacks — six
+rows each, then *All N*. A favourite behaves as in the navigator, except that
+a folder opens in the browser. A saved group reopens in the pane; a group
+already open says *Open* and is gone to. A group's row gives its name and counts only
+its notes that are in the vault now, naming none; the group itself is never trimmed. Last, *Recent*, folded. The folder
+row and *Browse all* are drawn only where the layout offers the `browse` view;
+so are the file tree's two doors to it, the *Browse* button in its header (the
+folder New note would create in, else the top of the vault) and *Browse this
+folder* in a folder's menu.
+
+"Most used" counts the notes you opened in each top-level folder over the last
+14 days, on this device, per vault (`apps/web/src/lib/folder-usage.ts`,
+localStorage key `editor:folder-usage:<room>`; one small number per folder per
+day, and a day older than the window is dropped on the next write). An open is
+counted where the pane tree puts a note in front of you: a foreground open or
+a followed link, of a note that was not already a tab in that pane. A
+background open, switching tabs, opening a note whose tab is already there,
+Back and Forward, a reopened group and the tabs restored at launch are not
+counted. With nothing counted the row is in the file tree's order. It is never
+synced. The same report feeds *Recent* (every foreground open, a tab brought
+forward included), so a note opened from Home or by following a link is in the
+list like one opened from the tree; a background open is not.
 
 **Right-click anything in the tree (2026-09-07).** The context menu replaced
 the old inline row of text buttons, and it is now the only route to sharing:

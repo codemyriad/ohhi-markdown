@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Favourites: notes and folders you choose are listed at the top of the navigator. Add or remove one from the file tree's menu, a tab's menu, or the new `favourite.toggle` command; a favourite follows a rename or a move, and one whose note or folder is not in the vault is marked missing instead of disappearing. The list is kept per vault on this device.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

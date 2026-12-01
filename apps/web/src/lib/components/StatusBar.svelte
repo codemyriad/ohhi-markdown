@@ -42,7 +42,7 @@
 {#if ctx}
   <footer
     data-testid={statusBarTestid({ id: paneId, focused })}
-    class="flex h-7 shrink-0 items-center gap-4 border-t border-base-300 bg-base-100 px-3 text-xs text-base-content/70"
+    class="flex h-ed-status shrink-0 items-center gap-4 border-t border-base-300 bg-base-100 px-3 text-xs text-base-content/70 [--ed-size-control:var(--ed-size-status-control)]"
   >
     <Zoomed {ctx} />
     <!-- A layout that names `pane.lead` (dense) places it itself. -->

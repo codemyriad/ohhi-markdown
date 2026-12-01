@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/i18n",
+      "comment": "Internal: English text for switching vault (the picker, a vault row's second line, the three commands, the Log line for an open). The outcome a person notices belongs to the app that renders it.",
+      "type": "none"
+    }
+  ],
+  "packageName": "@ohhi/i18n"
+}

@@ -29,7 +29,7 @@ import { followNote } from './dock-note.js'
 import * as groupOps from './groups.js'
 import { MODES, hints as modeHints, step as modeStep, type Hint, type Mode } from './mode.js'
 import { familyTitle, formatCommands, paneCommands, tableCommands } from './pane-commands.js'
-import { slotsFrom, stripDrop, zoneBox, type Box } from './pane-drag.js'
+import { seamInsetOf, slotsFrom, stripDrop, zoneBox, type Box } from './pane-drag.js'
 import * as tree from './panes.js'
 import {
   afterToggleReading,
@@ -171,6 +171,12 @@ export interface DragState {
   target: DropTarget | null
 }
 
+/** Which browser `PaneShell.browse` means: a tab, or a pane; neither → the focused pane. */
+export interface BrowseTarget {
+  tabId?: string
+  paneId?: string
+}
+
 export interface PaneShell {
   readonly layout: Layout
   readonly savedGroups: readonly SavedGroup[]
@@ -207,6 +213,47 @@ export interface PaneShell {
   navigate(path: string, tabId?: string): void
   /** A shell surface as a tab (devtools-shaping D1-A); one per pane per (view, arg). */
   openView(view: TabView, arg?: string): void
+  /**
+   * The folder browser at `folder` ('' = the top of the vault;
+   * `navigation-shaping` N4). A browser already in hand goes there IN PLACE,
+   * the folder it leaves staying on that tab's Back trail (`panes.ts`
+   * `navigateViewInTab`): the tab named, else the pane's active tab when it
+   * is a browser, else any browser tab the pane already holds — which is
+   * brought forward, so walking the crumbs from a note never piles up
+   * browser tabs. Only a pane with none gets a new `browse` tab. The pane is
+   * the one named, else the focused one.
+   */
+  browse(folder: string, target?: BrowseTarget): void
+  /**
+   * Home (`navigation-shaping` N5, D5): the tab with no note and no view in
+   * it — what a new tab shows. A pane (the one named, else the focused one)
+   * that already holds a LOOSE one brings it forward; a pane with none gets
+   * one at the end of its strip. Home is never a group's member: it does not
+   * join the active tab's group as a new tab does, and an empty tab a group
+   * holds (*New tab in group*) is that group's slot, not Home. Either way
+   * the pane takes the focus and Home's field is asked to take the keyboard.
+   */
+  home(paneId?: string): void
+  /**
+   * Bumped each time the person asked for Home or a new tab (`home`,
+   * `newTabIn`): Home's field reads it and then `takeHomeFocus`. Never
+   * bumped by a launch, a closed last tab or a folded group — a Home that
+   * merely appears does not take the keyboard from an editor.
+   */
+  readonly homeFocusTick: number
+  /** True — once — when the person just asked for Home in this pane. */
+  takeHomeFocus(paneId: string): boolean
+  /**
+   * Told each time the person OPENS a note into view: a foreground `open` /
+   * `openBeside`, or an in-place `navigate` (a followed link, Home's field,
+   * a new note). `fresh` is false when the pane already held the note and
+   * its tab was only brought forward: the recent list still hears of it,
+   * a usage count does not (`recent.ts`; `folder-usage.ts`, D8). Never told
+   * for a background open, a tab clicked on the strip, Back / Forward, a
+   * reopened group, or the tabs restored at launch. One listener; null
+   * removes it.
+   */
+  setOpenListener(listener: ((path: string, info: { fresh: boolean }) => void) | null): void
   /**
    * A COMPANION view beside the focused pane — the harness's Session, which
    * is about the note it was opened from, so the note stays on screen
@@ -380,6 +427,20 @@ export function createPanes(
   let cancelSave: (() => void) | null = null
 
   const now = (): number => clock.now()
+
+  /** `PaneShell.setOpenListener`: the one place an open is reported from. */
+  let openListener: ((path: string, info: { fresh: boolean }) => void) | null = null
+  const opened = (path: string, fresh = true): void => openListener?.(path, { fresh })
+  /** Does this pane hold `path` in a tab already? Then opening it only brings that tab forward. */
+  const holds = (p: Pane | null | undefined, path: string): boolean => !!p && p.tabs.some((t) => t.path === path)
+
+  /** `PaneShell.homeFocusTick` / `takeHomeFocus`: the pane whose Home was just asked for. */
+  let homeFocusTick = $state(0)
+  let homeFocusPane: string | null = null
+  function askHomeFocus(paneId: string): void {
+    homeFocusPane = paneId
+    homeFocusTick++
+  }
 
   /**
    * Pull every live view's cursor and scroll into the tree, before something
@@ -642,16 +703,19 @@ export function createPanes(
   function openPathIn(path: string, opts: { background?: boolean; paneId?: string; replace?: boolean } = {}): void {
     const p = opts.paneId ? tree.findPane(current, opts.paneId) : focused()
     const slot = p ? tree.activeTab(p) : null
+    const fresh = !holds(p, path)
     // An empty tab is a slot waiting for a note (that is what its picker is
     // for), so a foreground open fills it rather than leaving it behind.
     if (!opts.background && p && slot && slot.path === null && !slot.view) {
       commit(tree.navigateInTab(current, slot.id, path, now()))
+      opened(path, fresh)
       return
     }
     // Replacing leaves the note on the tab's Back trail: where the view is
     // NOW is what that trail entry keeps, exactly as `navigate` does.
     if (opts.replace && !opts.background) captureLive()
     commit(tree.openPath(current, path, opts, ids, now()))
+    if (!opts.background) opened(path, fresh)
   }
 
   const actions = {
@@ -744,6 +808,7 @@ export function createPanes(
         d.focus = p.id
       })
     )
+    askHomeFocus(paneId)
   }
 
   function closeOthersIn(paneId: string): void {
@@ -782,7 +847,11 @@ export function createPanes(
       // still has a rect, so only the scroller's own extent is a target.
       const scroller = strip.querySelector<HTMLElement>('[data-strip-tabs]')?.getBoundingClientRect()
       const bounds = { left: scroller?.left ?? sr.left, right: scroller?.right ?? sr.right }
-      const spot = stripDrop(slots, x, pane.tabs.length, bounds, payload.groupId ? 'group' : 'tab')
+      // The gutter beside a group's shape is the size scale's, wider for a
+      // finger: the seam is half of what this strip draws.
+      const shape = strip.querySelector<HTMLElement>('[data-group-shape]')
+      const seam = seamInsetOf(shape ? parseFloat(getComputedStyle(shape).marginLeft) : null)
+      const spot = stripDrop(slots, x, pane.tabs.length, bounds, payload.groupId ? 'group' : 'tab', seam)
       return {
         kind: 'strip',
         paneId,
@@ -1116,6 +1185,16 @@ export function createPanes(
       commit(tree.openView(current, view, arg === undefined ? {} : { arg }, ids, now()))
     },
 
+    browse(folder, target = {}) {
+      const p = (target.paneId ? tree.findPane(current, target.paneId) : null) ?? focused()
+      const isBrowser = (t: Tab | null | undefined): t is Tab => t?.view === 'browse'
+      const named = target.tabId ? tree.tabOf(current, target.tabId) : null
+      const shown = tree.activeTab(p)
+      const held = isBrowser(named) ? named : isBrowser(shown) ? shown : p.tabs.find(isBrowser)
+      if (held) commit(tree.navigateViewInTab(current, held.id, folder, now()))
+      else commit(tree.openView(current, 'browse', { arg: folder, paneId: p.id }, ids, now()))
+    },
+
     openViewBeside(view, arg) {
       const hit = tree.viewTabOf(current, view, arg)
       if (hit) {
@@ -1144,6 +1223,7 @@ export function createPanes(
       const shown = tree.paneShowing(current, path)
       if (shown) {
         commit(tree.activate(current, shown.pane.id, shown.tab.id, now()))
+        opened(path, false)
         return
       }
       const p = focused()
@@ -1158,6 +1238,7 @@ export function createPanes(
         return
       }
       commit(tree.splitWithTab(current, current.focus, besideDirOfFocused(), tree.newTab(ids, path), ids))
+      opened(path)
     },
 
     navigate(path, tabId) {
@@ -1166,7 +1247,43 @@ export function createPanes(
       // Where the view is NOW is what the trail entry being left keeps, so
       // Back lands on the line the link was followed from (R2.3).
       captureLive()
+      const fresh = !holds(tree.paneOfTab(current, t), path)
       commit(tree.navigateInTab(current, t, path, now()))
+      opened(path, fresh)
+    },
+
+    home(paneId) {
+      const p = (paneId ? tree.findPane(current, paneId) : null) ?? focused()
+      const grouped = new Set(p.groups.flatMap((g) => g.tabIds))
+      const held = p.tabs.find((t) => t.path === null && !t.view && !grouped.has(t.id))
+      if (held) commit(tree.activate(current, p.id, held.id, now()))
+      else {
+        commit(
+          tree.editLayout(current, (d) => {
+            const dp = tree.findPane(d, p.id)
+            if (!dp) return
+            // Loose, at the end of the strip: never inside the active tab's group.
+            const t = tree.insertTab(dp, tree.newTab(ids), null)
+            dp.active = t.id
+            d.focus = dp.id
+          })
+        )
+      }
+      askHomeFocus(p.id)
+    },
+
+    get homeFocusTick() {
+      return homeFocusTick
+    },
+
+    takeHomeFocus(paneId) {
+      if (homeFocusPane !== paneId) return false
+      homeFocusPane = null
+      return true
+    },
+
+    setOpenListener(listener) {
+      openListener = listener
     },
 
     travel(delta) {

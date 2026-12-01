@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { slotsFrom, stripDrop, tabDragSource, zoneBox, type StripSlot } from './pane-drag.js'
+import { SEAM_INSET, seamInsetOf, slotsFrom, stripDrop, tabDragSource, zoneBox, type StripSlot } from './pane-drag.js'
 
 /**
  * `[a] ·[chip Research][b][c]· [d]` — a group over tabs 1 and 2, 100 px tabs,
@@ -32,6 +32,18 @@ function adjacent(): StripSlot[] {
     { kind: 'tab', index: 0, groupId: 'g1', left: 86, right: 186 },
     { kind: 'chip', index: 1, endIndex: 2, groupId: 'g2', folded: false, left: 198, right: 278 },
     { kind: 'tab', index: 1, groupId: 'g2', left: 278, right: 378 },
+  ]
+}
+
+/** `adjacent()` as a strip with `gutter` px either side of each shape draws it. */
+function adjacentWith(gutter: number): StripSlot[] {
+  const first = gutter
+  const second = first + 180 + gutter * 2
+  return [
+    { kind: 'chip', index: 0, endIndex: 1, groupId: 'g1', folded: false, left: first, right: first + 80 },
+    { kind: 'tab', index: 0, groupId: 'g1', left: first + 80, right: first + 180 },
+    { kind: 'chip', index: 1, endIndex: 2, groupId: 'g2', folded: false, left: second, right: second + 80 },
+    { kind: 'tab', index: 1, groupId: 'g2', left: second + 80, right: second + 180 },
   ]
 }
 
@@ -94,6 +106,32 @@ describe('stripDrop', () => {
     // Past the last group there is no shape to be on: append, ungrouped.
     expect(stripDrop(adjacent(), 379, 2, WIDE)).toEqual({ at: 2, indicatorX: 381, groupId: null })
     expect(stripDrop(adjacent(), 900, 2, WIDE)).toEqual({ at: 2, indicatorX: 381, groupId: null })
+  })
+
+  it('draws the seam half a gutter out, whatever gutter the strip draws', () => {
+    // The fine-pointer gutter (6px): the default, and what `seamInsetOf(6)` gives.
+    expect(seamInsetOf(6)).toBe(SEAM_INSET)
+    expect(stripDrop(adjacent(), 2, 2, WIDE, 'tab', seamInsetOf(6))).toEqual({ at: 0, indicatorX: 3, groupId: null })
+    expect(stripDrop(adjacent(), 379, 2, WIDE, 'tab', seamInsetOf(6))).toEqual({ at: 2, indicatorX: 381, groupId: null })
+    // The coarse-pointer gutter (12px): the same strip drawn with wider gutters.
+    const wide = adjacentWith(12)
+    expect(seamInsetOf(12)).toBe(6)
+    // Before the first group: anywhere in its 12px gutter, the mark in the middle of it.
+    for (const x of [1, 6, 11]) {
+      expect(stripDrop(wide, x, 2, WIDE, 'tab', seamInsetOf(12)), `x=${x}`).toEqual({ at: 0, indicatorX: 6, groupId: null })
+    }
+    // Between the two shapes: 24px that belong to neither, the mark midway.
+    for (const x of [193, 204, 215]) {
+      expect(stripDrop(wide, x, 2, WIDE, 'tab', seamInsetOf(12)), `x=${x}`).toEqual({ at: 1, indicatorX: 204, groupId: null })
+    }
+    // Past the last shape: half a gutter out.
+    expect(stripDrop(wide, 400, 2, WIDE, 'tab', seamInsetOf(12))).toEqual({ at: 2, indicatorX: 402, groupId: null })
+    // A group carried over the gutter lands beside the shape, on the same seam.
+    expect(stripDrop(wide, 6, 2, WIDE, 'group', seamInsetOf(12))).toEqual({ at: 0, indicatorX: 6, groupId: null })
+  })
+
+  it('falls back to the fine seam when the gutter cannot be measured', () => {
+    for (const gutter of [null, undefined, NaN, 0, -4]) expect(seamInsetOf(gutter), String(gutter)).toBe(SEAM_INSET)
   })
 
   it('joins a one-tab group on either half of its only tab', () => {

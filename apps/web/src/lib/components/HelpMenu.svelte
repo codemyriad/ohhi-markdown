@@ -64,9 +64,9 @@
         aria-label={t.label()}
         title={t.label()}
         data-testid={testid}
-        class="inline-flex shrink-0 items-center rounded p-1 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+        class="inline-flex min-h-ed-control min-w-[var(--ed-control-width,var(--ed-size-control))] shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
       >
-        <CircleHelp size={16} strokeWidth={1.75} aria-hidden="true" />
+        <CircleHelp size={16} strokeWidth={1.75} aria-hidden="true" class="size-ed-icon shrink-0" />
       </button>
     {/if}
   {/snippet}

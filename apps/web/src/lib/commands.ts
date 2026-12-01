@@ -250,6 +250,8 @@ function normalizeBindings(raw: ResolvedBindings): Record<string, string[]> {
 export class CommandRegistry {
   private commands = new Map<string, Command>()
   private providers: CommandProvider[] = []
+  /** The providers whose ids are stable enough to bind (`addProvider`'s `bindable`). */
+  private bindableProviders: CommandProvider[] = []
   private keymap: Record<string, string[]> = {}
   /** True while Settings is RECORDING a chord: no key may run a command. */
   private suspended = false
@@ -287,13 +289,24 @@ export class CommandRegistry {
    * Add a source of state-dependent commands (the saved tab groups). They
    * show up in the palette and run by id, but take no part in `bindings()` or
    * `match()`: an id nobody can predict is an id nobody can bind.
+   *
+   * `bindable` is for a provider whose ids ARE predictable — one
+   * `vault.open:<room>` per registered vault (`navigation-shaping` N7): the
+   * room is the vault's own id and outlives every session. Its commands ship
+   * without a key (a provided `keys` is never a default), are listed in
+   * `bindings()` and are matched when the keymap in force names them.
    */
-  addProvider(provider: CommandProvider): void {
+  addProvider(provider: CommandProvider, opts: { bindable?: boolean } = {}): void {
     this.providers.push(provider)
+    if (opts.bindable) this.bindableProviders.push(provider)
   }
 
   private provided(): Command[] {
     return this.providers.flatMap((p) => p())
+  }
+
+  private bindableProvided(): Command[] {
+    return this.bindableProviders.flatMap((p) => p())
   }
 
   get(id: string): Command | undefined {
@@ -316,7 +329,12 @@ export class CommandRegistry {
    * or the keymap cleared it. `keymap` previews a draft (Settings).
    */
   effectiveChords(id: string, keymap: ResolvedBindings = this.keymap): string[] {
-    if (!this.commands.has(id)) return []
+    if (!this.commands.has(id)) {
+      // A bindable provided command has no default: only a keymap gives it a
+      // key. The provider is asked only when the keymap names the id at all.
+      if (!Object.hasOwn(keymap, id) || keymap[id]!.length === 0) return []
+      return this.bindableProvided().some((c) => c.id === id) ? [...keymap[id]!] : []
+    }
     if (Object.hasOwn(keymap, id)) return [...keymap[id]!]
     const keys = this.defaultKeys(id)
     return keys ? [keys] : []
@@ -348,7 +366,8 @@ export class CommandRegistry {
   }
 
   /**
-   * Every registered command as a Settings row, in registration order —
+   * Every registered command as a Settings row, in registration order (then
+   * the bindable provided ones) —
    * INCLUDING commands whose `when` guard is currently false and commands
    * that ship unbound. A guard says when a command can run, not whether the
    * user may bind it, and a key you cannot see is a key you cannot change.
@@ -357,14 +376,18 @@ export class CommandRegistry {
    * shows an unsaved edit's conflicts before it is written).
    */
   bindings(keymap: ResolvedBindings = this.keymap): CommandBinding[] {
-    const rows = [...this.commands.values()].map((c) => {
+    // Bindable provided commands last, and never over a registered id.
+    const provided = this.bindableProvided().filter((c) => !this.commands.has(c.id))
+    const rows = [...this.commands.values(), ...provided].map((c) => {
       const chords = this.effectiveChords(c.id, keymap)
+      // A provided command's `keys` is never a default (`addProvider`).
+      const defaultKeys = this.defaultKeys(c.id)
       return {
         id: c.id,
         title: c.title,
         group: c.group ?? '',
-        defaultKeys: c.keys ?? '',
-        defaultDisplay: c.keys ? formatBinding(c.keys, this.mac) : '',
+        defaultKeys,
+        defaultDisplay: defaultKeys ? formatBinding(defaultKeys, this.mac) : '',
         keys: chords[0] ?? '',
         chords,
         display: chords.map((k) => formatBinding(k, this.mac)).join(', '),
@@ -413,6 +436,19 @@ export class CommandRegistry {
       for (const keys of chords) {
         const parsed = parseBinding(keys)
         if (parsed && eventMatches(parsed, e, this.mac)) hit = command
+      }
+    }
+    // Bindable provided commands: asked for only when the keymap binds an id
+    // that is not registered, so a key press costs no provider call otherwise.
+    const loose = Object.keys(this.keymap).some((id) => !this.commands.has(id) && this.keymap[id]!.length > 0)
+    if (loose) {
+      for (const command of this.bindableProvided()) {
+        if (this.commands.has(command.id)) continue
+        if (command.when && !command.when()) continue
+        for (const keys of this.effectiveChords(command.id)) {
+          const parsed = parseBinding(keys)
+          if (parsed && eventMatches(parsed, e, this.mac)) hit = command
+        }
       }
     }
     return hit
