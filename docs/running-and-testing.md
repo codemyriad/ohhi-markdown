@@ -611,6 +611,32 @@ the files — nothing is ingested until you apply, and *Not now* defers the batc
 (it stays held and listed under *Waiting for you* in the Shared view; each shared
 folder holds and asks for its own).
 
+**One folder at a time.** The Files header ends in a switch between two views
+of the same vault: the **tree**, and a **list of one folder**. The list shows
+the folder's name (the vault's at the top) with *Up* before it, a line of the
+folders above it — each one goes there — then its sub-folders, each with how
+many notes are under it, then its notes, in the folder browser's order. A
+folder's row lists that folder in place; a note's row opens it as a tree row
+does (Mod+click: in the background), and the open note's row is marked. The
+list **stays where you left it**: opening or focusing another note does not
+move it. Only the target button beside the folder's name — *Show the open
+note's folder* — takes it there. Rows carry the tree's menu (right-click,
+Shift+F10; F2 renames, Delete deletes), a star that adds a folder or a note to
+the favourites, and on a shared folder the tree's marks: who is in it, its
+sync state, or the missing link. A binary is listed, marked *not synced*, and
+does not open. **+ file** / **+ folder** create in the folder on show. There
+is no drag and drop and no Local / Shared filter in this view; a folder the
+navigator is asked to show (a favourite folder's row, the breadcrumb) is
+listed. The view, and per vault the folder the list is on, are kept on the
+device (`config.navigator`); a remembered folder that is gone shows the
+nearest folder above it that is still there. Commands, neither with a default
+key: `nav.files-view` switches the view, `nav.files-note-folder` shows the
+open note's folder in the list (switching to it from the tree). Rules:
+`apps/web/src/lib/navigator-list.ts`; the component is
+`components/FolderList.svelte`, over the folder browser's lister
+(`folder-browse.ts`) and the tree's menu (`tree-menu.svelte.ts`). Gated by
+`e2e/navigator-list.spec.ts`.
+
 **Favourites.** Notes and folders you chose are listed at the top of the
 navigator, above the tree; the section is drawn only while there is at least
 one. *Add to favourites* / *Remove from favourites* is in the tree's menu for a
