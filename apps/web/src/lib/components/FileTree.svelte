@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderOpen, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
+  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, KeyRound, LayoutGrid, ListFilter } from '@lucide/svelte'
   import { melt } from '@melt-ui/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { pillStatus, type PillStatus, type SyncRecord } from '../sync-record.svelte.js'
@@ -531,7 +531,7 @@
     {#if browse}
       <IconButton
         label={targetDir ? t.browse_in({ dir: targetDir }) : t.browse()}
-        icon={FolderOpen}
+        icon={LayoutGrid}
         testid="tree-browse"
         onclick={() => onOp({ type: 'browse', path: targetDir })}
       />
@@ -603,7 +603,7 @@
           ondragover={(e) => dragOver(e, node.path)}
           ondrop={(e) => drop(e, node.path)}
           style="padding-left: {indent(depth) - 2}px"
-          class="flex h-ed-row w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
+          class="group/row flex h-ed-row w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
             {dropDir === node.path
             ? 'inset-ring-2 inset-ring-primary border-transparent bg-primary/10 text-base-content'
             : contextDir === node.path
@@ -673,6 +673,24 @@
                   {state === 'adopting' ? m.attaching() : m.folding_back()}
                 </span>
               {/if}
+            </span>
+          {:else if browse}
+            <!-- The pointer's short way to the folder browser (`navigation-shaping`
+                 N5), shown while the row is under it. Not a control of its own:
+                 a tree's rows hold no second button, and the keyboard and
+                 assistive tech have the row's menu and `nav.browse-folder`. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <span
+              data-testid="dir-browse:{node.path}"
+              aria-hidden="true"
+              title={t.menu.browse()}
+              onclick={(e) => {
+                e.stopPropagation()
+                onOp({ type: 'browse', path: node.path })
+              }}
+              class="invisible ml-auto inline-flex size-5 shrink-0 items-center justify-center rounded text-base-content/70 group-hover/row:visible hover:bg-base-300 hover:text-base-content"
+            >
+              <LayoutGrid size={14} />
             </span>
           {/if}
         </button>
