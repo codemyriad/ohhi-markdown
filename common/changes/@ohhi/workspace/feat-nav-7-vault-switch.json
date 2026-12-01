@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/workspace",
+      "comment": "`MountSession.flushPending()`: do now what the pending debounced writes were waiting to do (an open note's text into its file, a closed note's reconcile, then the doc blobs), for a host that is about to dispose a mount while the app lives on. `dispose` is unchanged.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/workspace"
+}

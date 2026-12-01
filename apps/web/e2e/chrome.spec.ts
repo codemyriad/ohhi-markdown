@@ -173,7 +173,6 @@ test('the tree scrolls under a sticky toolbar, and a note created in a collapsed
   // folder unfolds, the row scrolls back into view from the bottom of the
   // tree, and it is the current note.
   await page.getByTestId('dir-item:notes').click()
-  await page.getByTestId('dir-item:notes').click()
   await expect(page.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'false')
   await toBottom()
 
@@ -184,6 +183,37 @@ test('the tree scrolls under a sticky toolbar, and a note created in a collapsed
   await expect(page.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'true')
   await expect(created).toHaveAttribute('aria-current', 'true')
   await expect(created).toBeInViewport()
+})
+
+/**
+ * A tree that behaves like one (navigation-shaping N1): one click folds a
+ * folder and makes it where New note creates, a click on the tree's empty
+ * space goes back to the vault root, and a new note asks for its name — the
+ * focus is in its title, so what is typed next names it.
+ */
+test('one click folds a folder; a new note at the root is named as it is made', async ({ page }) => {
+  await openApp(page, 'chrome-tree-n1')
+  const notes = page.getByTestId('dir-item:notes')
+
+  await notes.click()
+  await expect(notes).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('file-item:notes/welcome.md')).toHaveCount(0)
+  await notes.click()
+  await expect(notes).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('button', { name: 'New note in notes' })).toBeVisible()
+
+  // Out of the folder again: the empty space under the last row is the root.
+  const root = (await page.getByTestId('tree-root').boundingBox())!
+  await page.mouse.click(root.x + root.width / 2, root.y + root.height - 8)
+  await expect(notes).toHaveAttribute('aria-selected', 'false')
+
+  await page.getByTestId('new-file').click()
+  await expect(page.getByTestId('file-item:untitled-1.md')).toBeVisible()
+  await expect(page.getByTestId('inline-title-input')).toBeFocused()
+  await page.keyboard.type('Reading list')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('file-item:Reading list.md')).toBeVisible()
+  await expect(page.getByTestId('file-item:untitled-1.md')).toHaveCount(0)
 })
 
 test('the breadcrumb names the open note and reveals its folder; the status bar carries the word count and the note pill', async ({
@@ -200,7 +230,6 @@ test('the breadcrumb names the open note and reveals its folder; the status bar 
   await expect(page.getByTestId('sync-pill-note')).toBeVisible()
 
   // Collapse the folder in the tree, then ask the breadcrumb to reveal it.
-  await page.getByTestId('dir-item:notes').click()
   await page.getByTestId('dir-item:notes').click()
   await expect(page.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'false')
   await page.getByTestId('crumb:notes').click()
@@ -235,7 +264,6 @@ test('the tree: icon toolbar, collapse all, a filter menu, quiet rows, F2 / Mod+
   await expect(page.getByRole('button', { name: /New note/ })).toBeVisible()
   await page.getByTestId('collapse-all').click()
   await expect(page.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'false')
-  await page.getByTestId('dir-item:notes').click()
   await page.getByTestId('dir-item:notes').click()
   await expect(page.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'true')
 

@@ -422,6 +422,8 @@ export class MountSession {
   private readonly conns = new Map<string, DocConnection>()
   private readonly tracked = new Set<string>()
   private readonly debounces = new Map<string, () => void>()
+  /** What each pending debounce will do, so `flushPending` can do it now. */
+  private readonly debounced = new Map<string, () => Promise<void>>()
 
   /** Mutable so enableSharing() can attach a relay to an already-running local mount. */
   private relay: RelayConfig | null
@@ -824,6 +826,7 @@ export class MountSession {
       this.markedOpen.delete(guid)
       this.debounces.get(guid)?.()
       this.debounces.delete(guid)
+      this.debounced.delete(guid)
       void this.reconcileClosedDoc(guid, rel)
     }
     this.markOpenPaths()
@@ -1313,6 +1316,7 @@ export class MountSession {
     for (const guid of guids) {
       this.debounces.get(guid)?.()
       this.debounces.delete(guid)
+      this.debounced.delete(guid)
       if (this.conns.has(guid)) {
         this.dropAgentPresence(guid)
         this.awarenessOffs.get(guid)?.()
@@ -1620,6 +1624,7 @@ export class MountSession {
     this.stopped = true
     for (const cancel of this.debounces.values()) cancel()
     this.debounces.clear()
+    this.debounced.clear()
     this.cancelOffline?.()
     this.cancelOffline = null
     this.cancelPeerSettle?.()
@@ -1693,6 +1698,7 @@ export class MountSession {
     this.stopped = true
     for (const cancel of this.debounces.values()) cancel()
     this.debounces.clear()
+    this.debounced.clear()
     this.cancelOffline?.()
     this.cancelOffline = null
     this.cancelPeerSettle?.()
@@ -2521,15 +2527,41 @@ export class MountSession {
     this.recordFor(guid).diskMatchesCrdt = diskText === doc.getText()
   }
 
-  private debounceDoc(guid: string, ms: number, fn: () => void): void {
+  private debounceDoc(guid: string, ms: number, fn: () => Promise<void>): void {
     this.debounces.get(guid)?.()
+    this.debounced.set(guid, fn)
     this.debounces.set(
       guid,
       this.clock.schedule(() => {
         this.debounces.delete(guid)
-        fn()
+        this.debounced.delete(guid)
+        void fn()
       }, ms)
     )
+  }
+
+  /**
+   * Do NOW what every pending debounce was waiting to do — write an open
+   * note's text to its file, reconcile a closed one — and then the doc blobs.
+   * For a host about to tear this mount down while the app lives on (a vault
+   * switch): `dispose` cancels the debounces, so without this the last
+   * `FLUSH_DEBOUNCE_MS` of typing reaches the file only when the vault is
+   * next opened (golden rule 1: the file is the copy other tools read).
+   * Never throws; a session already torn down does nothing.
+   */
+  async flushPending(): Promise<void> {
+    if (this.stopped) return
+    const work = [...this.debounces.keys()].map((guid) => this.debounced.get(guid))
+    for (const cancel of this.debounces.values()) cancel()
+    this.debounces.clear()
+    this.debounced.clear()
+    // `flushOpenDoc` and `reconcileClosedDoc` report their own errors.
+    await Promise.all(work.map((fn) => fn?.()))
+    try {
+      await this.cfg.docStore?.flushAll()
+    } catch (err) {
+      this.pushError(err)
+    }
   }
 
   private async flushOpenDoc(guid: string, path: string): Promise<void> {
@@ -2575,9 +2607,9 @@ export class MountSession {
     if (origin === 'seed' || origin === 'disk') return
     this.recordFor(guid).diskMatchesCrdt = false
     if (this.openPaths.has(path)) {
-      this.debounceDoc(guid, FLUSH_DEBOUNCE_MS, () => void this.flushOpenDoc(guid, path))
+      this.debounceDoc(guid, FLUSH_DEBOUNCE_MS, () => this.flushOpenDoc(guid, path))
     } else {
-      this.debounceDoc(guid, CLOSED_RECONCILE_MS, () => void this.reconcileClosedDoc(guid, path))
+      this.debounceDoc(guid, CLOSED_RECONCILE_MS, () => this.reconcileClosedDoc(guid, path))
     }
   }
 

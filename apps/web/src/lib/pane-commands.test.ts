@@ -38,7 +38,7 @@ function actions(): PaneActions {
   }
 }
 
-function groupActions(hasGroup = true): GroupActions {
+function groupActions(hasGroup = true, canAddTab = hasGroup, hasNote = hasGroup): GroupActions {
   return {
     newFromActive: vi.fn(),
     toggle: vi.fn(),
@@ -47,6 +47,10 @@ function groupActions(hasGroup = true): GroupActions {
     ungroup: vi.fn(),
     move: vi.fn(),
     hasGroup: () => hasGroup,
+    addTab: vi.fn(),
+    canAddTab: () => canAddTab,
+    fromLinks: vi.fn(),
+    hasNote: () => hasNote,
   }
 }
 
@@ -165,6 +169,25 @@ describe('the group command table (W2)', () => {
     expect(a.newFromActive).toHaveBeenCalled()
     void byId.get('group.copy-links')!.run()
     expect(a.copyLinks).toHaveBeenCalled()
+    void byId.get('group.add-tab')!.run()
+    expect(a.addTab).toHaveBeenCalled()
+    void byId.get('group.from-links')!.run()
+    expect(a.fromLinks).toHaveBeenCalled()
+  })
+
+  it('offers the two ways into a group only when each has something to do (N2)', () => {
+    const shown = (a: GroupActions): string[] =>
+      groupCommands(a)
+        .filter((c) => !c.when || c.when())
+        .map((c) => c.id)
+    // A loose tab beside a group: it can join, though it is in no group itself.
+    expect(shown(groupActions(false, true, false))).toEqual(['group.new', 'group.add-tab'])
+    // A note with no group anywhere in the pane: its links can still become one.
+    expect(shown(groupActions(false, false, true))).toEqual(['group.new', 'group.from-links'])
+    // Neither ships a key: the palette and a keymap file are the routes.
+    const keys = new Map(groupCommands(groupActions()).map((c) => [c.id, c.keys ?? '']))
+    expect(keys.get('group.add-tab')).toBe('')
+    expect(keys.get('group.from-links')).toBe('')
   })
 })
 

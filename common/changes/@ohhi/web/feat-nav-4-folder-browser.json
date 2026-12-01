@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "A folder can be browsed as a place: a new Browse tab shows a folder's sub-folders (with how many notes each holds) and its notes, as a grid or a list. Clicking a folder goes into it in the same tab and Back returns to the one before. The toolbar now shows the folders the open note lives in; each one opens the browser there, and on a narrow window they fold into the nearest folder plus a menu. Two new commands: Browse this folder and Browse the vault.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { controlAttrs, getAriaDescribedBy, getAriaInvalid } from './form-attrs.js'
 
-describe('form-attrs (the Edible form-field contract)', () => {
+describe('form-attrs (the form-field contract)', () => {
   it('describes by the description, and by the errors only when there are some', () => {
     expect(getAriaDescribedBy({ descriptionId: 'd', fieldErrorsId: 'e', errors: [] })).toBe('d')
     expect(getAriaDescribedBy({ descriptionId: 'd', fieldErrorsId: 'e', errors: ['x'] })).toBe('d e')

@@ -44,6 +44,13 @@ describe('parseKeymap', () => {
     expect(KeymapDocSchema.safeParse({ $schema, bindings: { 'future.thing': 'Mod+j' } }).success).toBe(false)
     expect(KeymapDocSchema.safeParse({ $schema, bindings: { 'daily.next': 'Alt+ArrowRight' } }).success).toBe(true)
   })
+  it('the documented schema takes a vault’s own command — vault.open:<room> — and still names a typo beside it (navigation-shaping N7)', () => {
+    const ok = { $schema, bindings: { 'vault.last': 'Mod+Alt+0', 'vault.open:5d0c1a9e-room': ['Mod+Alt+1'] } }
+    expect(KeymapDocSchema.safeParse(ok).success).toBe(true)
+    expect(parseKeymap(ok).ok).toBe(true)
+    expect(KeymapDocSchema.safeParse({ $schema, bindings: { 'vault.open:': 'Mod+Alt+1' } }).success).toBe(false)
+    expect(KeymapDocSchema.safeParse({ $schema, bindings: { 'vault.opens:room': 'Mod+Alt+1' } }).success).toBe(false)
+  })
 })
 
 describe('resolveKeymap', () => {

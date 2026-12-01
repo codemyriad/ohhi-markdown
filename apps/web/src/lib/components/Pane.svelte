@@ -44,13 +44,15 @@
   import { createAttachmentHost } from '../attachment-host.js'
   import { noteStatus } from '../readout-state.js'
   import type { MenuItemAttrs, MenuSeparatorAttrs } from '../ui/DropdownMenu.svelte'
+  import type { GroupShell } from '../group-ui.svelte.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import type { Workspace } from '../workspace.svelte.js'
   import CollectionView from './CollectionView.svelte'
-  import EmptyTab, { type PickerRow } from './EmptyTab.svelte'
+  import Home, { type PickerRow } from './Home.svelte'
   import { getViewShell, shellClock, viewDef, viewShellContext } from '../views.js'
   import { isDesktop } from '../platform.js'
   import InlineTitle from './InlineTitle.svelte'
+  import { takeNaming } from '../note-naming.js'
   import PropertiesForm from './PropertiesForm.svelte'
   import StatusBar from './StatusBar.svelte'
   import SyncPill from './SyncPill.svelte'
@@ -81,11 +83,11 @@
     /** The layout's `editor.inlineTitle` (P3): the note's name as an editable heading above its text. */
     inlineTitle?: boolean
     search: (query: string) => Promise<PickerRow[]>
-    /** The empty tab's launcher: its *Recent* list and its two verbs (P5). */
+    /** Home (`navigation-shaping` N5): its *Recent* list, *New note* and the field's *Create*, and the groups it lists. */
     recent: () => string[]
-    newNote: (tabId: string) => void
-    openQuick: () => void
-    bindings?: { newNote: string; openQuick: string }
+    newNote: (tabId: string, name?: string) => void
+    bindings?: { newNote: string }
+    groups?: GroupShell
     resolveLink: (target: string, from: string | undefined) => string | null
     createFromLink: (target: string) => void
     linkCandidates: () => string[]
@@ -117,8 +119,8 @@
     search,
     recent,
     newNote,
-    openQuick,
     bindings,
+    groups,
     resolveLink,
     createFromLink,
     linkCandidates,
@@ -538,12 +540,20 @@
    * out would commit another one. (`restore` on the way in, `capture` on the
    * way out, while the handle is still live — tab-groups B2.)
    */
+  /** The editor whose note is waiting to be named; its title mounts with the focus. */
+  let namingFor: MarkdownEditorHandle | null = null
   function onHandle(tabId: string, next: MarkdownEditorHandle | null): void {
     untrack(() => {
       if (next) {
         handle = next
         const resume = pane.tabs.find((t) => t.id === tabId)
         if (resume?.cursor) next.restore({ cursor: resume.cursor, scroll: resume.scroll })
+        // A note just made is waiting for its name (N1). Taken HERE, against
+        // the path of the tab this editor was mounted for, and remembered
+        // with this handle: the title effect below can run while `handle` is
+        // still the previous note's view (a tab navigated in place), and a
+        // request taken there would be spent on the wrong view.
+        if (resume?.path && takeNaming(resume.path, pasteClock.now())) namingFor = next
         return
       }
       if (handle) panes.setResume(tabId, handle.capture())
@@ -574,16 +584,22 @@
   // A collection's Source view has no inline title: its name is not a heading of a note.
   const titled = $derived(inlineTitle && !!doc && !!path && !!shell && !isCollectionPath(path))
   $effect(() => {
-    const view = handle?.view
+    const held = handle
+    const view = held?.view
     if (!view || !titled) return
     const scroller = view.scrollDOM
     const slot = document.createElement('div')
     slot.className = 'ed-inline-title'
     scroller.prepend(slot)
     scroller.classList.add('ed-titled')
+    // A note just made is waiting for its name (N1): its title — this
+    // editor's, never another's — takes the focus.
+    const naming = namingFor !== null && namingFor === held
+    if (naming) namingFor = null
     const title = mount(InlineTitle, {
       target: slot,
       props: {
+        naming,
         // A getter: a rename from the tree retitles the field in place.
         get path() {
           return path ?? ''
@@ -760,17 +776,29 @@
           <View {workspace} {tab} />
         {/key}
       {:else}
-        <EmptyTab
+        <!-- Home (`navigation-shaping` N5): a tab with no note and no view
+             in it. Picking, creating and *New note* fill THIS tab. Keyed on
+             the vault and the tab: a vault switch swaps the workspace under
+             a pane that stays mounted, and Home reads that vault's usage
+             counts once, as it is drawn; and two Home tabs in one pane must
+             not share a query. -->
+        {#key `${workspace.room}:${tab.id}`}
+        <Home
+          {workspace}
+          {panes}
+          paneId={pane.id}
+          {groups}
           {search}
           {recent}
           {bindings}
           testid="empty-tab:{pane.id}"
           onPick={(picked) => panes.navigate(picked, tab.id)}
           onNew={() => newNote(tab.id)}
-          onOpenQuick={openQuick}
+          onCreate={(name) => newNote(tab.id, name)}
           onCustomise={shell ? () => shell.openSettings('customise') : undefined}
           onAgents={shell && desktop ? () => shell.openSettings('ai') : undefined}
         />
+        {/key}
       {/if}
     </div>
   {/if}

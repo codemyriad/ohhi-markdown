@@ -27,6 +27,8 @@ import { getLL } from '@ohhi/i18n'
 import { applyLinkEdits, collectMoveRefs, planLinkRewrites, type LinkEdit, type MoveRefSource } from '@ohhi/index'
 import type { EngineDoc } from '@ohhi/sync'
 import type { FileRow } from '@ohhi/workspace'
+import { requestNaming } from './note-naming.js'
+import { realClock } from './real-clock.js'
 import type { ShareActions } from './share-actions.svelte.js'
 import type { TreeOp } from './tree-model.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -35,8 +37,14 @@ import type { Workspace } from './workspace.svelte.js'
 export interface FileHost {
   /** The open vault, or null between vaults. Read reactively — a getter, not a value. */
   workspace(): Workspace | null
-  /** Every "open this note" in the shell goes through one door (Fork 1-B). */
-  open(path: string): void
+  /**
+   * Every "open this note" in the shell goes through one door (Fork 1-B).
+   * With a `tabId` the note fills that tab in place (the empty tab's *New
+   * note*) instead of opening wherever the layout would put it.
+   */
+  open(path: string, tabId?: string): void
+  /** The host's clock, for how long a new note waits to be named. Absent: the real one. */
+  now?(): number
   share: Pick<ShareActions, 'move' | 'askUnshare' | 'askUnmount' | 'afterMove'> & {
     folderSharePath: string | null
     addShareOpen: { dir: string } | null
@@ -48,6 +56,11 @@ export interface FileHost {
   reveal(path: string): void
   /** The vault index — who links where — for a rename to follow (DB6). Null between vaults. */
   index(): MoveRefSource | null
+  /**
+   * Does the layout draw the inline title (`editor.inlineTitle`)? A new note
+   * is named there; without it, in the rename dialog. Absent means yes.
+   */
+  inlineTitle?(): boolean
 }
 
 /** The confirm a large link rewrite asks first: what moves, and how many notes it would edit. */
@@ -83,8 +96,21 @@ export interface FileActions {
   /** The dialog's answer for the parked op. */
   confirm(value: string): Promise<void>
   cancel(): void
-  /** Create an auto-named note in `dir` and open it. */
-  createNote(dir: string): Promise<void>
+  /**
+   * Create an auto-named note in `dir`, open it and ask for its name
+   * (`navigation-shaping` N1): the focus lands in the inline title with the
+   * placeholder name selected — or, in a layout without the inline title, the
+   * rename dialog opens on it. Never silently left as `untitled-N.md`.
+   * `tabId` fills that tab with the note (Home's *New note*) — the one path
+   * every "make a note" in the shell takes.
+   *
+   * `name` (Home's field, `navigation-shaping` N5): the note is made with
+   * that name — without or with its `.md` — and, as one made from a link,
+   * is asked nothing: it has its name, so the caret goes to its text. A name
+   * no file may carry is refused with a flash; a note of that name already
+   * in `dir` is opened instead of made twice.
+   */
+  createNote(dir: string, opts?: { tabId?: string; name?: string }): Promise<void>
   /**
    * Create a collection over `dir` — a `.base` file beside its notes, one
    * table view, named `Collection.base` or the next free number — and open it.
@@ -122,9 +148,12 @@ const ILLEGAL_NAME = /[\\/:*?"<>|\u0000-\u001f]/
  * case, because two files that differ only in case are one file on macOS and
  * Windows. `from` itself never collides (a case-only rename is allowed).
  */
+/** Whether `name` can be a file's name at all: no illegal character, no leading dot, no stray space around it. */
+const legalName = (name: string): boolean => !ILLEGAL_NAME.test(name) && !name.startsWith('.') && name === name.trim()
+
 export function renameRefusal(ws: Workspace, from: string, name: string): string | null {
   const t = getLL().web.tree_op
-  if (ILLEGAL_NAME.test(name) || name.startsWith('.') || name !== name.trim()) return t.invalid_name({ name })
+  if (!legalName(name)) return t.invalid_name({ name })
   const parent = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
   const to = (parent ? `${parent}/${name}` : name).toLowerCase()
   const taken = ws.ui.files.some((f) => f.path !== from && f.path.toLowerCase() === to)
@@ -290,9 +319,39 @@ export function createFileActions(host: FileHost): FileActions {
     }
   })
 
-  async function createNote(dir: string): Promise<void> {
-    const created = await host.workspace()?.createFile(dir)
-    if (created) host.open(created)
+  /** `createNote` with a name given: made as named (or found), opened, nothing asked. */
+  async function createNamed(ws: Workspace, dir: string, given: string, tabId?: string): Promise<void> {
+    const name = given.trim().replace(/\.md$/i, '')
+    if (!name) return
+    const t = getLL().web.tree_op
+    if (!legalName(name)) {
+      ws.flash({ level: 'error', text: t.invalid_name({ name }) })
+      return
+    }
+    const file = `${name}.md`
+    const path = dir ? `${dir}/${file}` : file
+    // Compared without case, as a rename is: two names that differ only in
+    // case are one file on macOS and Windows.
+    const there = ws.ui.files.find((f) => f.path.toLowerCase() === path.toLowerCase())
+    if (there && there.kind !== 'text') {
+      ws.flash({ level: 'error', text: t.name_taken({ name }) })
+      return
+    }
+    const created = there ? there.path : await ws.createFile(dir, file)
+    if (created) host.open(created, tabId)
+  }
+
+  async function createNote(dir: string, opts: { tabId?: string; name?: string } = {}): Promise<void> {
+    const ws = host.workspace()
+    if (ws && opts.name !== undefined) return createNamed(ws, dir, opts.name, opts.tabId)
+    const created = await ws?.createFile(dir)
+    if (!created) return
+    const titled = host.inlineTitle?.() ?? true
+    // Asked for BEFORE the note opens: the pane takes the request as its
+    // editor mounts.
+    if (titled) requestNaming(created, host.now?.() ?? realClock.now())
+    host.open(created, opts.tabId)
+    if (!titled) op = { type: 'rename', path: created, kind: 'text' }
   }
 
   async function createCollection(dir: string): Promise<void> {
@@ -326,7 +385,7 @@ export function createFileActions(host: FileHost): FileActions {
     if (!host.workspace()) return
     switch (next.type) {
       case 'new-file':
-        void createNote(next.dir) // auto-named untitled-N; rename after
+        void createNote(next.dir) // auto-named untitled-N, then its name is asked for
         return
       case 'new-collection':
         void createCollection(next.dir)

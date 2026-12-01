@@ -84,8 +84,8 @@ describe('making and unmaking groups', () => {
   it('renames and recolours', () => {
     const { l, gen } = strip('a.md')
     const { l: grouped, id } = group(l, gen, 'draft', ['a.md'])
-    expect(paneAt(renameGroup(grouped, id, 'Edible distribution')).groups[0].name).toBe(
-      'Edible distribution'
+    expect(paneAt(renameGroup(grouped, id, 'Research distribution')).groups[0].name).toBe(
+      'Research distribution'
     )
     expect(paneAt(recolor(grouped, id, 7)).groups[0].color).toBe(7)
   })
@@ -263,7 +263,7 @@ describe('closing and reopening a group', () => {
 
 describe('groups as portable text (R6)', () => {
   it('writes basenames, and an alias where the basename is ambiguous', () => {
-    expect(linksOf(['Edible/Pricing.md', 'Daily/29-8-2026.md'])).toBe(
+    expect(linksOf(['Research/Pricing.md', 'Daily/29-8-2026.md'])).toBe(
       '- [[Pricing]]\n- [[29-8-2026]]'
     )
     // Two 'WIP' notes in the list: both get the disambiguating path.
@@ -286,13 +286,13 @@ describe('groups as portable text (R6)', () => {
 describe('a chip drag carries the whole group (Decision 4)', () => {
   it('lands the run in another pane with its name and colour intact', () => {
     const { l, gen } = strip('a.md', 'b.md', 'c.md')
-    const { l: grouped, id } = group(l, gen, 'edible', ['a.md', 'b.md'])
+    const { l: grouped, id } = group(l, gen, 'research', ['a.md', 'b.md'])
     const two = split(grouped, paneAt(grouped).id, 'row', gen)
     const target = paneAt(two, 1)
     const moved = moveGroup(two, id, target.id, 0, gen, 9)
     const to = paneAt(moved, 1)
     expect(to.groups).toHaveLength(1)
-    expect(to.groups[0]).toMatchObject({ name: 'edible', color: 1, lastActive: 9 })
+    expect(to.groups[0]).toMatchObject({ name: 'research', color: 1, lastActive: 9 })
     expect(to.tabs.filter((t) => to.groups[0].tabIds.includes(t.id)).map((t) => t.path)).toEqual([
       'a.md',
       'b.md',

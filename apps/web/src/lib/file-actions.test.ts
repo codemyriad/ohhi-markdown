@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { MemoryIndex } from '@ohhi/index'
 import { createFileActions, LINK_CONFIRM_THRESHOLD, type FileActions, type FileHost } from './file-actions.svelte.js'
+import { NAMING_WINDOW_MS, takeNaming } from './note-naming.js'
 import {
   actionsWorkspace,
   fakeDoc,
@@ -20,12 +21,18 @@ let ws: ActionsWorkspace
 let harness: ActionsHarness<FileActions>
 let fileOps: FileActions
 let opened: string[]
+/** The tab each open was aimed at, when it was aimed at one. */
+let openedIn: string[]
+/** The host's clock, pinned. */
+const NOW = 1_000_000
 let revealed: string[]
 let history: number
 let share: FileHost['share'] & { moves: string[]; asked: string[] }
 /** The vault index the rename reads backlinks from; empty unless a test seeds it. */
 let index: MemoryIndex
 let flashes: { level: string; text: string; path?: string }[]
+/** Does the layout draw the inline title? Where a new note's name is asked for. */
+let titled: boolean
 
 /** Let a chain of awaits inside an action settle (a plan, a move, an apply). */
 const settle = async (): Promise<void> => {
@@ -41,9 +48,11 @@ beforeEach(() => {
   ws = actionsWorkspace(['docs/a.md', 'notes/b.md'])
   index = new MemoryIndex()
   opened = []
+  openedIn = []
   revealed = []
   history = 0
   flashes = []
+  titled = true
   share = {
     folderSharePath: null,
     addShareOpen: null,
@@ -65,13 +74,18 @@ beforeEach(() => {
   harness = withActions(() =>
     createFileActions({
       workspace: () => ws.asWorkspace(),
-      open: (path) => opened.push(path),
+      open: (path, tabId) => {
+        opened.push(path)
+        if (tabId !== undefined) openedIn.push(tabId)
+      },
+      now: () => NOW,
       share,
       showHistory: () => {
         history++
       },
       reveal: (path) => revealed.push(path),
       index: () => index,
+      inlineTitle: () => titled,
     })
   )
   fileOps = harness.actions
@@ -368,6 +382,94 @@ describe('renames follow (DB6) — the planner over the index, applied on live d
     index = null as unknown as MemoryIndex
     await expect(fileOps.renameNote('docs/a.md', 'Plans')).resolves.toBe('docs/Plans.md')
     expect(ws.calls).toEqual(['renamePath(docs/a.md, docs/Plans.md)'])
+  })
+})
+
+describe('createNote (navigation-shaping N1)', () => {
+  it('opens the new note with its name asked for in the inline title, once', async () => {
+    await fileOps.createNote('notes')
+    harness.flush()
+    expect(opened).toEqual(['notes/untitled-1.md'])
+    // The pane mounting the note's editor takes the request; nobody else gets it.
+    expect(takeNaming('notes/b.md', NOW)).toBe(false)
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(true)
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(false)
+    expect(fileOps.dialog).toBeNull()
+  })
+
+  it('the request runs out: a visit to that path later is not asked for a name', async () => {
+    await fileOps.createNote('notes')
+    expect(takeNaming('notes/untitled-1.md', NOW + NAMING_WINDOW_MS + 1)).toBe(false)
+    // And it is gone, not merely late.
+    expect(takeNaming('notes/untitled-1.md', NOW)).toBe(false)
+  })
+
+  it('asks in the rename dialog when the layout draws no inline title', async () => {
+    titled = false
+    await fileOps.createNote('')
+    harness.flush()
+    expect(opened).toEqual(['untitled-1.md'])
+    expect(fileOps.dialog).toEqual({ mode: 'rename', path: 'untitled-1.md', kind: 'text' })
+    expect(takeNaming('untitled-1.md', NOW)).toBe(false)
+  })
+
+  it('fills the tab that asked — the empty tab’s New note — and asks for the name the same way', async () => {
+    await fileOps.createNote('', { tabId: 't7' })
+    harness.flush()
+    expect(ws.calls).toEqual(['createFile()'])
+    expect(opened).toEqual(['untitled-1.md'])
+    expect(openedIn).toEqual(['t7'])
+    expect(takeNaming('untitled-1.md', NOW)).toBe(true)
+  })
+
+  it('from the empty tab with no inline title, the rename dialog opens too', async () => {
+    titled = false
+    await fileOps.createNote('', { tabId: 't7' })
+    harness.flush()
+    expect(openedIn).toEqual(['t7'])
+    expect(fileOps.dialog).toEqual({ mode: 'rename', path: 'untitled-1.md', kind: 'text' })
+    expect(takeNaming('untitled-1.md', NOW)).toBe(false)
+  })
+
+  it('a name given (Home’s field) makes that note in the tab that asked, and asks nothing', async () => {
+    await fileOps.createNote('', { tabId: 't7', name: ' Reading list ' })
+    harness.flush()
+    expect(ws.calls).toEqual(['createFile(, Reading list.md)'])
+    expect(opened).toEqual(['Reading list.md'])
+    expect(openedIn).toEqual(['t7'])
+    // It has its name: the caret goes to its text, not its title.
+    expect(takeNaming('Reading list.md', NOW)).toBe(false)
+    expect(fileOps.dialog).toBeNull()
+  })
+
+  it('a name given with its .md is not given a second one', async () => {
+    await fileOps.createNote('notes', { name: 'Plan.md' })
+    expect(ws.calls).toEqual(['createFile(notes, Plan.md)'])
+    expect(opened).toEqual(['notes/Plan.md'])
+  })
+
+  it('a name no file may carry is refused where it was asked, and nothing is made', async () => {
+    await fileOps.createNote('', { name: 'a/b' })
+    await fileOps.createNote('', { name: '.hidden' })
+    await fileOps.createNote('', { name: '   ' })
+    expect(ws.calls).toEqual([])
+    expect(opened).toEqual([])
+    expect(flashes.map((f) => f.level)).toEqual(['error', 'error'])
+    expect(flashes[0].text).toContain('a/b')
+  })
+
+  it('a note of that name already there is opened, whatever its case, never made twice', async () => {
+    await fileOps.createNote('notes', { name: 'B' })
+    expect(ws.calls).toEqual([])
+    expect(opened).toEqual(['notes/b.md'])
+    expect(flashes).toEqual([])
+  })
+
+  it('a note made from a link already has its name: nothing is asked', async () => {
+    await fileOps.createFromLink('Ideas')
+    harness.flush()
+    expect(takeNaming('Ideas.md', NOW)).toBe(false)
+    expect(fileOps.dialog).toBeNull()
   })
 })
 

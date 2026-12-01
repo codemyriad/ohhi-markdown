@@ -8,11 +8,16 @@
    * focus return) anchored to a zero-size trigger placed where the pointer
    * was — a right-click has no button of its own to hang a menu on, and a
    * hand-rolled `role="menu"` would owe all of that behaviour again.
+   *
+   * A note's tab also adds it to, or removes it from, the favourites
+   * (`navigation-shaping` N3) — read from the shell's context, so neither
+   * host of this menu has to pass them down.
    */
   import { melt } from '@melt-ui/svelte'
   import type { Snippet } from 'svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { basename } from '@ohhi/index'
+  import { getFavouritesContext } from '../favourites.svelte.js'
   import { activeTab, panes as panesOf, type Pane, type Tab } from '../panes.js'
   import DropdownMenu, {
     type MenuItemAttrs,
@@ -37,6 +42,7 @@
   let { tab, pane, panes, name, at, groupItems, onClose }: Props = $props()
 
   const t = $derived($LL.web.tabs)
+  const favourites = getFavouritesContext()
   const others = $derived(
     panesOf(panes.layout.tree)
       .filter((p) => p.id !== pane.id)
@@ -82,6 +88,16 @@
       >
         {tab.pinned ? t.unpin() : t.pin()}
       </MenuItem>
+      {#if favourites && tab.path}
+        {@const path = tab.path}
+        <MenuItem
+          item={attrs.item}
+          testid="tab-menu:favourite"
+          onSelect={() => act(() => favourites.toggle({ path, kind: 'note' }))}
+        >
+          {favourites.has(path) ? $LL.web.favourites.remove() : $LL.web.favourites.add()}
+        </MenuItem>
+      {/if}
       {#if groupItems}{@render groupItems(attrs, tab)}{/if}
       {#if others.length > 0}
         <MenuSeparator separator={attrs.separator} />

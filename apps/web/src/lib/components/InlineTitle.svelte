@@ -19,7 +19,11 @@
    *   blur          commit
    * A refused name (illegal characters, a name already in the folder) is
    * flashed by `renameNote` and the field goes back to the current name.
+   *
+   * A note that was just made (`naming`, `navigation-shaping` N1) mounts with
+   * the focus here and its placeholder name selected: typing replaces it.
    */
+  import { tick } from 'svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
 
   interface Props {
@@ -29,9 +33,14 @@
     onRename: (name: string) => Promise<string | null>
     /** Move the caret into the note's first line. */
     onExit: () => void
+    /** The note was just created: take the focus, the whole name selected. */
+    naming?: boolean
   }
 
-  let { path, onRename, onExit }: Props = $props()
+  let { path, onRename, onExit, naming = false }: Props = $props()
+
+  /** Longer than a closing dialog takes to give the focus back; shorter than a person takes to act. */
+  const RECLAIM_MS = 60
 
   const title = $derived(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
 
@@ -47,6 +56,43 @@
   $effect.pre(() => {
     const next = title
     if (!editing) draft = next
+  })
+
+  /**
+   * Once, at mount, after the flush that puts the name in the field —
+   * selecting before it would select nothing.
+   *
+   * And once more a beat later if the focus was taken away without the
+   * person doing anything: a note made from the command palette mounts while
+   * the palette is closing, and a closing dialog hands the focus back to
+   * whatever had it before — a moment AFTER it closes, which can be after
+   * this. A key or a pointer press in between means the person has moved on,
+   * and the focus is theirs.
+   */
+  $effect(() => {
+    if (!naming) return
+    let theirs = false
+    const claim = (): void => {
+      if (theirs || !input || document.activeElement === input) return
+      input.focus()
+      input.select()
+    }
+    const acted = (): void => {
+      theirs = true
+    }
+    window.addEventListener('keydown', acted, true)
+    window.addEventListener('pointerdown', acted, true)
+    void tick().then(claim)
+    const again = setTimeout(() => {
+      claim()
+      stop()
+    }, RECLAIM_MS)
+    function stop(): void {
+      clearTimeout(again)
+      window.removeEventListener('keydown', acted, true)
+      window.removeEventListener('pointerdown', acted, true)
+    }
+    return stop
   })
 
   /** True when there is nothing left to do (unchanged, or renamed); false when refused. */

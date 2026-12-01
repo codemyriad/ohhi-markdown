@@ -36,20 +36,20 @@ test('five notes, two of them a named, coloured group that folds to one chip', a
   const pop = (await page.getByTestId('group-manage').boundingBox())!
   expect(Math.abs(pop.y - (fresh.y + fresh.height))).toBeLessThan(12)
 
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await page.getByTestId('group-colour:3').click()
   await expect(page.getByTestId('group-colour:3')).toHaveAttribute('aria-checked', 'true')
   await page.getByTestId('group-manage-close').click()
   await expect(page.getByTestId('group-manage')).toHaveCount(0)
 
   const chip = chips(page).first()
-  await expect(chip).toHaveText(/Edible/)
+  await expect(chip).toHaveText(/Research/)
   await expect(chip).toHaveAttribute('data-color', '3')
 
   // A second tab joins from its own menu; joining is also a reorder, so the
   // run stays contiguous (the contiguity invariant).
   await tabNamed(page, 'welcome').click({ button: 'right' })
-  await page.getByRole('menuitemradio', { name: 'Edible' }).click()
+  await page.getByRole('menuitemradio', { name: 'Research' }).click()
   await expect(paneTabs(page)).toHaveCount(5)
 
   // Fold: two tabs go behind the chip, and the pane still has exactly one
@@ -64,7 +64,7 @@ test('five notes, two of them a named, coloured group that folds to one chip', a
   // The `▾` list shows it as open, ticked (Firefox's second screenshot).
   await more(page).click()
   const row = page.locator('[data-testid^="groups-menu:open:"]')
-  await expect(row).toHaveText(/Edible/)
+  await expect(row).toHaveText(/Research/)
   await expect(row).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
 })
@@ -142,10 +142,10 @@ test('a group copies out as wikilinks, and a note of links opens as a group', as
 
   await tabNamed(page, 'welcome').click({ button: 'right' })
   await page.getByTestId('tab-menu:new-group').click()
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await page.keyboard.press('Enter')
   await tabNamed(page, 'ideas').click({ button: 'right' })
-  await page.getByRole('menuitemradio', { name: 'Edible' }).click()
+  await page.getByRole('menuitemradio', { name: 'Research' }).click()
 
   // Copy N links: a toast says what went, and the clipboard holds the list.
   await chips(page).first().click({ button: 'right' })
@@ -153,7 +153,7 @@ test('a group copies out as wikilinks, and a note of links opens as a group', as
   // The room in this fixture has no share on the relay, so an error toast is
   // always in flight beside it — scope to the notice this action raised.
   await expect(page.locator('[data-testid="toast"][data-level="info"]')).toContainText(
-    'Copied 2 links from Edible'
+    'Copied 2 links from Research'
   )
   const copied = await page.evaluate(() => navigator.clipboard.readText())
   expect(copied).toBe('- [[welcome]]\n- [[ideas]]')
@@ -284,11 +284,11 @@ test('a chip drag moves the whole group — onto an edge, and back onto a strip'
 
   await tabNamed(page, 'welcome').click({ button: 'right' })
   await page.getByTestId('tab-menu:new-group').click()
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await page.getByTestId('group-colour:5').click()
   await page.getByTestId('group-manage-close').click()
   await tabNamed(page, 'ideas').click({ button: 'right' })
-  await page.getByRole('menuitemradio', { name: 'Edible' }).click()
+  await page.getByRole('menuitemradio', { name: 'Research' }).click()
   await expect(panes(page)).toHaveCount(1)
 
   // Onto the pane's right quarter: a new pane holding the group (Decision 4).
@@ -296,7 +296,7 @@ test('a chip drag moves the whole group — onto an edge, and back onto a strip'
   await dragTo(page, chips(page).first(), box.x + box.width * 0.9, box.y + box.height * 0.6)
   await expect(panes(page)).toHaveCount(2)
   const moved = panes(page).nth(1)
-  await expect(moved.locator('[data-testid^="group-chip:"]')).toHaveText(/Edible/)
+  await expect(moved.locator('[data-testid^="group-chip:"]')).toHaveText(/Research/)
   // The label crossed with it, colour and all — this is not two loose tabs.
   await expect(moved.locator('[data-testid^="group-chip:"]')).toHaveAttribute('data-color', '5')
   await expect(moved.locator('[data-slot-kind="tab"]')).toHaveCount(2)
@@ -307,6 +307,50 @@ test('a chip drag moves the whole group — onto an edge, and back onto a strip'
   await dragTo(page, chips(page).first(), strip.x + strip.width - 30, strip.y + strip.height / 2)
   await expect(panes(page)).toHaveCount(1)
   await expect(chips(page)).toHaveCount(1)
-  await expect(chips(page).first()).toHaveText(/Edible/)
+  await expect(chips(page).first()).toHaveText(/Research/)
+  await expect(paneTabs(page)).toHaveCount(3)
+})
+
+test('a tab dropped anywhere on a group joins it, its chip included, and leaves by a drop outside (navigation-shaping N2)', async ({
+  page,
+}) => {
+  await openApp(page, 'groups-drop')
+  await newNote(page, 1)
+  for (const path of [WELCOME, IDEAS, 'untitled-1.md']) {
+    await page.getByTestId(`file-item:${path}`).click()
+  }
+  await expect(paneTabs(page)).toHaveCount(3)
+
+  await tabNamed(page, 'ideas').click({ button: 'right' })
+  await page.getByTestId('tab-menu:new-group').click()
+  await page.getByTestId('group-name').fill('Research')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('group-manage')).toHaveCount(0)
+
+  // The group is one shape: the chip and its tabs inside, everything else out.
+  const shape = page.locator('[data-testid^="group-shape:"]')
+  const members = shape.locator('[data-slot-kind="tab"]')
+  await expect(shape).toHaveCount(1)
+  await expect(members).toHaveCount(1)
+
+  // Onto the chip's LEADING edge — the drop that used to land outside. It
+  // joins, at the group's end.
+  const chip = (await chips(page).first().boundingBox())!
+  await dragTo(page, tabNamed(page, 'welcome'), chip.x + 3, chip.y + chip.height / 2)
+  await expect(members).toHaveCount(2)
+  await expect(members.nth(1)).toContainText('welcome')
+
+  // Onto the leading half of the group's FIRST tab: inside too, at the head.
+  const first = (await members.first().boundingBox())!
+  await dragTo(page, tabNamed(page, 'untitled-1'), first.x + first.width * 0.2, first.y + first.height / 2)
+  await expect(members).toHaveCount(3)
+  await expect(members.first()).toContainText('untitled-1')
+  await expect(paneTabs(page)).toHaveCount(3)
+
+  // Past the last item is outside every shape: the tab leaves the group.
+  const strip = (await panes(page).first().locator('[data-strip]').boundingBox())!
+  await dragTo(page, tabNamed(page, 'welcome'), strip.x + strip.width - 40, strip.y + strip.height / 2)
+  await expect(members).toHaveCount(2)
+  await expect(shape.locator('[data-slot-kind="tab"]', { hasText: 'welcome' })).toHaveCount(0)
   await expect(paneTabs(page)).toHaveCount(3)
 })

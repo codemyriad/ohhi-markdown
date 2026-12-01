@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SimClock } from '@ohhi/testkit'
 import { CommandRegistry, type Command } from './commands.js'
 import { createGroupUi } from './group-ui.svelte.js'
-import { activeTab, findPane, panes as panesOf, visibleTabs, type Layout } from './panes.js'
+import { activeTab, findPane, panes as panesOf, stripItems, visibleTabs, type Layout } from './panes.js'
 import { ids as idGen } from './panes.fixture.js'
 import { fakeWorkspace, withPanes, type FakeWorkspace, type PanesHarness } from './panes-shell.fixture.svelte.js'
 import { setDefaultMode } from './read.svelte.js'
@@ -257,7 +257,7 @@ describe('the device-local store has one writer (M2)', () => {
     const restored: Layout | null = loadLayout(VAULT, idGen('r'))
     return {
       onStrip: restored ? panesOf(restored.tree).some((p) => p.groups.length > 0) : false,
-      inList: loadSavedGroups(VAULT).some((g) => g.name === 'Edible'),
+      inList: loadSavedGroups(VAULT).some((g) => g.name === 'Research'),
     }
   }
 
@@ -268,7 +268,7 @@ describe('the device-local store has one writer (M2)', () => {
     const second = p.tabs.find((t) => t.path === 'b.md')!.id
     const id = panes.newGroup(first, p.id)!
     panes.addToGroup(second, id)
-    panes.renameGroup(id, 'Edible')
+    panes.renameGroup(id, 'Research')
     harness.flush()
     return id
   }
@@ -458,6 +458,96 @@ describe('the hint bar only advertises keys that do something (Minor 2)', () => 
     run('workspace.mode')
     panes.handleKey(key({ key: 'g' }))
     expect(panes.hints().map((h) => h.key)).toEqual(['n', 'f', 'x', 'c', 'u', 'h j k l'])
+  })
+})
+
+describe('the two ways into a group that are not a drag (navigation-shaping N2)', () => {
+  const tabOf = (path: string): string => pane().tabs.find((t) => t.path === path)!.id
+  const shown = (id: string): boolean => {
+    const c = registry.get(id)
+    return !!c && (!c.when || c.when())
+  }
+
+  function withGroups(outgoing: string[] = []): ReturnType<typeof createGroupUi> {
+    boot()
+    const groups = createGroupUi(panes, {
+      ambiguousName: () => false,
+      outgoingPaths: async () => outgoing,
+      flash: () => {},
+      write: async () => {},
+    })
+    registry.register(...(groups.commands() as Command[]))
+    return groups
+  }
+
+  it('group.add-tab puts the focused tab into the pane’s only group, at its end', () => {
+    const groups = withGroups()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    // No group in the pane: nothing to join, so the row is not offered.
+    expect(shown('group.add-tab')).toBe(false)
+
+    const id = panes.newGroup(tabOf('a.md'), pane().id)!
+    panes.addToGroup(tabOf('b.md'), id)
+    harness.flush()
+    // d.md is focused and loose; the one group is the answer, no picker.
+    expect(shown('group.add-tab')).toBe(true)
+    run('group.add-tab')
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(panes.findGroup(id)!.tabIds).toEqual([tabOf('a.md'), tabOf('b.md'), tabOf('d.md')])
+    expect(pathsIn().filter(Boolean)).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+    // The tab stays the focused one: joining a group is not a navigation.
+    expect(activeTab(pane())?.path).toBe('d.md')
+    // Already in the pane's only group: nowhere else to go.
+    expect(shown('group.add-tab')).toBe(false)
+  })
+
+  it('group.add-tab asks which group when the pane holds several', () => {
+    const groups = withGroups()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    const first = panes.newGroup(tabOf('a.md'), pane().id)!
+    const second = panes.newGroup(tabOf('b.md'), pane().id)!
+    harness.flush()
+    expect(groups.joinable().map((g) => g.id)).toEqual([first, second])
+
+    run('group.add-tab')
+    harness.flush()
+    // Nothing moved yet: the picker holds the tab and waits for an answer.
+    expect(groups.adding).toEqual({ paneId: pane().id, tabId: tabOf('d.md') })
+    expect(panes.findGroup(second)!.tabIds).toEqual([tabOf('b.md')])
+
+    // Dismissed: the tab stays loose.
+    groups.finishAdding(null)
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(pane().groups.some((g) => g.tabIds.includes(tabOf('d.md')))).toBe(false)
+
+    run('group.add-tab')
+    groups.finishAdding(second)
+    harness.flush()
+    expect(groups.adding).toBeNull()
+    expect(panes.findGroup(second)!.tabIds).toEqual([tabOf('b.md'), tabOf('d.md')])
+    // From inside one group, the only other group is the one candidate.
+    expect(groups.joinable().map((g) => g.id)).toEqual([first])
+  })
+
+  it('group.from-links opens the focused note’s links as a group named after it', async () => {
+    withGroups(['b.md', 'c.md'])
+    // An empty tab holds no note, so there are no links to read.
+    expect(shown('group.from-links')).toBe(false)
+    openAll(['a.md'])
+    expect(shown('group.from-links')).toBe(true)
+
+    run('group.from-links')
+    await Promise.resolve()
+    harness.flush()
+    const made = pane().groups
+    expect(made).toHaveLength(1)
+    expect(made[0].name).toBe('a')
+    expect(made[0].tabIds.map((id) => pane().tabs.find((t) => t.id === id)!.path)).toEqual([
+      'b.md',
+      'c.md',
+    ])
   })
 })
 
@@ -652,7 +742,7 @@ describe('a whole group moves without a pointer (M8)', () => {
     openAll(['a.md', 'b.md'])
     const p = pane()
     const id = panes.newGroup(p.tabs.find((t) => t.path === 'a.md')!.id, p.id)!
-    panes.renameGroup(id, 'Edible')
+    panes.renameGroup(id, 'Research')
     run('workspace.split-right')
     harness.flush()
     const [from, to] = panesOf(panes.layout.tree)
@@ -662,7 +752,233 @@ describe('a whole group moves without a pointer (M8)', () => {
     harness.flush()
     const [after, landed] = panesOf(panes.layout.tree)
     expect(after.groups).toHaveLength(0)
-    expect(landed.groups.map((g) => g.name)).toEqual(['Edible'])
+    expect(landed.groups.map((g) => g.name)).toEqual(['Research'])
+  })
+})
+
+/**
+ * What a drop on a strip DOES once the hit test has named its group
+ * (`navigation-shaping` N2). `stripDrop` is tested on its own; this is the
+ * seam after it — the controller measuring a strip, handing the answer to the
+ * tree, and the tree honouring the explicit group.
+ *
+ * jsdom lays nothing out, so each strip is drawn here from `stripItems` with
+ * the geometry the real one has: 100 px tabs, an 80 px chip, a 6 px gutter
+ * either side of a group, one 30 px strip per pane stacked 100 px apart.
+ */
+describe('a drop on a strip lands in the group the pointer was on (navigation-shaping N2)', () => {
+  type Span = { left: number; right: number }
+
+  /** Draw every pane's strip; answers where each chip (`chip:<id>`) and tab (its path) is. */
+  function drawStrips(): Map<string, Span> {
+    document.body.innerHTML = ''
+    const where = new Map<string, Span>()
+    const strips: { el: HTMLElement; top: number }[] = []
+    const rectOf = (left: number, right: number, top: number): DOMRect => {
+      const r = { left, right, top, bottom: top + 30, width: right - left, height: 30, x: left, y: top }
+      return { ...r, toJSON: () => r } as DOMRect
+    }
+    panesOf(panes.layout.tree).forEach((p, i) => {
+      const top = i * 100
+      const el = document.createElement('section')
+      el.dataset.paneId = p.id
+      const strip = document.createElement('div')
+      strip.setAttribute('data-strip', '')
+      strip.getBoundingClientRect = () => rectOf(0, 1100, top)
+      const scroller = document.createElement('div')
+      scroller.setAttribute('data-strip-tabs', '')
+      scroller.getBoundingClientRect = () => rectOf(0, 1000, top)
+      let x = 0
+      let open: string | null = null
+      for (const item of stripItems(p)) {
+        const gid = item.kind === 'chip' ? item.group.id : (item.group?.id ?? null)
+        // A gutter where a group's shape starts, and another where it ends.
+        if (item.kind === 'chip' || gid !== open) x += open || gid ? 6 : 0
+        open = gid
+        const width = item.kind === 'chip' ? 80 : 100
+        const span = { left: x, right: x + width }
+        x += width
+        const slot = document.createElement('div')
+        slot.dataset.slotIndex = String(item.index)
+        slot.dataset.slotKind = item.kind
+        if (gid) slot.dataset.slotGroup = gid
+        if (item.kind === 'chip') {
+          slot.dataset.slotEnd = String(item.endIndex)
+          slot.dataset.slotFolded = String(item.group.collapsed)
+          where.set(`chip:${item.group.id}`, span)
+        } else if (item.tab.path) {
+          where.set(item.tab.path, span)
+        }
+        slot.getBoundingClientRect = () => rectOf(span.left, span.right, top)
+        scroller.append(slot)
+      }
+      strip.append(scroller)
+      el.append(strip)
+      document.body.append(el)
+      strips.push({ el: strip, top })
+    })
+    document.elementFromPoint = (_x, y) => strips.find((s) => y >= s.top && y <= s.top + 30)?.el ?? null
+    return where
+  }
+
+  const paneOf = (path: string) => panesOf(panes.layout.tree).find((p) => p.tabs.some((t) => t.path === path))!
+  const tabId = (path: string): string => paneOf(path).tabs.find((t) => t.path === path)!.id
+  const members = (groupId: string): (string | null)[] => {
+    const p = panesOf(panes.layout.tree).find((q) => q.groups.some((g) => g.id === groupId))
+    const g = p?.groups.find((x) => x.id === groupId)
+    return (g?.tabIds ?? []).map((id) => p!.tabs.find((t) => t.id === id)!.path)
+  }
+
+  /** Hold a payload, carry it to `x` on the strip of pane `row`, and let go. */
+  function drop(payload: Parameters<PaneShell['beginDrag']>[1], x: number, row = 0): void {
+    const y = row * 100 + 10
+    panes.beginDrag(new MouseEvent('pointerdown', { button: 0, clientX: 500, clientY: 500 }) as unknown as PointerEvent, payload)
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y }))
+    window.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y }))
+    harness.flush()
+  }
+  const dropTab = (path: string, x: number, row = 0): void =>
+    drop({ tabIds: [tabId(path)], fromPaneId: paneOf(path).id, groupId: null, label: path, color: null }, x, row)
+
+  /** `[Reading: a b c] d` — or fewer members — with `d.md` focused. */
+  function grouped(paths: string[] = ['a.md', 'b.md', 'c.md']): string {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md', 'd.md'])
+    const id = panes.newGroup(tabId(paths[0]), pane().id)!
+    for (const path of paths.slice(1)) panes.addToGroup(tabId(path), id)
+    panes.renameGroup(id, 'Reading')
+    harness.flush()
+    return id
+  }
+
+  it('reorders inside a group without leaving it', () => {
+    const id = grouped()
+    const at = drawStrips()
+    // The last member onto the leading half of the first: the head of the group.
+    dropTab('c.md', at.get('a.md')!.left + 10)
+    expect(pathsIn()).toEqual(['c.md', 'a.md', 'b.md', 'd.md'])
+    expect(members(id)).toEqual(['c.md', 'a.md', 'b.md'])
+  })
+
+  it('lets the first and the last tab out through the gutter beside the shape', () => {
+    const id = grouped()
+    let at = drawStrips()
+    // The gutter after the group's last tab: outside, in the same place.
+    dropTab('c.md', at.get('c.md')!.right + 3)
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'c.md', 'd.md'])
+    expect(members(id)).toEqual(['a.md', 'b.md'])
+
+    at = drawStrips()
+    // The gutter before the chip of a group that opens the strip.
+    dropTab('a.md', at.get(`chip:${id}`)!.left - 3)
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'c.md', 'd.md'])
+    expect(members(id)).toEqual(['b.md'])
+    // The strip redraws with the loose tab in front of the shape.
+    expect(drawStrips().get('a.md')!.left).toBeLessThan(drawStrips().get(`chip:${id}`)!.left)
+  })
+
+  it('dissolves a one-tab group when its only tab is dragged out', () => {
+    const id = grouped(['a.md'])
+    const at = drawStrips()
+    dropTab('a.md', at.get('d.md')!.right + 40)
+    expect(pathsIn()).toEqual(['b.md', 'c.md', 'd.md', 'a.md'])
+    // No empty chip is left behind: a group with no tabs is not a group.
+    expect(panes.findGroup(id)).toBeNull()
+    expect(pane().groups).toEqual([])
+  })
+
+  it('joins a tab dropped on the chip at the group’s end, and unfolds a folded group to show it', () => {
+    const id = grouped(['a.md', 'b.md'])
+    let at = drawStrips()
+    dropTab('d.md', at.get(`chip:${id}`)!.left + 2)
+    expect(members(id)).toEqual(['a.md', 'b.md', 'd.md'])
+    expect(pathsIn()).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+
+    // Folded, the chip is the whole shape. A drop on it joins AND unfolds: the
+    // tab was just put somewhere, so it is shown there rather than swallowed.
+    panes.activate(pane().id, tabId('c.md'))
+    panes.toggleGroup(id)
+    harness.flush()
+    expect(panes.findGroup(id)!.collapsed).toBe(true)
+    at = drawStrips()
+    dropTab('c.md', at.get(`chip:${id}`)!.left + 40)
+    expect(members(id)).toEqual(['a.md', 'b.md', 'd.md', 'c.md'])
+    expect(panes.findGroup(id)!.collapsed).toBe(false)
+    // An unfocused tab dropped on a folded chip unfolds it just the same.
+    panes.removeFromGroup(tabId('a.md'))
+    panes.activate(pane().id, tabId('a.md'))
+    panes.toggleGroup(id)
+    harness.flush()
+    panes.removeFromGroup(tabId('c.md'))
+    harness.flush()
+    at = drawStrips()
+    expect(panes.findGroup(id)!.collapsed).toBe(true)
+    dropTab('c.md', at.get(`chip:${id}`)!.left + 40)
+    expect(members(id)).toContain('c.md')
+    expect(panes.findGroup(id)!.collapsed).toBe(false)
+    expect(activeTab(pane())?.path).toBe('a.md')
+  })
+
+  it('opens a note dragged from the file tree inside the group it was dropped on', () => {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md'])
+    const id = panes.newGroup(tabId('a.md'), pane().id)!
+    panes.addToGroup(tabId('b.md'), id)
+    harness.flush()
+    let at = drawStrips()
+
+    // A note that is not open: a new tab, a member, on the group's first tab's
+    // leading half — so it is the head of the group.
+    panes.hoverExternal(at.get('a.md')!.left + 10, 10)
+    panes.dropExternal('d.md')
+    harness.flush()
+    expect(pathsIn()).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(members(id)).toEqual(['d.md', 'a.md', 'b.md'])
+    expect(activeTab(pane())?.path).toBe('d.md')
+
+    // A note ALREADY open in the pane, loose: it moves into the group rather
+    // than opening twice (R3), at the end because the drop was on the chip.
+    at = drawStrips()
+    panes.hoverExternal(at.get(`chip:${id}`)!.left + 40, 10)
+    panes.dropExternal('c.md')
+    harness.flush()
+    expect(pathsIn()).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(members(id)).toEqual(['d.md', 'a.md', 'b.md', 'c.md'])
+    expect(activeTab(pane())?.path).toBe('c.md')
+  })
+
+  it('puts a group dragged by its chip beside another pane’s group, never inside it', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    const carried = panes.newGroup(tabId('a.md'), pane().id)!
+    panes.addToGroup(tabId('b.md'), carried)
+    panes.renameGroup(carried, 'Reading')
+    run('workspace.split-right')
+    harness.flush()
+    openAll(['c.md', 'd.md'])
+    const there = panes.newGroup(tabId('c.md'), paneOf('c.md').id)!
+    panes.addToGroup(tabId('d.md'), there)
+    panes.renameGroup(there, 'Drafts')
+    harness.flush()
+    expect(panesOf(panes.layout.tree)).toHaveLength(2)
+
+    const at = drawStrips()
+    const from = paneOf('a.md')
+    const group = panes.findGroup(carried)!
+    // Onto the far half of the other pane's group — its tabs, where a single
+    // tab would have joined it.
+    drop(
+      { tabIds: [...group.tabIds], fromPaneId: from.id, groupId: carried, label: 'Reading', color: group.color },
+      at.get('d.md')!.right - 10,
+      1
+    )
+    // The emptied pane closed behind it; both groups arrived whole.
+    expect(panesOf(panes.layout.tree)).toHaveLength(1)
+    expect(pathsIn().filter(Boolean)).toEqual(['c.md', 'd.md', 'a.md', 'b.md'])
+    expect(members(there)).toEqual(['c.md', 'd.md'])
+    const landed = pane().groups.find((g) => g.name === 'Reading')!
+    expect(landed.tabIds.map((id) => pane().tabs.find((t) => t.id === id)!.path)).toEqual(['a.md', 'b.md'])
+    expect(pane().groups.map((g) => g.name).sort()).toEqual(['Drafts', 'Reading'])
   })
 })
 
@@ -820,5 +1136,304 @@ describe('keyboardClaimed', () => {
     expect(keyboardClaimed(document)).toBe(false)
     outside.focus()
     expect(keyboardClaimed(document)).toBe(true)
+  })
+})
+
+describe('the folder browser (navigation-shaping N4)', () => {
+  const view = (i = 0) => {
+    const t = activeTab(pane(i))
+    return [t?.view, t?.viewArg]
+  }
+
+  it('opens as a tab from a note; from the browser it goes in place, and Back returns to the folder before', () => {
+    boot()
+    openAll(['a.md'])
+    panes.browse('Projects')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(view()).toEqual(['browse', 'Projects'])
+    expect(panes.canTravel(-1)).toBe(false)
+
+    panes.browse('Projects/Plans')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(view()).toEqual(['browse', 'Projects/Plans'])
+    expect(panes.canTravel(-1)).toBe(true)
+
+    panes.travel(-1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects'])
+    panes.travel(1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects/Plans'])
+  })
+
+  it('a tab named goes in place even when another tab has the focus', () => {
+    boot()
+    panes.browse('')
+    harness.flush()
+    const browser = activeTab(pane())!.id
+    openAll(['a.md'])
+    expect(activeTab(pane())?.path).toBe('a.md')
+    panes.browse('Reading', { tabId: browser })
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(activeTab(pane())).toMatchObject({ id: browser, view: 'browse', viewArg: 'Reading' })
+  })
+
+  it('from a note, a second folder reuses the pane’s browser tab instead of opening another', () => {
+    boot()
+    openAll(['a.md'])
+    panes.browse('Projects')
+    harness.flush()
+    const browser = activeTab(pane())!.id
+    // Back on the note, then another crumb.
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    harness.flush()
+    expect(activeTab(pane())?.path).toBe('a.md')
+    panes.browse('Reading')
+    harness.flush()
+    expect(pane().tabs.filter((t) => t.view === 'browse')).toHaveLength(1)
+    expect(activeTab(pane())).toMatchObject({ id: browser, view: 'browse', viewArg: 'Reading' })
+    // The folder it left is one Back away.
+    panes.travel(-1)
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Projects'])
+    // The same folder again only brings the tab forward.
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    panes.browse('Projects')
+    harness.flush()
+    expect(pane().tabs).toHaveLength(2)
+    expect(activeTab(pane())?.id).toBe(browser)
+  })
+
+  it('a pane named gets the browser, whichever pane has the focus', () => {
+    boot()
+    openAll(['a.md'])
+    run('workspace.split-right')
+    harness.flush()
+    const [left, right] = panesOf(panes.layout.tree)
+    panes.focusPane(right!.id)
+    panes.browse('Projects', { paneId: left!.id })
+    harness.flush()
+    expect(activeTab(pane(0))).toMatchObject({ view: 'browse', viewArg: 'Projects' })
+    expect(pane(1).tabs.some((t) => t.view === 'browse')).toBe(false)
+  })
+
+  it('follows a folder renamed while it is open', () => {
+    boot()
+    panes.browse('Projects/Plans')
+    harness.flush()
+    panes.onRenamed([{ from: 'Projects', to: 'Work' }])
+    harness.flush()
+    expect(view()).toEqual(['browse', 'Work/Plans'])
+  })
+})
+
+describe('Home (navigation-shaping N5, D5)', () => {
+  const isHome = (i = 0): boolean => {
+    const t = activeTab(pane(i))
+    return t !== null && t.path === null && !t.view
+  }
+
+  it('opens a tab from a note, and brings that tab forward the second time', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(3)
+    expect(isHome()).toBe(true)
+
+    const home = activeTab(pane())!.id
+    panes.activate(pane().id, pane().tabs.find((t) => t.path === 'a.md')!.id)
+    harness.flush()
+    expect(isHome()).toBe(false)
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(3)
+    expect(activeTab(pane())?.id).toBe(home)
+  })
+
+  it('is where a fresh pane already is: nothing is added', () => {
+    boot()
+    expect(isHome()).toBe(true)
+    panes.home()
+    harness.flush()
+    expect(pane().tabs).toHaveLength(1)
+    expect(isHome()).toBe(true)
+  })
+
+  it('acts on the pane named and gives it the focus', () => {
+    boot()
+    openAll(['a.md'])
+    run('workspace.split-right')
+    harness.flush()
+    openAll(['b.md'])
+    const first = pane(0).id
+    expect(panes.layout.focus).toBe(pane(1).id)
+    panes.home(first)
+    harness.flush()
+    expect(panes.layout.focus).toBe(first)
+    expect(isHome(0)).toBe(true)
+    expect(activeTab(pane(1))?.path).toBe('b.md')
+  })
+})
+
+describe('what counts as opening a note (navigation-shaping N5, D8)', () => {
+  let seen: string[]
+  beforeEach(() => {
+    seen = []
+    panes.setOpenListener((path) => seen.push(path))
+  })
+
+  it('a foreground open and an in-place navigation are told; a background open is not', () => {
+    boot()
+    panes.open('a.md')
+    panes.open('b.md', { background: true })
+    panes.navigate('c.md')
+    harness.flush()
+    expect(seen).toEqual(['a.md', 'c.md'])
+  })
+
+  it('a note opened in place of the active one is told', () => {
+    boot()
+    openAll(['a.md'])
+    panes.open('b.md', { replace: true })
+    harness.flush()
+    expect(seen).toEqual(['a.md', 'b.md'])
+  })
+
+  it('bringing a tab forward, Back, and Home are not opens', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.navigate('c.md')
+    harness.flush()
+    seen.length = 0
+    panes.activate(pane().id, pane().tabs[0].id)
+    panes.activate(pane().id, pane().tabs[1].id)
+    panes.travel(-1)
+    panes.home()
+    harness.flush()
+    expect(seen).toEqual([])
+  })
+
+  it('the tabs a vault comes back with are not opens', () => {
+    boot()
+    openAll(['a.md', 'b.md'])
+    clock.advance(1000)
+    seen.length = 0
+    panes.attach(ws.asWorkspace(), VAULT)
+    harness.flush()
+    expect(pathsIn()).toContain('a.md')
+    expect(seen).toEqual([])
+  })
+
+  it('reopening a saved group is not an open, and no listener is no error', () => {
+    boot()
+    openAll(['a.md'])
+    const groupId = panes.newGroup(activeTab(pane())!.id, pane().id)!
+    panes.closeGroup(groupId)
+    harness.flush()
+    seen.length = 0
+    panes.openSavedGroup(panes.savedGroups[0].id)
+    harness.flush()
+    expect(seen).toEqual([])
+    panes.setOpenListener(null)
+    panes.open('d.md')
+    expect(seen).toEqual([])
+  })
+})
+
+describe('review round: Home stays loose, an open already in the pane is not fresh', () => {
+  const isHome = (i = 0): boolean => {
+    const t = activeTab(pane(i))
+    return t !== null && t.path === null && !t.view
+  }
+
+  it('Home from a grouped note is loose at the end of the strip, never in the group or its saved copy', () => {
+    boot()
+    openAll(['a.md', 'b.md', 'c.md'])
+    // a.md is grouped and focused; c.md is loose after it.
+    const a = pane().tabs.find((t) => t.path === 'a.md')!.id
+    const groupId = panes.newGroup(a, pane().id)!
+    panes.activate(pane().id, a)
+    harness.flush()
+
+    panes.home()
+    harness.flush()
+    const home = activeTab(pane())!
+    expect(isHome()).toBe(true)
+    expect(pane().tabs.at(-1)?.id).toBe(home.id)
+    expect(panes.findGroup(groupId)?.tabIds).toEqual([a])
+
+    panes.closeGroup(groupId)
+    harness.flush()
+    expect(panes.savedGroups[0].tabs.map((t) => t.path)).toEqual(['a.md'])
+    expect(pane().tabs.some((t) => t.id === home.id)).toBe(true)
+  })
+
+  it('an empty tab a group holds is the group’s slot, not Home: Home opens beside it', () => {
+    boot()
+    openAll(['a.md'])
+    const a = activeTab(pane())!.id
+    const groupId = panes.newGroup(a, pane().id)!
+    panes.newTabInGroup(groupId)
+    harness.flush()
+    const slot = activeTab(pane())!.id
+    expect(panes.findGroup(groupId)?.tabIds).toContain(slot)
+
+    panes.home()
+    harness.flush()
+    expect(activeTab(pane())?.id).not.toBe(slot)
+    expect(isHome()).toBe(true)
+    expect(panes.findGroup(groupId)?.tabIds).not.toContain(activeTab(pane())!.id)
+  })
+
+  it('asks Home’s field for the keyboard, once, in the pane that was asked — for Home and for a new tab', () => {
+    boot()
+    const before = panes.homeFocusTick
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+
+    panes.home()
+    expect(panes.homeFocusTick).toBe(before + 1)
+    expect(panes.takeHomeFocus('some-other-pane')).toBe(false)
+    expect(panes.takeHomeFocus(pane().id)).toBe(true)
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+
+    run('tab.new')
+    expect(panes.homeFocusTick).toBe(before + 2)
+    expect(panes.takeHomeFocus(pane().id)).toBe(true)
+  })
+
+  it('a Home that merely appears — the vault attached, the last tab closed — asks for nothing', () => {
+    boot()
+    const before = panes.homeFocusTick
+    openAll(['a.md'])
+    panes.closeTab(activeTab(pane())!.id)
+    harness.flush()
+    panes.attach(ws.asWorkspace(), VAULT)
+    harness.flush()
+    expect(panes.homeFocusTick).toBe(before)
+    expect(panes.takeHomeFocus(pane().id)).toBe(false)
+  })
+
+  it('opening a note the pane already holds is told as not fresh; a new one as fresh', () => {
+    const seen: [string, boolean][] = []
+    panes.setOpenListener((path, info) => seen.push([path, info.fresh]))
+    boot()
+    openAll(['a.md', 'b.md'])
+    panes.open('a.md')
+    harness.flush()
+    expect(pane().tabs.filter((t) => t.path === 'a.md')).toHaveLength(1)
+    panes.openBeside('b.md')
+    panes.navigate('c.md')
+    harness.flush()
+    expect(seen).toEqual([
+      ['a.md', true],
+      ['b.md', true],
+      ['a.md', false],
+      ['b.md', false],
+      ['c.md', true],
+    ])
   })
 })

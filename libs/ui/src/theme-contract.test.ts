@@ -19,8 +19,11 @@ import {
   AGENT_WORKING_TOKEN,
   COMMENT_TOKENS,
   DARK_THEMES,
+  DERIVED_SIZE_TOKENS,
   GROUP_SLOTS,
+  NARROW_CONTROL_TOKEN,
   PRESENCE_SLOTS,
+  SIZE_TOKENS,
   SUGGEST_TOKENS,
   THEME_LABEL_KEYS,
 } from './tokens.js'
@@ -739,5 +742,84 @@ describe('agent working tint (band B)', () => {
       expect(colorDistance(tint, value(theme, '--ed-comment-bg')), `${theme} vs comment`).toBeGreaterThan(60)
       expect(colorDistance(tint, value(theme, '--ed-search-match-bg')), `${theme} vs search`).toBeGreaterThan(60)
     }
+  })
+})
+
+/**
+ * The size scale (`navigation-shaping` N6). Sizes follow the pointer, not the
+ * theme: one fine-pointer value per token on `:root`, one coarse-pointer
+ * value in a `pointer: coarse` block of the same layer — so a theme, a layer
+ * above, can still pin either.
+ */
+describe('size scale (band B)', () => {
+  /** The `@media (pointer: coarse) { … }` body of the contract. */
+  const coarse = (() => {
+    const start = CONTRACT.indexOf('@media (pointer: coarse)')
+    if (start === -1) return ''
+    const open = CONTRACT.indexOf('{', start)
+    let depth = 0
+    for (let i = open; i < CONTRACT.length; i++) {
+      if (CONTRACT[i] === '{') depth++
+      else if (CONTRACT[i] === '}' && --depth === 0) return CONTRACT.slice(open + 1, i)
+    }
+    return ''
+  })()
+  const fine = CONTRACT.replace(coarse, '')
+  const px = (css: string, name: string): number => {
+    const value = tokenValue(css, name)
+    expect(value, `${name} is a px length`).toMatch(/^\d+(\.\d+)?px$/)
+    return parseFloat(value!)
+  }
+
+  it('declares every size at both scales, inside @layer editor.tokens', () => {
+    expect(coarse).not.toBe('')
+    expect(CONTRACT.indexOf('@layer editor.tokens')).toBeLessThan(CONTRACT.indexOf('@media (pointer: coarse)'))
+    // One layer block holds the whole file: the coarse scale is not unlayered.
+    expect(CONTRACT.match(/@layer/g)).toHaveLength(1)
+    expect([...declaredTokens(coarse)].sort()).toEqual([...SIZE_TOKENS].sort())
+    for (const name of SIZE_TOKENS) expect(declaredTokens(fine).has(name), name).toBe(true)
+  })
+
+  it('never shrinks for a finger, and gives a finger 44px to press', () => {
+    for (const name of SIZE_TOKENS) {
+      expect(px(coarse, name), `${name} coarse vs fine`).toBeGreaterThanOrEqual(px(fine, name))
+    }
+    for (const name of ['--ed-size-control', '--ed-size-strip', '--ed-size-row', '--ed-size-menu-row', '--ed-size-status']) {
+      expect(px(coarse, name), name).toBeGreaterThanOrEqual(44)
+    }
+    // Fine: the WCAG 2.5.8 minimum target (24px) holds for the control.
+    expect(px(fine, '--ed-size-control')).toBeGreaterThanOrEqual(24)
+  })
+
+  it('fits what sits inside what, at both scales', () => {
+    for (const css of [fine, coarse]) {
+      // A control inside the toolbar; the close mark and the label inside a tab.
+      expect(px(css, '--ed-size-control')).toBeLessThanOrEqual(px(css, '--ed-size-bar'))
+      expect(px(css, '--ed-size-tab-close')).toBeLessThan(px(css, '--ed-size-strip'))
+      expect(px(css, '--ed-size-tab-label') * 1.4).toBeLessThan(px(css, '--ed-size-strip'))
+      expect(px(css, '--ed-size-icon')).toBeLessThan(px(css, '--ed-size-control'))
+    }
+  })
+
+  it('derives the in-row controls from the scale, once', () => {
+    for (const name of DERIVED_SIZE_TOKENS) {
+      expect(tokenValue(fine, name), name).toContain('var(--ed-size-control)')
+      expect(declaredTokens(coarse).has(name), `${name} is not restated per pointer`).toBe(false)
+    }
+  })
+
+  it('narrows a control in a phone-width bar to one width at every pointer, never under 24px', () => {
+    expect(declaredTokens(coarse).has(NARROW_CONTROL_TOKEN)).toBe(false)
+    const narrow = px(fine, NARROW_CONTROL_TOKEN)
+    expect(narrow).toBeGreaterThanOrEqual(24)
+    expect(narrow).toBeLessThanOrEqual(px(fine, '--ed-size-control'))
+  })
+
+  it('is not restated by any built-in theme, and reaches the utilities', () => {
+    for (const theme of BUILTIN_THEMES) {
+      const own = [...declaredTokens(THEME_CSS[theme])].filter((t) => t.startsWith('--ed-size-'))
+      expect(own, `${theme} restates sizes`).toEqual([])
+    }
+    for (const name of SIZE_TOKENS) expect(BASE, `${name} in @theme inline`).toContain(`var(${name})`)
   })
 })

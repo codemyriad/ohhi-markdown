@@ -56,7 +56,7 @@ describe('the device-local workspace store', () => {
   it('writes both halves together, so neither can be written from a stale read', () => {
     const l = sample()
     const groups: SavedGroup[] = [
-      { id: 'sg1', name: 'Edible', color: 7, lastActive: 5, tabs: [{ path: 'x.md', cursor: null, scroll: 0 }] },
+      { id: 'sg1', name: 'Research', color: 7, lastActive: 5, tabs: [{ path: 'x.md', cursor: null, scroll: 0 }] },
     ]
     saveWorkspace('room-a', l, groups)
     expect(loadSavedGroups('room-a')).toEqual(groups)

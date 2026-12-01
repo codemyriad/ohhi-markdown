@@ -60,9 +60,25 @@ export interface SessionHost {
   attachIndex(ws: Workspace | null): void
   /** After `ui.files` exists, so the restored tree is pruned first (B6). */
   attachPanes(ws: Workspace | null, room: string): void
-  /** A rename must reach the tabs in the same turn the file list changes (B6, S9-Q4). */
-  onRenamed(moves: { from: string; to: string }[]): void
+  /**
+   * A rename must reach the tabs in the same turn the file list changes (B6, S9-Q4).
+   * `room` is the vault the moves happened in — NOT always the one on screen:
+   * a vault reports renames while it is still booting, before it is installed
+   * and while the previous vault is still the open one. Anything kept per
+   * vault must follow by this room, never by "the open workspace".
+   */
+  onRenamed(moves: { from: string; to: string }[], room: string): void
   userName(): string
+  /**
+   * The injected clock (golden rule 5): what a boot's duration is measured
+   * on (`vault_opened`) and what stamps a vault's last-opened time.
+   */
+  now(): number
+  /**
+   * A one-shot timer on the same clock; returns its cancel. Bounds the flush
+   * of the vault being left, and spaces the one retry of a claim.
+   */
+  schedule(fn: () => void, ms: number): () => void
   /** The vault to reopen on a plain launch, if any. */
   lastVault(): VaultEntry | null
   /** A registered vault just opened: refresh the manager's lists, remind about storage… */
@@ -108,6 +124,20 @@ export interface Session {
   close(): void
 }
 
+/**
+ * How long a switch waits for the vault being left to write its last edits
+ * to their files before it goes on without them (the text is then in the doc
+ * blobs, and reaches the files when that vault is next opened).
+ */
+export const LEAVE_FLUSH_MS = 3_000
+
+/**
+ * A browser releases a Web Lock a moment AFTER its holder lets go. A boot
+ * that waited for a cancelled boot of the same vault to settle asks once
+ * more after this long before it believes "open in another tab".
+ */
+export const CLAIM_RETRY_MS = 100
+
 export function createSession(host: SessionHost): Session {
   let view = $state<SessionView>('connecting')
   let workspace = $state.raw<Workspace | null>(null)
@@ -123,15 +153,85 @@ export function createSession(host: SessionHost): Session {
   let bootGen = 0
   /** The open vault's claim (P3): released when it closes or another takes its place. */
   let releaseVault: (() => void) | null = null
+  /**
+   * The shell has ONE index, and a boot fills it while the previous vault is
+   * still the open one. `indexOwner` is the boot generation whose workspace
+   * may write it — the booting vault's from the moment it takes the index,
+   * the open vault's (`openGen`) otherwise — so a boot that was cancelled or
+   * superseded, whose `setup` is still running, writes nothing.
+   */
+  let indexOwner = -1
+  /** The generation the open workspace was booted under; -1 with none open. */
+  let openGen = -1
+  /**
+   * Every boot whose `setup` has not settled and been disposed of yet, by
+   * vault. A new boot of the SAME vault waits for it: two sessions never run
+   * over one folder, and a cancelled boot's claim is back before it is asked
+   * for again (navigation-shaping N7).
+   */
+  const settling = new Map<string, Promise<void>>()
 
-  function install(ws: Workspace, room: string, release: (() => void) | null = null): void {
+  function install(ws: Workspace, room: string, gen: number, release: (() => void) | null = null): void {
     workspace?.dispose()
     releaseVault?.()
     releaseVault = release
     workspace = ws
+    openGen = gen
+    indexOwner = gen
     host.attachIndex(ws)
     host.attachPanes(ws, room)
     void restoreCustomTheme(ws)
+  }
+
+  /** The index sink a booting workspace is handed: live only while that boot owns the index. */
+  function gatedIndex(gen: number): IndexSink {
+    return {
+      upsert: (doc) => {
+        if (indexOwner === gen) host.index.upsert(doc)
+      },
+      remove: (guid) => {
+        if (indexOwner === gen) host.index.remove(guid)
+      },
+      rename: (guid, path) => {
+        if (indexOwner === gen) host.index.rename(guid, path)
+      },
+    }
+  }
+
+  /**
+   * A boot ended without installing — it failed, was refused or was
+   * cancelled. If it (or a boot it superseded) had taken the index, give it
+   * back: drop what the abandoned boot wrote, point navigation at the vault
+   * that is still open and feed it that vault's notes again. Without this
+   * the open vault is on screen with nothing to find and nothing that opens.
+   */
+  function restoreOpen(): void {
+    if (indexOwner === openGen) return
+    host.attachIndex(null)
+    indexOwner = openGen
+    if (!workspace) return
+    host.attachIndex(workspace)
+    workspace.reindex()
+  }
+
+  /**
+   * The vault being left writes its last edits to their files BEFORE it is
+   * disposed (golden rule 1): `dispose` cancels the debounced flushes, so an
+   * edit typed just before a fast switch would otherwise stay out of its
+   * file until that vault is next opened. Bounded on the injected clock — a
+   * stuck write must not hold the switch.
+   */
+  function flushLeaving(ws: Workspace): Promise<void> {
+    return new Promise((resolve) => {
+      const cancel = host.schedule(resolve, LEAVE_FLUSH_MS)
+      void ws
+        .flushPending()
+        .catch(() => {})
+        .then(() => {
+          cancel()
+          resolve()
+        })
+    })
   }
 
   /**
@@ -143,55 +243,104 @@ export function createSession(host: SessionHost): Session {
    */
   async function boot(entry: VaultEntry): Promise<void> {
     const gen = ++bootGen
+    // From the request to the workspace being on screen (navigation-shaping
+    // N7): the claim, the adapter and store, and all of `setup`.
+    const requestedAt = host.now()
     view = 'connecting'
     failure = null
     busy = true
     pull = null
+    // A boot of this vault that was cancelled or superseded and has not
+    // settled yet still holds its claim and its session: wait for it.
+    const prior = settling.get(entry.room)
+    if (prior) {
+      await prior
+      if (gen !== bootGen) return
+    }
+    let done!: () => void
+    const mine = new Promise<void>((resolve) => (done = resolve))
+    settling.set(entry.room, mine)
+    try {
+      await run(entry, gen, requestedAt, prior !== undefined)
+    } finally {
+      if (settling.get(entry.room) === mine) settling.delete(entry.room)
+      done()
+    }
+  }
+
+  /** The claim again, once, after a wait: only for a boot that waited for an earlier one of the same vault. */
+  async function claimAgain(claimVault: NonNullable<SessionHost['claimVault']>, entry: VaultEntry): Promise<(() => void) | null> {
+    await new Promise<void>((resolve) => void host.schedule(resolve, CLAIM_RETRY_MS))
+    return claimVault(entry)
+  }
+
+  async function run(entry: VaultEntry, gen: number, requestedAt: number, waited: boolean): Promise<void> {
     // One tab per browser vault (P3): refused here, before anything is read.
-    let release: (() => void) | null = null
+    // Absent: nothing to claim (the desktop, the memory contract).
+    let release: (() => void) | null = () => {}
     if (host.claimVault) {
       release = await host.claimVault(entry)
-      if (gen !== bootGen) {
-        release?.()
-        return
-      }
-      if (release === null) {
-        failure = { room: entry.room, message: getLL().web.manager.open_elsewhere({ name: entry.name }), elsewhere: true }
-        joining = null
-        view = 'manager'
-        busy = false
-        return
-      }
+      if (release === null && waited && gen === bootGen) release = await claimAgain(host.claimVault, entry)
     }
-    // Drop the previous vault's index BEFORE the next one fills it.
+    if (gen !== bootGen) {
+      release?.()
+      return
+    }
+    if (release === null) {
+      failure = { room: entry.room, message: getLL().web.manager.open_elsewhere({ name: entry.name }), elsewhere: true }
+      joining = null
+      view = 'manager'
+      busy = false
+      restoreOpen()
+      return
+    }
+    // Drop the previous vault's index BEFORE the next one fills it, and take
+    // it: from here only this boot's workspace may write it.
     host.attachIndex(null)
+    indexOwner = gen
     try {
       const ws = await host.setup({
         ...(await host.configForSession(entry, host.userName())),
-        index: host.index,
-        onPathsRenamed: (moves) => host.onRenamed(moves),
+        index: gatedIndex(gen),
+        onPathsRenamed: (moves) => host.onRenamed(moves, entry.room),
         onPull: (progress) => {
           if (gen === bootGen) pull = progress
         },
       })
       if (gen !== bootGen) {
         ws.dispose() // cancelled or superseded while awaiting
-        release?.()
+        release()
         return
       }
-      install(ws, entry.room, release)
-      touchVault(entry.room, Date.now())
+      const leaving = workspace
+      if (leaving) {
+        await flushLeaving(leaving)
+        if (gen !== bootGen) {
+          ws.dispose() // cancelled or superseded while the old vault was writing
+          release()
+          return
+        }
+      }
+      install(ws, entry.room, gen, release)
+      const openedAt = host.now()
+      touchVault(entry.room, openedAt)
       joining = null
       view = 'workspace'
+      // Into the vault's own log, at info: the Log view keeps it, nothing
+      // toasts. Only a boot that was installed is timed — a failed, cancelled
+      // or superseded one logs nothing here.
+      ws.notify({ level: 'info', code: 'vault_opened', params: { name: entry.name, ms: Math.max(0, Math.round(openedAt - requestedAt)) } })
       host.onOpened(ws, entry)
     } catch (err) {
-      release?.()
+      // Not the claim of a vault that did get installed (a throw after it).
+      if (releaseVault !== release) release()
       if (gen !== bootGen) return
       failure =
         entry.vault.kind === 'tauri' && isAccessRefused(err)
           ? { room: entry.room, message: getLL().web.manager.access_lost(), access: true }
           : { room: entry.room, message: err instanceof Error ? err.message : String(err) }
       if (!joining) view = 'manager'
+      restoreOpen()
     } finally {
       if (gen === bootGen) busy = false
     }
@@ -202,17 +351,18 @@ export function createSession(host: SessionHost): Session {
     const gen = ++bootGen
     view = 'connecting'
     host.attachIndex(null)
+    indexOwner = gen
     try {
       const ws = await host.setup({
         ...(await host.configForMemory(cfg)),
         index: host.index,
-        onPathsRenamed: (moves) => host.onRenamed(moves),
+        onPathsRenamed: (moves) => host.onRenamed(moves, cfg.room),
       })
       if (gen !== bootGen) {
         ws.dispose()
         return
       }
-      install(ws, ws.room)
+      install(ws, ws.room, gen)
       view = 'workspace'
     } catch (err) {
       if (gen !== bootGen) return
@@ -296,6 +446,8 @@ export function createSession(host: SessionHost): Session {
       pull = null
       busy = false
       view = workspace ? 'workspace' : 'manager'
+      // The abandoned boot had taken the index: the open vault gets it back.
+      restoreOpen()
     },
     showManager() {
       view = 'manager'
@@ -309,6 +461,8 @@ export function createSession(host: SessionHost): Session {
       host.attachPanes(null, '')
       workspace?.dispose()
       workspace = null
+      openGen = -1
+      indexOwner = -1
       releaseVault?.()
       releaseVault = null
     },

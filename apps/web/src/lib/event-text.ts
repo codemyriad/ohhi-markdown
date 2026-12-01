@@ -105,6 +105,19 @@ export const NOTICE_TEXT = {
     },
     opens: 'appearance',
   },
+  /**
+   * A vault was opened — at launch or by a switch — and how long that took,
+   * from the request to the workspace being shown (`navigation-shaping` N7).
+   * Info: the Log keeps it, nothing toasts.
+   */
+  vault_opened: {
+    text: (LL, p) => {
+      const ms = num(p, 'ms')
+      return ms < 1000
+        ? LL.web.vaults.opened_ms({ name: str(p, 'name'), ms })
+        : LL.web.vaults.opened_s({ name: str(p, 'name'), seconds: (ms / 1000).toFixed(1) })
+    },
+  },
 } satisfies Record<string, NoticeDef>
 
 export type NoticeCode = keyof typeof NOTICE_TEXT

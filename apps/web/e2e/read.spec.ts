@@ -287,7 +287,7 @@ test('a tag chip searches for it, and `#` completes from the index', async ({ pa
 
   await page.locator('.cm-tag[data-tag="edible/roadmap"]').click()
   await expect(page.getByTestId('search-input')).toHaveValue('tag:#edible/roadmap')
-  await expect(page.getByTestId('search-results')).toContainText(READ_NOTE)
+  await expect(page.getByTestId('search-results')).toContainText(READ_NOTE.replace(/\.md$/, ''))
   await page.keyboard.press('Escape')
 
   // The chips in the frontmatter strip are the same chip and do the same

@@ -210,6 +210,7 @@
               hint={commandHint(entry.title, entry.binding)}
               tooltipPortal={'[data-testid="format-bar"][data-position="' + edge + '"]'}
               icon={entry.icon}
+              fixed
               placement={tip}
               disabled={!enabled(entry.id)}
               testid="toolbar:{entry.id}"

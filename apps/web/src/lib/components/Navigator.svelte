@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * The navigator column (chrome U2, U3, shell-polish P3): a 32 px header
-   * row carrying pin / unpin (the tab strip's height, Chris 2026-10-06), the
-   * actions cluster, the file tree, and the vault row — switcher, settings —
+   * The navigator column (chrome U2, U3, shell-polish P3): a header row
+   * carrying pin / unpin (the tab strip's height: both read `--ed-size-strip`), the
+   * actions cluster, the person's favourites while there are any
+   * (`navigation-shaping` N3), the file tree, and the vault row — switcher, settings —
    * with a resize handle on its edge. The vault's sync rollup
    * left the row (Round 2, P7): the toolbar's `sync` readout is the one
    * door to Shared now. Pin and unpin are icons (P7): in the drawer, *Pin
@@ -16,6 +17,7 @@
   import { TREE_WIDTH } from '../layout.js'
   import type { Navigation } from '../navigation.svelte.js'
   import { changeTicks } from '../changes.js'
+  import type { Favourites } from '../favourites.svelte.js'
   import { realClock } from '../real-clock.js'
   import { clockTick } from '../relative-time.js'
   import { getViewShell } from '../views.js'
@@ -25,6 +27,7 @@
   import ResizeHandle from '../ui/ResizeHandle.svelte'
   import type { Workspace } from '../workspace.svelte.js'
   import ActionsCluster from './ActionsCluster.svelte'
+  import FavouritesList from './FavouritesList.svelte'
   import FileTree from './FileTree.svelte'
   import PinWideOnly from './PinWideOnly.svelte'
   import VaultSwitcher from './VaultSwitcher.svelte'
@@ -42,6 +45,14 @@
     onSettings: () => void
     /** Set by the drawer: *Pin as a column* is offered (an icon in the header row). */
     onPin?: () => void
+    /** Bumped when the vault's stored tree folds were rewritten (a rename followed). */
+    foldsEpoch?: number
+    /**
+     * The person's favourites (N3): listed above the tree while there are
+     * any, and what the tree's menu adds to and removes from. Absent, the
+     * navigator has neither.
+     */
+    favourites?: Favourites
   }
 
   let {
@@ -56,7 +67,32 @@
     onManage,
     onSettings,
     onPin,
+    foldsEpoch = 0,
+    favourites,
   }: Props = $props()
+
+  let host = $state<HTMLElement>()
+  /**
+   * The last favourite was removed and its list left the page: the focus goes
+   * to the first row of the tree, or — an empty vault — to the tree's New note.
+   */
+  function focusTree(): void {
+    const target =
+      host?.querySelector<HTMLElement>('[data-testid="file-tree"] [role="treeitem"]') ??
+      host?.querySelector<HTMLElement>('[data-testid="new-file"]')
+    target?.focus()
+  }
+
+  /**
+   * The tree's ops, the favourites' own kept here: they are this column's
+   * list, not a file operation. Nor is *Browse* (N5): it opens a view.
+   */
+  function handleOp(op: TreeOp): void {
+    if (op.type === 'browse') return void viewShell?.browse(op.path)
+    if (op.type !== 'favourite') return onOp(op)
+    if (op.on) favourites?.add({ path: op.path, kind: op.kind === 'dir' ? 'folder' : 'note' })
+    else favourites?.remove(op.path)
+  }
 
   const selectedPath = $derived(workspace.ui.selectedPath ?? null)
   /** A column this device pinned over a layout that does not have one: it can be unpinned. */
@@ -64,6 +100,8 @@
     !onPin && layout.pinned('navigator') && layout.ownSpec.regions.navigator !== 'column'
   )
   const viewShell = getViewShell()
+  /** The layout offers the folder browser: the tree gets its two doors to it (N5). */
+  const browse = $derived(viewShell?.offersView('browse') ?? false)
   // svelte-ignore state_referenced_locally -- the clock is fixed at mount
   const now = clockTick(viewShell?.clock ?? realClock)
   /** Change ticks (sharing E3): notes others changed in the last hour, ageing out on the clock. */
@@ -77,16 +115,17 @@
 </script>
 
 <aside
+  bind:this={host}
   data-testid="navigator"
   aria-label={$LL.web.shell.navigator_label()}
   style="width: {layout.treeWidth}px"
   class="relative flex shrink-0 flex-col border-r border-base-300 bg-base-100"
 >
-  <!-- The header row (Chris, 2026-10-06): the tab strip's height (32 px, as
-       the dock panel's tab row), so the two sidebars' tops line up with the
-       panes'; pin (the drawer) or unpin (a column this device pinned) at its
-       right end, at the strip's control size. -->
-  <div data-testid="navigator-header" class="flex h-8 shrink-0 items-center justify-end border-b border-base-300 px-1">
+  <!-- The header row: the tab strip's height
+       (`--ed-size-strip`, as the dock panel's tab row), so the two sidebars'
+       tops line up with the panes'; pin (the drawer) or unpin (a column this
+       device pinned) at its right end, at the strip's control size. -->
+  <div data-testid="navigator-header" class="flex h-ed-strip shrink-0 items-center justify-end border-b border-base-300 px-1 [--ed-size-control:var(--ed-size-strip-control)]">
     {#if onPin && !layout.pinsHonoured}
       <!-- A small screen (QA round 1): pins apply on wider screens only. -->
       <PinWideOnly
@@ -116,11 +155,24 @@
     onSearch={() => nav.open('search')}
     onCommands={() => nav.open('command')}
   />
+  {#if favourites && favourites.items.length > 0}
+    <FavouritesList
+      {favourites}
+      files={workspace.ui.files}
+      selected={selectedPath}
+      {onOpen}
+      onReveal={(path) => (layout.revealDir = { path })}
+      onNotice={(text) => workspace.flash({ level: 'info', text })}
+      onEmptied={focusTree}
+    />
+  {/if}
   <div class="min-h-0 flex-1">
     <FileTree
       files={workspace.ui.files}
       records={workspace.ui.records}
       selected={selectedPath}
+      vaultKey={workspace.room}
+      {foldsEpoch}
       mounts={workspace.ui.mounts}
       rootShared={workspace.ui.linked}
       presenceByRoom={workspace.ui.presenceByRoom}
@@ -128,8 +180,10 @@
       presence={workspace.ui.presenceByPath}
       changed={ticks}
       reveal={layout.revealDir}
+      isFavourite={favourites ? (path) => favourites.has(path) : undefined}
+      {browse}
       onSelect={onOpen}
-      {onOp}
+      onOp={handleOp}
       onNotice={(level, text, path) => workspace.flash({ level, text, path })}
     />
   </div>

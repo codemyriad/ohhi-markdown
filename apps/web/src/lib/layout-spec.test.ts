@@ -96,7 +96,8 @@ describe('the built-in and the example', () => {
     })
     expect(d.toolbar.position).toBe('top')
     expect(d.dock.position).toBe('top-right')
-    expect(d.bars['toolbar.left']).toEqual(['nav'])
+    // navigation-shaping N4: the folder path after the arrows.
+    expect(d.bars['toolbar.left']).toEqual(['nav', 'path'])
     // Chris, 2026-10-06: nothing in the middle — the tab strip names the note now.
     expect(d.bars['toolbar.center']).toEqual([])
     // Round 3: no mode menu and no word count in the toolbar (Q4, Q5)…
@@ -132,7 +133,8 @@ describe('the built-in and the example', () => {
     expect(READOUT_IDS).toContain('help')
     expect(READOUT_IDS).toContain('last-agent-write')
     expect(READOUT_IDS).toContain('session')
-    expect(READOUT_IDS).toHaveLength(19)
+    expect(READOUT_IDS).toContain('path')
+    expect(READOUT_IDS).toHaveLength(20)
     expect(REGION_IDS).toContain('format')
     expect(REGION_IDS).toContain('status')
   })
@@ -316,7 +318,7 @@ describe('resolveSpec — extends and precedence', () => {
         file({ extends: 'light', bars: { 'toolbar.right': ['-sync'], 'toolbar.left': ['+sync'] } }),
         PRESET_FILES
       ).bars['toolbar.left']
-    ).toEqual(['nav', 'sync'])
+    ).toEqual(['nav', 'path', 'sync'])
     // Off the bar that is NOT on screen, removing it is fine.
     expect(
       resolveSpec(file({ extends: 'light', bars: { statusbar: ['-sync'] } }), PRESET_FILES).bars.statusbar
@@ -439,7 +441,7 @@ describe('diffSpec', () => {
 
 describe('offersView', () => {
   it('a listed view is offered; an empty list offers every view', () => {
-    expect(DEFAULT.views).toEqual(['inspector', 'log', 'shared', 'session'])
+    expect(DEFAULT.views).toEqual(['inspector', 'log', 'shared', 'session', 'browse'])
     expect(offersView({ views: ['log'] }, 'log')).toBe(true)
     expect(offersView({ views: ['log'] }, 'shared')).toBe(false)
     expect(offersView({ views: [] }, 'shared')).toBe(true)

@@ -12,6 +12,7 @@
    */
   import { ChevronRight } from '@lucide/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
+  import { folderLevels, splitPath } from '../path-names.js'
   import { folderShareFacts } from '../shared.svelte.js'
   import { rootShareKind } from '../config.js'
   import type { MenuPlacement } from '../ui/placement.js'
@@ -32,9 +33,10 @@
 
   const shell = getViewShell()
   const t = $derived($LL.web.breadcrumb)
-  const parts = $derived(path ? path.split('/') : [])
-  const dirs = $derived(parts.slice(0, -1))
-  const name = $derived(parts.at(-1)?.replace(/\.md$/i, '') ?? '')
+  /** The note's folders (`folderLevels`, which the `path` readout cuts its crumbs with too), then its name. */
+  const file = $derived(splitPath(path ?? ''))
+  const dirs = $derived(folderLevels(file.folder))
+  const name = $derived(file.base.replace(/\.md$/i, ''))
 
   let open = $state<{ dir: string; anchor: HTMLElement } | null>(null)
   const facts = $derived(
@@ -77,8 +79,8 @@
 {#if path}
   <nav aria-label={t.label()} data-testid="breadcrumb" class="min-w-0">
     <ol class="flex min-w-0 items-center gap-0.5 text-sm">
-      {#each dirs as dir, i (i)}
-        {@const full = dirs.slice(0, i + 1).join('/')}
+      {#each dirs as level (level.path)}
+        {@const full = level.path}
         <li class="flex min-w-0 items-center gap-0.5">
           <button
             type="button"
@@ -90,7 +92,7 @@
             aria-expanded={workspace ? open?.dir === full : undefined}
             class="truncate rounded px-1 py-0.5 text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           >
-            {dir}
+            {level.name}
           </button>
           <ChevronRight size={12} aria-hidden="true" class="shrink-0 text-base-content/70" />
         </li>

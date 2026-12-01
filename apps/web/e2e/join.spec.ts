@@ -121,6 +121,9 @@ test('a link opened in a browser that already has a vault lands the folder INSID
   // the folder lands there, under the name the page proposed (the room's own
   // tree — `notes/welcome.md` — inside it).
   await expect(mine.getByTestId('dir-item:HackMD notes')).toBeVisible({ timeout: 30_000 })
+  // A folder below the top level starts folded: one click shows what is in it.
+  await expect(mine.getByTestId('dir-item:HackMD notes/notes')).toBeVisible({ timeout: 30_000 })
+  await mine.getByTestId('dir-item:HackMD notes/notes').click()
   await expect(mine.getByTestId('file-item:HackMD notes/notes/welcome.md')).toBeVisible({ timeout: 30_000 })
   await expect(mine.getByTestId('mount-badge:HackMD notes')).toHaveText('Shared with you')
   // Tab 2 says so, and is done.
@@ -152,6 +155,9 @@ test('a link opened with a vault remembered but open nowhere: the page opens the
   await page.getByRole('button', { name: 'Add to Mine' }).click()
   await expect(page.getByTestId('file-tree')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('vault-switcher')).toHaveText('Mine')
+  // A folder below the top level starts folded: one click shows what is in it.
+  await expect(page.getByTestId('dir-item:notes/notes')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('dir-item:notes/notes').click()
   await expect(page.getByTestId('file-item:notes/notes/welcome.md')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('mount-badge:notes')).toHaveText('Shared with you')
   await expect(page.getByTestId('vault-badge')).toHaveCount(0) // the vault itself is not a share

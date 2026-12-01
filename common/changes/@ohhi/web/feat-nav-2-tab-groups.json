@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Tab groups are easier to see and to drop into: a group is drawn as one tinted, outlined shape, a tab dropped anywhere on it (its chip included) joins it, and two new commands — Add tab to a group, and Open links of this note as a group — do the same from the keyboard.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

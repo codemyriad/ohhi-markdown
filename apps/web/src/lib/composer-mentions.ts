@@ -16,6 +16,7 @@ import { getLL } from '@ohhi/i18n'
 import type { SkillMeta, VaultRef } from '@ohhi/harness'
 import { fuzzyScore, toSpans } from '@ohhi/index'
 import type { Span } from './highlight.js'
+import { pickerPath } from './path-names.js'
 import { fileName, mentionLabel } from './references.js'
 
 export type MentionOption =
@@ -89,7 +90,7 @@ export async function mentionOptions(query: string, src: MentionSources): Promis
 
   for (const hit of (await src.quickOpen(q)).slice(0, LIMITS.files)) {
     const dir = dirOf(hit.path)
-    out.push({ kind: 'file', id: `file:${hit.path}`, title: hit.path, spans: hit.spans, ...(dir ? { subtitle: dir } : {}), ref: { kind: 'file', path: hit.path } })
+    out.push({ kind: 'file', id: `file:${hit.path}`, title: pickerPath(hit.path), spans: hit.spans, ...(dir ? { subtitle: dir } : {}), ref: { kind: 'file', path: hit.path } })
   }
   for (const { item, spans } of ranked(src.folders(), q, (f) => f, LIMITS.folders)) {
     out.push({ kind: 'folder', id: `folder:${item}`, title: `${item}/`, spans, ref: { kind: 'folder', path: item } })

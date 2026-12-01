@@ -11,6 +11,7 @@
  * also heal values double-JSON-encoded by earlier builds).
  */
 import { normalizeOverrides, type BindingOverrides } from './commands.js'
+import { BROWSE_LAYOUT_DEFAULT, BROWSE_LAYOUTS, type BrowseLayout } from './folder-browse.js'
 import { parseKeymapChoice, type KeymapChoice } from './keymap-spec.js'
 import { normalizeLayout, type LayoutPrefs } from './layout.js'
 import { normalizePins, type LayoutPins } from './pin-layout.js'
@@ -249,6 +250,11 @@ interface AppConfigV2 {
    * about this keyboard and this OS's dictionary — and additive on read.
    */
   typing?: Partial<TypingPrefs>
+  /**
+   * How the folder browser lays a folder out (`navigation-shaping` N4): grid
+   * or list. Device-level — it is about this screen — and additive on read.
+   */
+  browse?: { layout?: BrowseLayout }
   /** The browser-storage note was dismissed. Device-level: the grant is per browser profile. */
   storageNoticeDismissed?: boolean
   /**
@@ -772,6 +778,20 @@ export function readPrefs(): ReadPrefs {
 export function setReadPrefs(patch: Partial<ReadPrefs>): void {
   const cfg = loadConfig()
   cfg.read = { ...normalizeRead(cfg.read), ...patch }
+  save(cfg)
+}
+
+// ---- the folder browser's layout (navigation-shaping N4) ----
+
+/** Grid or list; anything else stored reads as the default. */
+export function browseLayout(): BrowseLayout {
+  const stored = loadConfig().browse?.layout
+  return BROWSE_LAYOUTS.includes(stored as BrowseLayout) ? (stored as BrowseLayout) : BROWSE_LAYOUT_DEFAULT
+}
+
+export function setBrowseLayout(layout: BrowseLayout): void {
+  const cfg = loadConfig()
+  cfg.browse = { ...cfg.browse, layout }
   save(cfg)
 }
 

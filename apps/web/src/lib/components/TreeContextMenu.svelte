@@ -118,7 +118,7 @@
       aria-disabled={item.disabled ? 'true' : undefined}
       title={item.reason}
       onclick={() => pick(item)}
-      class="block w-full px-3 py-1.5 text-left text-sm
+      class="block w-full px-3 py-[calc((var(--ed-size-menu-row)-1.25rem)/2)] text-left text-sm
         {item.disabled
         ? /* contrast-exempt: inactive control */ 'cursor-default text-base-content/35'
         : item.danger

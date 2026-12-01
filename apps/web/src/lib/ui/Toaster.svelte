@@ -111,7 +111,7 @@
         aria-label={$LL.web.ui.dismiss_notification()}
         onmousedown={(e) => e.preventDefault()}
         onkeydown={giveFocusBack}
-        class="shrink-0 rounded p-0.5 text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        class="-my-[calc((var(--ed-size-control)-18px)/2)] flex size-ed-control shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-200 hover:text-base-content"
       >
         <X size={14} aria-hidden="true" />
       </button>
