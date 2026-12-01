@@ -79,9 +79,10 @@ test('the strip floats top-right; an icon opens the panel on its tab; Escape and
   // The compact tab row (Round 3 Q3): the note tab strip's height, small
   // labels beside their icons, pin and collapse at its right end.
   const tablist = panel.getByRole('tablist')
-  // (`light` draws no note strip for one tab: its height is `TabStrip`'s h-8.)
+  // (`light` draws no note strip for one tab: its height is the strip's
+  // token, `--ed-size-strip` — 36px under a fine pointer; `sizes.spec.ts`.)
   const row = (await tablist.locator('..').boundingBox())!
-  expect(Math.round(row.height)).toBe(32)
+  expect(Math.round(row.height)).toBe(36)
   await expect(panel.getByTestId('rail-tab:links')).toHaveCSS('font-size', '11px')
   await expect(panel.getByTestId('rail-tab:links').locator('svg')).toHaveCount(1)
   await expect(tablist.getByTestId('rail-collapse')).toHaveCount(0)

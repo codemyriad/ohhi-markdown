@@ -44,7 +44,7 @@
   onclick={() => {
     if (!disabled) onSelect()
   }}
-  class="flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm focus:outline-none
+  class="flex w-full items-start gap-2 px-3 py-[calc((var(--ed-size-menu-row)-1.25rem)/2)] text-left text-sm focus:outline-none
     {disabled
     ? /* contrast-exempt: inactive control */ 'cursor-default text-base-content/35'
     : danger

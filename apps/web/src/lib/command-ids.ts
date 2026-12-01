@@ -11,7 +11,10 @@
  *
  * Not listed, by design: the state-dependent rows a provider adds (one
  * `group.open:<id>` per saved tab group, one `template:<name>` per template
- * file) — an id nobody can predict is an id nobody can bind.
+ * file) — an id nobody can predict is an id nobody can bind. One provider's
+ * ids CAN be predicted and bound, and are still not listed, because the set
+ * is the device's: one `vault.open:<room>` per registered vault
+ * (`VAULT_OPEN_COMMAND_PATTERN`, which the keymap schema accepts as a key).
  *
  * Pure: no imports, so the schema generator can load it on plain node.
  */
@@ -40,7 +43,10 @@ export const COMMAND_IDS = [
   'app.inspector',
   'app.log',
   'app.shared',
+  'nav.browse-vault',
   // shell-commands.ts
+  'nav.browse-folder',
+  'nav.home',
   'app.reload-resources',
   'view.focus',
   'template.insert',
@@ -48,6 +54,9 @@ export const COMMAND_IDS = [
   'app.desktop-download',
   'app.clear-notifications',
   'favourite.toggle',
+  // vault-switch.ts › vaultCommands (navigation-shaping N7)
+  'vault.switch',
+  'vault.last',
   // shell-commands.ts › help (first-run E1; help.svelte.ts HELP_COMMAND_IDS)
   'help.menu',
   'help.start',
@@ -181,3 +190,11 @@ export const TOOLBAR_ITEM_IDS = ['format.paragraph-style'] as const
 
 /** The prefix of the per-file template rows (F11); not bindable, see above. */
 export const TEMPLATE_COMMAND_PREFIX = 'template:'
+
+/**
+ * The per-vault commands (`navigation-shaping` N7): `vault.open:` then the
+ * vault's room — its own id, in the registry and on every device that holds
+ * the vault. Bindable in a keymap file; never a bar item (a layout file
+ * travels with a vault, the list of vaults does not).
+ */
+export const VAULT_OPEN_COMMAND_PATTERN = /^vault\.open:\S+$/

@@ -31,6 +31,7 @@ function shellRegistry(mac = false): CommandRegistry {
       formatCommands: () => formatCommands(noop),
       tableCommands: () => tableCommands(noop),
       travel: vi.fn(),
+      home: vi.fn(),
       handleKey: () => false,
     },
     groups: { commands: () => groupCommands(noop), savedCommands: () => [] },
@@ -50,6 +51,8 @@ function shellRegistry(mac = false): CommandRegistry {
     notices: { clear: vi.fn() },
     focusMode: { active: () => false, toggle: vi.fn(), leave: vi.fn() },
     favourites: { toggle: vi.fn() },
+    // No vault but the open one: the per-vault rows are a provider's, and not in the list.
+    vaults: { list: () => [], currentRoom: () => 'room', switchTo: vi.fn(), manage: vi.fn() },
     templates: { commands: () => [] },
     help: { run: vi.fn(), menuMounted: () => true },
   })

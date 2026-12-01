@@ -1,7 +1,7 @@
 import { getLL } from '@ohhi/i18n'
 import type { AppEvent } from '@ohhi/workspace'
 import { describe, expect, it } from 'vitest'
-import { describeEvent, refusalCase } from './event-text.js'
+import { describeEvent, refusalCase, toastsWhenLogged } from './event-text.js'
 
 const LL = getLL()
 
@@ -99,5 +99,24 @@ describe('the mass-change breaker', () => {
     }
     expect(describeEvent(e, LL)).toBe(LL.web.notices.breaker_dismissed({ count: 21 }))
     expect(describeEvent(e, LL)).toContain('21')
+  })
+})
+
+describe('a vault’s opening, timed (navigation-shaping N7)', () => {
+  const opened = (ms: number): AppEvent<'notice'> => ({
+    id: 'o',
+    at: 0,
+    level: 'info',
+    kind: 'notice',
+    scope: {},
+    actor: { kind: 'app' },
+    count: 1,
+    payload: { code: 'vault_opened', params: { name: 'Notes', ms } },
+  })
+
+  it('reads in milliseconds under a second and in seconds from there, and never toasts', () => {
+    expect(describeEvent(opened(840), LL)).toBe('Notes opened in 840 ms')
+    expect(describeEvent(opened(1240), LL)).toBe('Notes opened in 1.2 s')
+    expect(toastsWhenLogged(opened(1240))).toBe(false)
   })
 })

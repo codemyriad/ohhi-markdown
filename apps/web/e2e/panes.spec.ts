@@ -300,17 +300,18 @@ test('a dialog owns the keyboard: pane keys never reach the tabs behind it', asy
 })
 
 /**
- * The empty tab is a launcher, not a list (shell-polish P5). The thing worth
- * asserting is where the note lands: *New note* fills the tab you are standing
- * in, so the tab count must not move.
+ * A tab with no note in it shows Home (`navigation-shaping` N5; the launcher
+ * of shell-polish P5 before it — `home.spec.ts` has the rest). The thing worth
+ * asserting here is where the note lands: *New note* fills the tab you are
+ * standing in, so the tab count must not move.
  */
-test('the empty tab launches: Recent is folded, New note fills THIS tab', async ({ page }) => {
+test('a new tab is Home: Recent is folded, New note fills THIS tab', async ({ page }) => {
   await openApp(page, 'panes-launcher')
   await page.getByTestId(`file-item:${WELCOME}`).click()
   await expect(paneTabs(page)).toHaveCount(1)
 
-  // Mod+t opens a second, empty tab — which is the launcher. Its testids are
-  // per-pane, so the pane says its own id rather than the spec guessing.
+  // Mod+t opens a second tab — which shows Home. Its testids are per-pane
+  // (the launcher's, kept), so the pane says its own id rather than the spec guessing.
   await page.keyboard.press('ControlOrMeta+t')
   await expect(paneTabs(page)).toHaveCount(2)
   const paneId = await page.locator('[data-pane-id]').first().getAttribute('data-pane-id')

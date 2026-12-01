@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/ui",
+      "comment": "A size scale joins the token contract (--ed-size-*): bar, tab strip, tab label, close mark, icon button, row and menu row, each with a value for a mouse and a larger one for a finger. A theme can pin any of them.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/ui"
+}

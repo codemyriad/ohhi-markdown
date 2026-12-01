@@ -14,7 +14,9 @@
     loadUser,
     operatorSecret,
     saveUser,
+    type VaultEntry,
   } from './lib/config.js'
+  import { pickVault, vaultPickerRows, type VaultSwitchHost } from './lib/vault-switch.js'
   import { listShares, revokeShare } from './lib/relay-admin.js'
   import { buildAdapter, forgetVaultState } from './lib/vault-adapter.js'
   import { dropJoinLink, joinPageLink, parseAppConfig, parseAppParams, settleJoinAddress } from './lib/params.js'
@@ -31,11 +33,10 @@
   import DropZones from './lib/components/DropZones.svelte'
   import { createPanes, keyboardClaimed } from './lib/workspace-panes.svelte.js'
   import { createGroupUi } from './lib/group-ui.svelte.js'
-  import { touchPath } from './lib/recent.js'
   import { dirPaths } from './lib/tree-model.js'
   import Navigator from './lib/components/Navigator.svelte'
   import NavigatorDrawer from './lib/components/NavigatorDrawer.svelte'
-  import type { ShellSpec } from './lib/layout-spec.js'
+  import { offersView, type ShellSpec } from './lib/layout-spec.js'
   import EditorArea from './lib/components/EditorArea.svelte'
   import ShellHeader from './lib/components/ShellHeader.svelte'
   import Rail from './lib/components/Rail.svelte'
@@ -52,6 +53,8 @@
   import { createShareActions } from './lib/share-actions.svelte.js'
   import { createFileActions } from './lib/file-actions.svelte.js'
   import { followStoredRenames } from './lib/tree-folds.js'
+  import { renameStoredUsage } from './lib/folder-usage.js'
+  import { recordNoteOpen } from './lib/note-opens.js'
   import { createFavourites, setFavouritesContext } from './lib/favourites.svelte.js'
   import { devicePersonalStore } from './lib/personal-store.js'
   import { createShellLayout } from './lib/shell-layout.svelte.js'
@@ -66,6 +69,7 @@
   import { requestComposerFocus } from './lib/sessions.svelte.js'
   import { nextFrame, revealLineIn, revealSuggestionIn, revealThreadIn } from './lib/suggestion-reveal.js'
   import type { TabView } from './lib/panes.js'
+  import { focusedOf } from './lib/readout-state.js'
   import { settingsSection, type SettingsSection } from './lib/settings.js'
   import { setSettingsHost, type SettingsHost } from './lib/settings-host.js'
   import { restoreVaultTheme } from './lib/theme.svelte.js'
@@ -172,6 +176,14 @@
    * workspace's single-selection entry point any more.
    */
   const panes = createPanes(realClock, nav.registry)
+  // The one place an open is recorded (`navigation-shaping` N5): the pane
+  // tree says when the person opened a note into view — from the tree, quick
+  // open, a link, Home — and never for a background open or the tabs a launch
+  // restores. The recent list hears every one; a top folder's usage count
+  // (D8) only those that were not already a tab in that pane.
+  panes.setOpenListener((path, info) => {
+    if (workspace) recordNoteOpen(workspace.room, path, info, realClock.now())
+  })
   /** Bumped when a rename rewrote the vault's stored tree folds: the tree reads them again. */
   let foldsEpoch = $state(0)
   nav.setOpener((path, opts) => openPath(path, opts))
@@ -228,8 +240,12 @@
       if (followStoredRenames(room, moves, workspace?.room ?? null)) foldsEpoch++
       // So do the favourites (N3): the note, the folder, or anything inside a moved folder.
       favourites.renamed(room, moves)
+      // And a top folder's usage count goes with its new name (N5).
+      renameStoredUsage(room, moves, realClock.now())
     },
     userName: () => loadUser() ?? 'Anonymous',
+    now: () => realClock.now(),
+    schedule: (fn, ms) => realClock.schedule(fn, ms),
     lastVault,
     onOpened: (ws, entry) => {
       manager.refresh()
@@ -272,6 +288,30 @@
   /** The two things the whole shell reads, aliased so the reads stay short. */
   const workspace = $derived(session.workspace)
   const view = $derived(session.view)
+  /**
+   * THE way to another vault (navigation-shaping N7): the navigator's menu,
+   * the picker, `vault.last` and every `vault.open:<room>` call this, so a
+   * switch has one path — `session.boot`, with its one-tab claim, its failure
+   * handling and its boot generation. Asking for the vault that is already
+   * open boots nothing (its own claim would refuse it): it is simply shown.
+   */
+  function switchVault(entry: VaultEntry): void {
+    if (session.workspace?.room === entry.room) return session.showWorkspace()
+    void session.boot(entry)
+  }
+  function manageVaults(): void {
+    manager.refresh()
+    session.showManager()
+  }
+  /** What every vault-switching door is handed (`vault-switch.ts`). */
+  const vaultSwitch: VaultSwitchHost = {
+    list: () => manager.vaults,
+    currentRoom: () => session.workspace?.room ?? null,
+    switchTo: switchVault,
+    manage: manageVaults,
+    mobile: () => isMobile(),
+  }
+  nav.setVaults({ rows: () => vaultPickerRows(vaultSwitch), pick: (id) => pickVault(vaultSwitch, id) })
 
   // ---- customising from files (quiet-shell F8–F11): resources, keymap, templates ----
   const userRoot = userResourceRoot()
@@ -346,7 +386,6 @@
     // goes where it already is, else into the pane beside the companion.
     if (opts.beside) panes.openBeside(path, { replace })
     else panes.open(path, { background: opts.background, replace })
-    touchPath(workspace.room, path)
     // The drawer has done its job once the note it opened is on the page.
     if (replace && layout.spec.regions.navigator === 'drawer') layout.treeOpen = false
   }
@@ -429,6 +468,10 @@
     clock: realClock,
     openPath: (path, opts) => openPath(path, opts),
     openView: (id, arg) => openView(id, arg),
+    browse: (folder, target) => panes.browse(folder, target),
+    home: (paneId) => panes.home(paneId),
+    offersView: (id) => offersView(layout.spec, id),
+    vaultName: () => currentVaultName,
     runCommand: (id) => {
       const command = nav.registry.get(id)
       if (command && (!command.when || command.when())) void command.run()
@@ -477,7 +520,6 @@
       if (tabId === undefined) return openPath(path)
       // Into the tab that asked (the empty tab's New note), never beside it.
       panes.navigate(path, tabId)
-      if (workspace) touchPath(workspace.room, path)
     },
     now: () => realClock.now(),
     share: sharing,
@@ -498,6 +540,10 @@
     sharing,
     layout,
     selectedPath: () => workspace?.ui.selectedPath ?? null,
+    browsedFolder: () => {
+      const tab = focusedOf(panes.layout).tab
+      return tab?.view === 'browse' ? (tab.viewArg ?? '') : null
+    },
     mounts: () => workspace?.ui.mounts ?? [],
     hasWorkspace: () => workspace !== null,
     inWorkspace: () => view === 'workspace',
@@ -515,6 +561,7 @@
     },
     flash: (input) => workspace?.flash(input),
     favourites,
+    vaults: vaultSwitch,
     templates,
     help: { run: runHelp, menuMounted: () => help.menus > 0 },
     focusMode: {
@@ -549,11 +596,8 @@
     vaultName: currentVaultName,
     onOpen: openPath,
     onOp: fileOps.handle,
-    onSwitch: (entry: Parameters<typeof session.boot>[0]) => void session.boot(entry),
-    onManage: () => {
-      manager.refresh()
-      session.showManager()
-    },
+    onSwitch: switchVault,
+    onManage: manageVaults,
     onSettings: () => openSettings(),
   })
 
@@ -582,6 +626,8 @@
       requestComposerFocus(arg)
       panes.openViewBeside(id, arg)
     }
+    // A focused folder browser goes to the folder in place (navigation-shaping N4).
+    else if (id === 'browse') panes.browse(arg ?? '')
     else panes.openView(id, arg)
   }
   /** What Settings is handed, in both hosts — every field read live. */
@@ -696,7 +742,7 @@
     facts={manager.facts}
     openFacts={workspace ? factsFromUi(workspace.ui.mounts) : null}
     onLoadFacts={() => void manager.loadFacts(workspace?.room ?? null)}
-    onOpenVault={(entry) => void session.boot(entry)}
+    onOpenVault={switchVault}
     onRemoveVault={(room) => void manager.removeVault(room)}
     onForgetShare={(room) => manager.forgetShare(room)}
     onRenameVault={(room, name) => manager.renameVault(room, name)}
@@ -764,7 +810,7 @@
         {nav}
         now={() => realClock.now()}
         onCreateFromLink={(target) => void fileOps.createFromLink(target)}
-        onNewNote={(tabId) => void fileOps.createNote('', { tabId })}
+        onNewNote={(tabId, name) => void fileOps.createNote('', name === undefined ? { tabId } : { tabId, name })}
         chrome={layout.paneChrome}
         editor={layout.spec.editor}
         {layout}

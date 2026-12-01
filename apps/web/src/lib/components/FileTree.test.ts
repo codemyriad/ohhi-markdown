@@ -96,6 +96,57 @@ describe('FileTree and the favourites (navigation-shaping N3)', () => {
   })
 })
 
+describe('FileTree and the folder browser (navigation-shaping N5)', () => {
+  function withBrowse(browse: boolean | undefined) {
+    const onOp = vi.fn()
+    render(FileTree, {
+      files: FILES,
+      records: {},
+      selected: null,
+      mounts: [],
+      rootShared: false,
+      browse,
+      onSelect: vi.fn(),
+      onOp,
+      onNotice: vi.fn(),
+    })
+    return onOp
+  }
+
+  it('the header’s Browse opens the top of the vault, then the New-note folder once there is one', async () => {
+    const onOp = withBrowse(true)
+    const button = screen.getByTestId('tree-browse')
+    expect(button).toHaveAccessibleName('Browse the vault')
+    await fireEvent.click(button)
+    expect(onOp).toHaveBeenLastCalledWith({ type: 'browse', path: '' })
+
+    // One click on a folder makes it the New-note target, and so the Browse target.
+    await fireEvent.click(screen.getByTestId('dir-item:notes'))
+    expect(screen.getByTestId('tree-browse')).toHaveAccessibleName('Browse notes')
+    await fireEvent.click(screen.getByTestId('tree-browse'))
+    expect(onOp).toHaveBeenLastCalledWith({ type: 'browse', path: 'notes' })
+  })
+
+  it('a folder’s menu has Browse this folder; a note’s and the background’s do not', async () => {
+    const onOp = withBrowse(true)
+    await fireEvent.contextMenu(screen.getByTestId('file-item:notes/welcome.md'), { clientX: 10, clientY: 10 })
+    expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-menu:browse')).not.toBeInTheDocument()
+
+    await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
+    await fireEvent.click(screen.getByTestId('tree-menu:browse'))
+    expect(onOp).toHaveBeenCalledExactlyOnceWith({ type: 'browse', path: 'notes' })
+  })
+
+  it('has neither where the layout does not offer the browser', async () => {
+    withBrowse(undefined)
+    expect(screen.queryByTestId('tree-browse')).not.toBeInTheDocument()
+    await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
+    expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-menu:browse')).not.toBeInTheDocument()
+  })
+})
+
 describe('FileTree asked to show a folder the filter is hiding', () => {
   it('switches the filter back to All, so the folder is on screen where New note now creates', async () => {
     const user = userEvent.setup()

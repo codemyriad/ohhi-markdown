@@ -146,7 +146,6 @@ function mountPane(v: ReturnType<typeof vault>, path: string, opts: { inlineTitl
       search: async () => [],
       recent: () => [],
       newNote: () => {},
-      openQuick: () => {},
       resolveLink: (target: string) => resolveIn(v, target),
       createFromLink: () => {},
       linkCandidates: () => [],
@@ -397,5 +396,90 @@ describe('Pane — naming a note just made', () => {
     await waitFor(() => expect(title().value).toBe('untitled-1'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(title()).not.toHaveFocus()
+  })
+})
+
+describe('Pane — Home is one tab’s, in one vault (navigation-shaping N5)', () => {
+  /** A pane with two Home tabs, over a vault that can be swapped under it. */
+  function mountHome() {
+    const first = vault({ 'Projects/Plan.md': 'a' })
+    const second = vault({ 'Reading/List.md': 'b' })
+    const withRoom = (v: ReturnType<typeof vault>, room: string): Workspace =>
+      Object.assign(v.workspace as unknown as Record<string, unknown>, { room }) as unknown as Workspace
+    const pane = $state<PaneNode>({
+      kind: 'pane',
+      id: 'p1',
+      tabs: [newTab(() => 't1'), newTab(() => 't2')],
+      groups: [],
+      active: 't1',
+    })
+    const panes = {
+      layout: { tree: pane, focus: 'p1', zoom: null },
+      mode: null,
+      savedGroups: [],
+      homeFocusTick: 0,
+      takeHomeFocus: () => false,
+      paneIndex: () => 1,
+      modeOf: () => 'live',
+      registerPane: () => {},
+      registerEditor: () => {},
+      registerCapture: () => {},
+      setResume: () => {},
+      navigate: () => {},
+      focusPane: () => {},
+      hoverExternal: () => {},
+      leaveExternal: () => {},
+      dropExternal: () => {},
+    } as unknown as PaneShell
+    const props = {
+      pane,
+      focused: true,
+      panes,
+      workspace: withRoom(first, 'room-a'),
+      dark: false,
+      chrome: { ...DENSE_CHROME, tabs: 'auto' as const, statusbar: 'merged' as const },
+      search: async () => [],
+      recent: () => [],
+      newNote: () => {},
+      resolveLink: () => null,
+      createFromLink: () => {},
+      linkCandidates: () => [],
+      searchTag: () => {},
+      tags: () => [],
+      reveal: null,
+    }
+    const view = render(Pane, { props, context: viewShellContext(fakeViewShell(0)) })
+    const field = (): HTMLInputElement => screen.getByTestId('empty-tab:p1-input') as HTMLInputElement
+    return { pane, field, swap: () => view.rerender({ ...props, workspace: withRoom(second, 'room-b') }) }
+  }
+
+  it('two Home tabs in one pane do not share a query', async () => {
+    const { pane, field } = mountHome()
+    const user = (await import('@testing-library/user-event')).default.setup()
+    await user.type(field(), 'Plan')
+    expect(field().value).toBe('Plan')
+
+    pane.active = 't2'
+    flushSync()
+    expect(field().value).toBe('')
+    pane.active = 't1'
+    flushSync()
+    // A tab's Home is drawn again when it is come back to: it starts clean.
+    expect(field().value).toBe('')
+  })
+
+  it('a vault swapped under a pane that stays mounted draws Home again, over the new vault', async () => {
+    const { field, swap } = mountHome()
+    const user = (await import('@testing-library/user-event')).default.setup()
+    expect(screen.getByTestId('empty-tab:p1-folder:Projects')).toBeTruthy()
+    await user.type(field(), 'Plan')
+    const before = field()
+
+    await swap()
+    flushSync()
+    expect(before.isConnected).toBe(false)
+    expect(field().value).toBe('')
+    expect(screen.getByTestId('empty-tab:p1-folder:Reading')).toBeTruthy()
+    expect(screen.queryByTestId('empty-tab:p1-folder:Projects')).toBeNull()
   })
 })

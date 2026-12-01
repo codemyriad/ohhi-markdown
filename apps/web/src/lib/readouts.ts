@@ -37,6 +37,7 @@ import GroupChip from './components/readouts/GroupChipReadout.svelte'
 import Mode from './components/readouts/ModeReadout.svelte'
 import Nav from './components/readouts/Nav.svelte'
 import PaneLead from './components/readouts/PaneLead.svelte'
+import Path from './components/readouts/PathReadout.svelte'
 import ReadingTime from './components/readouts/ReadingTime.svelte'
 import Session from './components/readouts/Session.svelte'
 import Sync from './components/readouts/Sync.svelte'
@@ -163,6 +164,8 @@ export const READOUTS: Record<ReadoutId, Readout> = {
   'vault.pill': Sync,
   'pane.lead': PaneLead,
   breadcrumb: Breadcrumb,
+  // navigation-shaping N4, D5: the note's folders — never its name — each a door to the folder browser.
+  path: Path,
   'daily.nav': DailyNav,
   'group.chip': GroupChip,
   drawer: Drawer,

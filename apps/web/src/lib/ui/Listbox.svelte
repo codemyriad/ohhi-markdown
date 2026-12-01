@@ -54,7 +54,7 @@
       role="option"
       aria-selected={i === active}
       {...optionAttrs?.(item) ?? {}}
-      class="flex cursor-pointer items-baseline gap-2 rounded px-2 py-1 text-xs {i === active
+      class="flex cursor-pointer items-baseline gap-2 rounded px-2 py-[calc((var(--ed-size-row)-1rem)/2)] text-xs {i === active
         ? 'bg-base-200 text-base-content'
         : 'text-base-content/80'}"
       onmousedown={(e) => e.preventDefault()}

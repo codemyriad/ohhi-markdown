@@ -39,7 +39,8 @@
     "inspector",
     "log",
     "shared",
-    "session"
+    "session",
+    "browse"
   ],
   "editor": {
     "measure": "comfortable",

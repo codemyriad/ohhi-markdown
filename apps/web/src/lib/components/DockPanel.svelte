@@ -17,7 +17,7 @@
    * — the same two states in either form, so a pinned column never also opens
    * a popover (the bug the Note menu had).
    *
-   * The tab row (Round 3 Q3) is the note tab strip's height (32 px): small
+   * The tab row (Round 3 Q3) is the note tab strip's height (`--ed-size-strip`): small
    * labels beside their icons (`DOCK_ICONS`, the strip's own), pin and
    * collapse at its right end at the strip's control size — or, pinned as
    * the column, unpin alone (Chris, 2026-10-06: "once it's pinned I should
