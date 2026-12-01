@@ -635,6 +635,8 @@ const favourites = {
   add: 'Add to favourites',
   remove: 'Remove from favourites',
   /** The button on a row whose note or folder is not in the vault. */
+  /** The star on a folder browser's card, named for what it is on. */
+  add_named: 'Add {name:string} to favourites',
   remove_named: 'Remove {name:string} from favourites',
   /** Said once Delete on a focused row took it out of the list (the note itself is untouched). */
   removed: 'Removed {name:string} from favourites',

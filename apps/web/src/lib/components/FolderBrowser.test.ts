@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tick } from 'svelte'
 import { resetBrowsePrefForTest } from '../browse-layout.svelte.js'
 import { browseLayout } from '../config.js'
+import { createFavourites, favouritesContext } from '../favourites.svelte.js'
+import { devicePersonalStore } from '../personal-store.js'
 import type { Tab } from '../panes.js'
 import { fakeViewShell } from '../readouts.fixture.js'
-import { dropStorage, useMemStorage } from '../storage.fixture.js'
+import { dropStorage, MemStorage, useMemStorage } from '../storage.fixture.js'
 import { viewShellContext } from '../views.js'
 import type { Workspace } from '../workspace.svelte.js'
 import FolderBrowser from './FolderBrowser.svelte'
@@ -187,5 +189,51 @@ describe('the folder browser (navigation-shaping N4)', () => {
       tab: { id: 't1', path: null, view: 'browse', viewArg: 'Reading' } as Tab,
     })
     expect(screen.getByTestId('browse-note:Reading/Later.md')).toBeInTheDocument()
+  })
+})
+
+describe('the folder browser’s stars (navigation-shaping N3)', () => {
+  async function withFavourites() {
+    const storage = new MemStorage()
+    const favourites = createFavourites({ storeFor: (room) => devicePersonalStore(room, { storage, events: null }) })
+    favourites.attach('room-a')
+    await Promise.resolve()
+    await Promise.resolve()
+    const tab = { id: 't1', path: null, view: 'browse', viewArg: 'Projects' } as Tab
+    render(FolderBrowser, {
+      props: { workspace: { ui: { files: FILES } } as unknown as Workspace, tab },
+      context: new Map<symbol, unknown>([...viewShellContext(fakeViewShell()), ...favouritesContext(favourites)]),
+    })
+    return { favourites, user: userEvent.setup() }
+  }
+
+  it('a folder and a note are added to the favourites from their cards, and taken out again', async () => {
+    const { favourites, user } = await withFavourites()
+    const f = getLL().web.favourites
+
+    const folder = screen.getByTestId('browse-favourite:Projects/Plans')
+    expect(folder).toHaveAccessibleName(f.add_named({ name: 'Plans' }))
+    expect(folder).toHaveAttribute('aria-pressed', 'false')
+    await user.click(folder)
+    expect(favourites.items).toEqual([{ path: 'Projects/Plans', kind: 'folder' }])
+    expect(screen.getByTestId('browse-favourite:Projects/Plans')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('browse-favourite:Projects/Plans')).toHaveAccessibleName(f.remove_named({ name: 'Plans' }))
+
+    await user.click(screen.getByTestId('browse-favourite:Projects/Plan.md'))
+    expect(favourites.items).toEqual([
+      { path: 'Projects/Plans', kind: 'folder' },
+      { path: 'Projects/Plan.md', kind: 'note' },
+    ])
+
+    await user.click(screen.getByTestId('browse-favourite:Projects/Plans'))
+    expect(favourites.has('Projects/Plans')).toBe(false)
+  })
+
+  it('a file that is not a note has no star, and no card has one where the shell keeps no favourites', async () => {
+    await withFavourites()
+    expect(screen.queryByTestId('browse-favourite:Projects/logo.png')).toBeNull()
+    cleanup()
+    setup('Projects')
+    expect(screen.queryByTestId('browse-favourite:Projects/Plans')).toBeNull()
   })
 })

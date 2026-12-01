@@ -1648,6 +1648,11 @@ export type NamespaceWebTranslation = {
 		 */
 		remove: string
 		/**
+		 * A​d​d​ ​{​n​a​m​e​}​ ​t​o​ ​f​a​v​o​u​r​i​t​e​s
+		 * @param {string} name
+		 */
+		add_named: RequiredParams<'name'>
+		/**
 		 * R​e​m​o​v​e​ ​{​n​a​m​e​}​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
 		 * @param {string} name
 		 */
@@ -11158,6 +11163,10 @@ export type TranslationFunctions = {
 			 * Remove from favourites
 			 */
 			remove: () => LocalizedString
+			/**
+			 * Add {name} to favourites
+			 */
+			add_named: (arg: { name: string }) => LocalizedString
 			/**
 			 * Remove {name} from favourites
 			 */
