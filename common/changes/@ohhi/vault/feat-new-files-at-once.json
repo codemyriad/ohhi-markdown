@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/vault",
+      "comment": "New files written into your vault from outside are no longer held when many arrive at once while the app is running.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/vault"
+}

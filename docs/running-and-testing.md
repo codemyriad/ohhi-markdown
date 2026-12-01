@@ -587,8 +587,8 @@ enroll, sync, and materialize on peers like files (`mkdir` is part of the
 vault-adapter seam). The header's **+ file** / **+ folder** create in the
 focused folder. A folder rename is one bulk folder-map transaction — children
 follow on every peer — and deletes journal each file's pre-image before
-touching disk. A bulk external change (a git branch switch, 20+ files at once,
-live or discovered at boot) now pauses behind a real **confirm dialog** listing
+touching disk. A bulk external change to known notes (a git branch switch, 20+ notes
+rewritten at once, live or discovered at boot) now pauses behind a real **confirm dialog** listing
 the files — nothing is ingested until you apply, and *Not now* defers the batch
 (it stays held and listed under *Waiting for you* in the Shared view; each shared
 folder holds and asks for its own).
