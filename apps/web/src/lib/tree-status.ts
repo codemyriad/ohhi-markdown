@@ -5,6 +5,7 @@
  * only WHICH rows get one and what a mount root's rollup is.
  */
 import { pillStatus, worstStatus, type PillStatus, type SyncRecordSnapshot } from './pill-status.js'
+import { inQuietMount, mountHasRelay, type MountLike } from './share-status.js'
 
 /** Is `path` inside a relay-attached mount (a carved/joined subtree, or a root-shared vault)? */
 export function inRelayMount(path: string, mountPaths: string[], rootShared: boolean): boolean {
@@ -24,6 +25,27 @@ export function inRelayMount(path: string, mountPaths: string[], rootShared: boo
 export function rowStatus(status: PillStatus, inRelay: boolean): PillStatus | null {
   if (inRelay) return status === 'green' ? null : status
   return status === 'red' ? 'red' : null
+}
+
+/**
+ * The pill a note's row shows wherever a vault's notes are listed as rows —
+ * the tree, and the navigator's one-folder list — or null for none. The pill
+ * stays `f(record)`; this only applies the row policy above to where the
+ * note lives.
+ */
+export function noteRowStatus(
+  record: SyncRecordSnapshot | undefined,
+  path: string,
+  mounts: MountLike[],
+  rootShared: boolean
+): PillStatus | null {
+  if (!record) return null
+  // Inside a mount with no relay there is nothing to be in sync with: those
+  // records never connect, and an offline dot would blame the network for a
+  // missing key (spike S10 Q2, golden rule 4).
+  if (inQuietMount(path, mounts)) return null
+  const relayPaths = mounts.filter(mountHasRelay).map((mo) => mo.path)
+  return rowStatus(pillStatus(record), inRelayMount(path, relayPaths, rootShared))
 }
 
 /**
