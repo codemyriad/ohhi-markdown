@@ -1474,6 +1474,46 @@ export type NamespaceWebTranslation = {
 		 * @param {string} dir
 		 */
 		browse_in: RequiredParams<'dir'>
+		view: {
+			/**
+			 * F​i​l​e​s​ ​v​i​e​w
+			 */
+			label: string
+			/**
+			 * T​r​e​e
+			 */
+			tree: string
+			/**
+			 * O​n​e​ ​f​o​l​d​e​r​ ​a​t​ ​a​ ​t​i​m​e
+			 */
+			list: string
+		}
+		list: {
+			/**
+			 * S​h​o​w​ ​t​h​e​ ​o​p​e​n​ ​n​o​t​e​'​s​ ​f​o​l​d​e​r
+			 */
+			note_folder: string
+			/**
+			 * F​o​l​d​e​r​s​ ​a​b​o​v​e​ ​{​n​a​m​e​}
+			 * @param {string} name
+			 */
+			path: RequiredParams<'name'>
+			/**
+			 * I​n​ ​{​n​a​m​e​}
+			 * @param {string} name
+			 */
+			contents: RequiredParams<'name'>
+		}
+		commands: {
+			/**
+			 * S​w​i​t​c​h​ ​F​i​l​e​s​ ​b​e​t​w​e​e​n​ ​t​h​e​ ​t​r​e​e​ ​a​n​d​ ​o​n​e​ ​f​o​l​d​e​r​ ​a​t​ ​a​ ​t​i​m​e
+			 */
+			files_view: string
+			/**
+			 * S​h​o​w​ ​t​h​e​ ​o​p​e​n​ ​n​o​t​e​'​s​ ​f​o​l​d​e​r​ ​i​n​ ​F​i​l​e​s
+			 */
+			note_folder: string
+		}
 		/**
 		 * F​i​l​t​e​r​:
 		 */
@@ -1647,6 +1687,11 @@ export type NamespaceWebTranslation = {
 		 * R​e​m​o​v​e​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
 		 */
 		remove: string
+		/**
+		 * A​d​d​ ​{​n​a​m​e​}​ ​t​o​ ​f​a​v​o​u​r​i​t​e​s
+		 * @param {string} name
+		 */
+		add_named: RequiredParams<'name'>
 		/**
 		 * R​e​m​o​v​e​ ​{​n​a​m​e​}​ ​f​r​o​m​ ​f​a​v​o​u​r​i​t​e​s
 		 * @param {string} name
@@ -10994,6 +11039,44 @@ export type TranslationFunctions = {
 			 * Browse {dir}
 			 */
 			browse_in: (arg: { dir: string }) => LocalizedString
+			view: {
+				/**
+				 * Files view
+				 */
+				label: () => LocalizedString
+				/**
+				 * Tree
+				 */
+				tree: () => LocalizedString
+				/**
+				 * One folder at a time
+				 */
+				list: () => LocalizedString
+			}
+			list: {
+				/**
+				 * Show the open note's folder
+				 */
+				note_folder: () => LocalizedString
+				/**
+				 * Folders above {name}
+				 */
+				path: (arg: { name: string }) => LocalizedString
+				/**
+				 * In {name}
+				 */
+				contents: (arg: { name: string }) => LocalizedString
+			}
+			commands: {
+				/**
+				 * Switch Files between the tree and one folder at a time
+				 */
+				files_view: () => LocalizedString
+				/**
+				 * Show the open note's folder in Files
+				 */
+				note_folder: () => LocalizedString
+			}
 			/**
 			 * Filter:
 			 */
@@ -11158,6 +11241,10 @@ export type TranslationFunctions = {
 			 * Remove from favourites
 			 */
 			remove: () => LocalizedString
+			/**
+			 * Add {name} to favourites
+			 */
+			add_named: (arg: { name: string }) => LocalizedString
 			/**
 			 * Remove {name} from favourites
 			 */

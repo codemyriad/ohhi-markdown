@@ -574,6 +574,23 @@ const tree = {
   /** The header's door to the folder browser (`navigation-shaping` N5): the top of the vault, or the New-note folder. */
   browse: 'Browse the vault',
   browse_in: 'Browse {dir:string}',
+  /** The header's switch between the two views of Files (`navigation-shaping` N8), and its two choices. */
+  view: {
+    label: 'Files view',
+    tree: 'Tree',
+    list: 'One folder at a time',
+  },
+  /** The one-folder view: the button that moves it to the open note's folder, the line of folders above, and the list itself. */
+  list: {
+    note_folder: "Show the open note's folder",
+    path: 'Folders above {name:string}',
+    contents: 'In {name:string}',
+  },
+  /** The palette's rows for the two. */
+  commands: {
+    files_view: 'Switch Files between the tree and one folder at a time',
+    note_folder: "Show the open note's folder in Files",
+  },
   filter_label: 'Filter:',
   filter: {
     all: 'All',
@@ -635,6 +652,8 @@ const favourites = {
   add: 'Add to favourites',
   remove: 'Remove from favourites',
   /** The button on a row whose note or folder is not in the vault. */
+  /** The star on a folder browser's card, named for what it is on. */
+  add_named: 'Add {name:string} to favourites',
   remove_named: 'Remove {name:string} from favourites',
   /** Said once Delete on a focused row took it out of the list (the note itself is untouched). */
   removed: 'Removed {name:string} from favourites',

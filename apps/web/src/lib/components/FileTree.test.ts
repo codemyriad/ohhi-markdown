@@ -138,9 +138,21 @@ describe('FileTree and the folder browser (navigation-shaping N5)', () => {
     expect(onOp).toHaveBeenCalledExactlyOnceWith({ type: 'browse', path: 'notes' })
   })
 
-  it('has neither where the layout does not offer the browser', async () => {
+  it('a folder row carries a pointer-only Browse mark that opens that folder and nothing else', async () => {
+    const onOp = withBrowse(true)
+    const mark = screen.getByTestId('dir-browse:notes')
+    // Not a second control in the tree: the menu and the command are the keyboard's way.
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    await fireEvent.click(mark)
+    // The row under it is not clicked: the folder neither folds nor becomes the New-note target.
+    expect(onOp).toHaveBeenCalledExactlyOnceWith({ type: 'browse', path: 'notes' })
+    expect(screen.getByTestId('dir-item:notes')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('has none of the three where the layout does not offer the browser', async () => {
     withBrowse(undefined)
     expect(screen.queryByTestId('tree-browse')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('dir-browse:notes')).not.toBeInTheDocument()
     await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
     expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
     expect(screen.queryByTestId('tree-menu:browse')).not.toBeInTheDocument()

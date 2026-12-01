@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "The tree's way into the folder browser is the four-squares icon: on the tree's header, and on a folder's row while the pointer is over it. In the folder browser, a folder's or a note's card has a star that adds it to the favourites or takes it out.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

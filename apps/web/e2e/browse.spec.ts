@@ -38,7 +38,9 @@ test('the path opens the browser; a folder goes in place, Back returns, a note o
   await expect(paneTabs(page)).toHaveCount(2)
   await expect(paneTabs(page, { selected: true })).toContainText('notes')
   // The tree's order and its stance on a binary: listed, not openable.
-  await expect(page.getByTestId('browse-notes').locator('[data-testid]')).toHaveCount(3)
+  await expect(page.getByTestId('browse-notes').locator('> li')).toHaveCount(3)
+  // Each note has a star for the favourites; the binary has none.
+  await expect(page.getByTestId('browse-notes').locator('[data-testid^="browse-favourite:"]')).toHaveCount(2)
   await expect(page.getByTestId('browse-note:notes/welcome.md')).toHaveText('welcome')
   await expect(page.getByTestId('browse-file:notes/img.png')).toContainText('img.png')
   // With the browser focused the path is the browser's own, its last level current.

@@ -21,15 +21,19 @@
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { untrack } from 'svelte'
   import { browsePref } from '../browse-layout.svelte.js'
+  import { getFavouritesContext, type FavouriteKind } from '../favourites.svelte.js'
   import { folderContents, nearestFolder, type BrowseFile } from '../folder-browse.js'
   import { parentFolder, splitPath } from '../path-names.js'
   import { buildTree } from '../tree-model.js'
   import IconButton from '../ui/IconButton.svelte'
   import { getViewShell, type ViewProps } from '../views.js'
+  import FavouriteStar from './FavouriteStar.svelte'
 
   let { workspace, tab }: ViewProps = $props()
 
   const shell = getViewShell()
+  /** The person's favourites (`navigation-shaping` N3); absent → the cards carry no star. */
+  const favourites = getFavouritesContext()
   const t = $derived($LL.web.browse)
 
   const folder = $derived(tab.viewArg ?? '')
@@ -83,9 +87,24 @@
       ? 'flex h-full w-full min-w-0 items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 text-left'
       : 'flex min-h-ed-row w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left'
   )
+  /** Room for the star at a card's or a row's end, where there is one. */
+  const starRoom = $derived(favourites ? 'pr-9' : '')
   const pressable = 'hover:bg-base-300/60 focus-visible:outline-2 focus-visible:outline-primary'
   const sectionHeading = 'm-0 mb-2 text-xs font-medium text-base-content/70'
 </script>
+
+<!-- A folder's or a note's star (`FavouriteStar`), in the card's corner or at the row's end. -->
+{#snippet star(path: string, kind: FavouriteKind, name: string)}
+  {#if favourites}
+    <FavouriteStar
+      {name}
+      on={favourites.has(path)}
+      testid="browse-favourite:{path}"
+      onToggle={() => favourites.toggle({ path, kind })}
+      class="absolute {grid ? 'top-1.5 right-1.5' : 'top-1/2 right-1 -translate-y-1/2'}"
+    />
+  {/if}
+{/snippet}
 
 <section
   data-testid="folder-browser"
@@ -160,12 +179,12 @@
           <h3 class={sectionHeading}>{t.folders()}</h3>
           <ul data-testid="browse-folders" class={listClass}>
             {#each contents.folders as entry (entry.path)}
-              <li class="min-w-0">
+              <li class="group/card relative min-w-0">
                 <button
                   type="button"
                   data-testid="browse-folder:{entry.path}"
                   onclick={() => go(entry.path)}
-                  class="{entryClass} {pressable}"
+                  class="{entryClass} {starRoom} {pressable}"
                 >
                   <Folder size={16} strokeWidth={1.75} aria-hidden="true" class="shrink-0 text-base-content/70 {grid ? 'mt-0.5' : ''}" />
                   <span class="flex min-w-0 flex-1 {grid ? 'flex-col gap-0.5' : 'items-baseline justify-between gap-3'}">
@@ -173,6 +192,7 @@
                     <span class="shrink-0 text-xs text-base-content/70">{t.note_count({ count: entry.notes })}</span>
                   </span>
                 </button>
+                {@render star(entry.path, 'folder', entry.name)}
               </li>
             {/each}
           </ul>
@@ -183,18 +203,19 @@
           <h3 class={sectionHeading}>{t.notes()}</h3>
           <ul data-testid="browse-notes" class={listClass}>
             {#each contents.files as entry (entry.path)}
-              <li class="min-w-0">
+              <li class="group/card relative min-w-0">
                 {#if entry.kind === 'text'}
                   {@const Icon = /\.base$/i.test(entry.path) ? Table2 : FileText}
                   <button
                     type="button"
                     data-testid="browse-note:{entry.path}"
                     onclick={(e) => open(entry, e)}
-                    class="{entryClass} {pressable}"
+                    class="{entryClass} {starRoom} {pressable}"
                   >
                     <Icon size={16} strokeWidth={1.75} aria-hidden="true" class="shrink-0 text-base-content/70 {grid ? 'mt-0.5' : ''}" />
                     <span class="min-w-0 flex-1 truncate">{entry.name}</span>
                   </button>
+                  {@render star(entry.path, 'note', entry.name)}
                 {:else}
                   <!-- A binary, as the tree shows one: there and named, outside sync, not openable. -->
                   <div data-testid="browse-file:{entry.path}" class="{entryClass} text-base-content/70">
