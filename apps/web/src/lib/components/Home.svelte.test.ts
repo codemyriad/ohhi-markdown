@@ -512,7 +512,7 @@ describe('Home: favourites and tab groups', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(6)
   })
 
-  it('a saved group says its name, how many notes it holds and the first of them, and reopens here', async () => {
+  it('a saved group says its name and how many notes it holds, and reopens here', async () => {
     const user = userEvent.setup()
     const saved: SavedGroup = {
       id: 's1',
@@ -531,7 +531,7 @@ describe('Home: favourites and tab groups', () => {
     const button = screen.getByTestId(`${TESTID}-group:saved:s1`)
     expect(button).toHaveTextContent('Research')
     expect(button).toHaveTextContent(getLL().web.browse.note_count({ count: 4 }))
-    expect(button).toHaveTextContent('list · plan · old …')
+    expect(button).not.toHaveTextContent('list')
     expect(button).not.toHaveTextContent(t.groups.open())
     expect(button).toHaveAttribute('data-open', 'false')
 
@@ -539,7 +539,7 @@ describe('Home: favourites and tab groups', () => {
     expect(openRow).toHaveBeenCalledExactlyOnceWith(row, 'p1')
   })
 
-  it('a group’s row counts and names only the notes that are in the vault', async () => {
+  it('a group’s row counts only the notes that are in the vault, and names none', async () => {
     const saved: SavedGroup = {
       id: 's1',
       name: 'Research',
@@ -551,7 +551,8 @@ describe('Home: favourites and tab groups', () => {
     await show({ rows: [row], saved: [saved] })
     const button = screen.getByTestId(`${TESTID}-group:saved:s1`)
     expect(button).toHaveTextContent(getLL().web.browse.note_count({ count: 2 }))
-    expect(button).toHaveTextContent('list · plan')
+    // Its name and how many: the notes themselves are not listed.
+    expect(button).not.toHaveTextContent('list')
     expect(button).not.toHaveTextContent('deleted')
     // The saved group itself is untouched: a note that comes back is back in it.
     expect(saved.tabs).toHaveLength(3)

@@ -67,7 +67,8 @@ test('a new tab shows Home: the field finds a note and fills the tab, or makes t
   // Nothing is open: the pane's one tab is Home.
   await expect(home(page)).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(1)
-  await expect(paneTabs(page, { selected: true })).toContainText('Home')
+  // The tab is called what the vault is (the sample vault has no name of its own).
+  await expect(paneTabs(page, { selected: true })).toContainText('Vault')
   await expect(part(page, '-folder:notes')).toContainText('2 notes')
   await expect(part(page, '-nothing-kept')).toBeVisible()
   await expect(part(page, '-recent')).toHaveAttribute('aria-expanded', 'false')
@@ -286,7 +287,8 @@ test('the vault’s name in the folder path is Home: it reuses the pane’s Home
   await vault.click()
   await expect(home(page)).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(2)
-  await expect(paneTabs(page, { selected: true })).toContainText('Home')
+  // The tab is called what the vault is (the sample vault has no name of its own).
+  await expect(paneTabs(page, { selected: true })).toContainText('Vault')
   await expect(vault).toHaveAttribute('aria-current', 'page')
   await expectAccessible(page, 'Home in the default layout')
 

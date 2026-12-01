@@ -16,7 +16,7 @@
   import { findPane, type Tab } from '../../panes.js'
   import { targetOf, type ReadoutContext } from '../../readouts.js'
   import type { MenuItemAttrs, MenuSeparatorAttrs } from '../../ui/DropdownMenu.svelte'
-  import { viewDef } from '../../views.js'
+  import { homeTabName, viewDef } from '../../views.js'
   import TabContextMenu from '../TabContextMenu.svelte'
   import TabGroupMenuItems from '../TabGroupMenuItems.svelte'
 
@@ -26,6 +26,7 @@
   /** The strip's own name for a tab — the drag ghost and the menu say the same thing. */
   const nameOf = (tab: Tab): string =>
     tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : ''
+  const homeName = homeTabName(() => $LL.web.tabs.untitled())
   const name = $derived(focused.tab ? nameOf(focused.tab) : '')
   /** A bar at the bottom opens its menu upward, from the title's top edge. */
   const upward = $derived(ctx.side === 'top')
@@ -96,7 +97,7 @@
     tab={menuTab}
     pane={menuPane}
     panes={ctx.panes}
-    name={nameOf(menuTab) || $LL.web.tabs.untitled()}
+    name={nameOf(menuTab) || homeName()}
     at={{ x: menu.x, y: menu.y }}
     {groupItems}
     onClose={closeMenu}

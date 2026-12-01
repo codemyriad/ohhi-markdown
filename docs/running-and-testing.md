@@ -635,7 +635,7 @@ overwritten: an older build shows an empty list and keeps what you add for
 that session only. State and rules:
 `apps/web/src/lib/favourites.svelte.ts`.
 
-**Home.** A tab with no note in it shows Home: a new tab (`Mod+T`), and a pane
+**Home.** A tab with no note in it shows Home, and the strip calls it by the vault's name: a new tab (`Mod+T`), and a pane
 in which nothing is open. Launch does not show it over your tabs — they come
 back as they were. The command `nav.home` (no default key) and the first level
 of the toolbar's folder path (the vault's name) go to the focused pane's Home
@@ -659,8 +659,8 @@ Then your favourites and your tab groups — side by side in a wide pane,
 stacked in a narrow one, by the pane's own width, so a split pane stacks — six
 rows each, then *All N*. A favourite behaves as in the navigator, except that
 a folder opens in the browser. A saved group reopens in the pane; a group
-already open says *Open* and is gone to. A group's row counts and names only
-its notes that are in the vault now; the group itself is never trimmed. Last, *Recent*, folded. The folder
+already open says *Open* and is gone to. A group's row gives its name and counts only
+its notes that are in the vault now, naming none; the group itself is never trimmed. Last, *Recent*, folded. The folder
 row and *Browse all* are drawn only where the layout offers the `browse` view;
 so are the file tree's two doors to it, the *Browse* button in its header (the
 folder New note would create in, else the top of the vault) and *Browse this

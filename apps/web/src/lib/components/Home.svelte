@@ -62,7 +62,7 @@
   import { groupLabel, type GroupShell } from '../group-ui.svelte.js'
   import { segments, within, type Span } from '../highlight.js'
   import { fieldList, fieldQuery, optionKey, type FieldOption, type FieldRow } from '../home-field.js'
-  import { displayName, pickerName } from '../path-names.js'
+  import { pickerName } from '../path-names.js'
   import { buildTree } from '../tree-model.js'
   import { CARD, HEADING } from '../ui/styles.js'
   import { getViewShell, shellClock } from '../views.js'
@@ -121,9 +121,6 @@
   const WIDE_REM = 40
   /** The most tiles a narrow shelf scrolls through; the rest are behind *Browse all*. */
   const SHELF_SCROLL_MAX = 12
-  /** The first notes a group's row names. */
-  const GROUP_NOTES = 3
-
   const shell = getViewShell()
   const clock = shellClock()
   const favourites = getFavouritesContext()
@@ -247,7 +244,7 @@
     if (!groups) return []
     const saved = new Map(panes.savedGroups.map((g) => [g.id, g]))
     /**
-     * Only the notes that are in the vault are counted and named. The saved
+     * Only the notes that are in the vault are counted. The saved
      * group itself is left alone: the file list can be partial while a shared
      * folder is still arriving, and a note that is back tomorrow is back in
      * its group.
@@ -260,7 +257,7 @@
           ? panes.groupPaths(row.groupId)
           : []
       const paths = held.filter((p) => present.has(p))
-      return { row, count: paths.length, first: paths.slice(0, GROUP_NOTES).map(displayName), more: paths.length > GROUP_NOTES }
+      return { row, count: paths.length }
     })
   })
   const shownGroups = $derived(groupsOpen ? groupRows : groupRows.slice(0, LIST_LIMIT))
@@ -457,7 +454,7 @@
                     data-testid="{testid}-group:{entry.row.id}"
                     data-open={entry.row.open ? 'true' : 'false'}
                     onclick={() => groups.openRow(entry.row, paneId)}
-                    class="flex w-full min-w-0 flex-col gap-0.5 rounded px-2 py-[calc((var(--ed-size-row)-1.25rem)/2)] text-left {pressable}"
+                    class="flex w-full min-w-0 rounded px-2 py-[calc((var(--ed-size-row)-1.25rem)/2)] text-left {pressable}"
                   >
                     <span class="flex w-full min-w-0 items-center gap-2">
                       <GroupDot color={entry.row.color} />
@@ -469,11 +466,6 @@
                         </span>
                       {/if}
                     </span>
-                    {#if entry.first.length > 0}
-                      <span class="w-full truncate pl-4 text-xs text-base-content/70">
-                        {entry.first.join(' · ')}{entry.more ? ' …' : ''}
-                      </span>
-                    {/if}
                   </button>
                 </li>
               {/each}

@@ -303,7 +303,7 @@ const panes = {
 const tabs = {
   list: 'Open notes',
   list_n: 'Open notes {index:number} of {total:number}',
-  /** A tab with no note and no view in it: it shows Home (`navigation-shaping` N5). */
+  /** A tab with no note and no view in it shows Home (`navigation-shaping` N5) and is called what the vault is; this is the name where no vault name is known. */
   untitled: 'Home',
   new_tab: 'New tab',
   more: 'Tab groups',
