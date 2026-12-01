@@ -92,8 +92,6 @@ export interface DocPeer {
 /** UI-facing events; every mutation the host must mirror into its view state. */
 /** What a held mass-change batch would do if applied, in files. */
 export interface HeldBatchDetail {
-  /** New files that would be enrolled. */
-  added: number
   /** Known notes whose file changed and would be reconciled. */
   changed: number
   /** Entries that would be removed (a deletion replayed from another device). */

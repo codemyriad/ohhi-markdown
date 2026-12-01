@@ -33,11 +33,10 @@ export interface SessionEvents {
   onReview?: (review: DivergenceReview) => void
   onReviewCleared?: (guid: string) => void
   /**
-   * A watch batch over the mass-change limit is held. `paths` is the whole
-   * batch; `fresh` names the ones in it that are new files (the rest are
-   * known notes that changed).
+   * More known notes changed in one watch batch than the mass-change limit:
+   * `paths` (those notes) are held. New files are never held.
    */
-  onBreaker?: (paths: string[], fresh: string[]) => void
+  onBreaker?: (paths: string[]) => void
   /** Fired after any reconcile that changed disk or CRDT state. */
   onActivity?: (guid: string, action: string) => void
   /**
@@ -123,8 +122,6 @@ export class VaultSession {
   private subscriptions: (() => void)[] = []
   private paused = false
   private queuedPaths = new Set<string>()
-  /** New files held with a tripped breaker: enrolled on confirm, dropped on dismiss. */
-  private queuedNew = new Set<string>()
   /**
    * Watch batches waiting on the enroller's listing, in arrival order. A
    * batch with nothing unknown to the map runs at once and never waits here
@@ -350,18 +347,14 @@ export class VaultSession {
   async confirmPendingBatch(): Promise<void> {
     this.paused = false
     const paths = [...this.queuedPaths]
-    const fresh = [...this.queuedNew]
     this.queuedPaths.clear()
-    this.queuedNew.clear()
-    if (fresh.length > 0) await this.enrolLive(fresh)
     for (const path of paths) await this.reconcilePath(path)
   }
 
-  /** Drop the held batch: the known paths go unreconciled, the new files wait for the next boot scan. */
+  /** Drop the held batch: its notes go unreconciled until the next boot scan. */
   dismissPendingBatch(): void {
     this.paused = false
     this.queuedPaths.clear()
-    this.queuedNew.clear()
   }
 
   /**
@@ -389,13 +382,11 @@ export class VaultSession {
    * it after a restart. Call before `next.start()`.
    */
   handOverHeld(next: VaultSession): void {
-    if (!this.paused && this.queuedPaths.size === 0 && this.queuedNew.size === 0) return
+    if (!this.paused && this.queuedPaths.size === 0) return
     next.paused = next.paused || this.paused
     for (const p of this.queuedPaths) next.queuedPaths.add(p)
-    for (const p of this.queuedNew) next.queuedNew.add(p)
     this.paused = false
     this.queuedPaths.clear()
-    this.queuedNew.clear()
   }
 
   /** Is a watch batch still listing or enrolling? A host restarting the session waits for it. */
@@ -475,16 +466,16 @@ export class VaultSession {
    * unanswered — a note an agent wrote days later never appeared.
    */
   private async handleWatch(known: string[], fresh: string[]): Promise<void> {
-    if (known.length + fresh.length > this.ctx.thresholds.massChangePaths) {
+    // Only known notes count, and only they are held: a new file cannot
+    // overwrite anything, so it is enrolled at once whatever arrives with it
+    // (`outside-changes-shaping` D2).
+    if (known.length > this.ctx.thresholds.massChangePaths) {
       this.paused = true
       for (const p of known) this.queuedPaths.add(p)
-      for (const p of fresh) this.queuedNew.add(p)
-      this.events.onBreaker?.([...known, ...fresh], [...fresh])
-      return
-    }
-    if (this.paused) {
+      this.events.onBreaker?.([...known])
+      known = []
+    } else if (this.paused) {
       known = known.filter((p) => !this.queuedPaths.has(p))
-      fresh = fresh.filter((p) => !this.queuedNew.has(p))
     }
     // A new file is quiesced like a known one before it is enrolled: a writer
     // that is not atomic must not have its first half synced to every peer.

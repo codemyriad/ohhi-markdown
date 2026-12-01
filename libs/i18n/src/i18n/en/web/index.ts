@@ -2183,10 +2183,9 @@ const device_link = {
 const breaker = {
   title: '{count:number} file{{s}} changed at once in {where:string}',
   description:
-    'This looks like a bulk change: a git branch switch, a folder dropped in, an agent’s batch. None of it has been taken in or synced yet.',
+    'This looks like a bulk change to notes you already have, such as a git branch switch. None of it has been taken in or synced yet.',
   /** What applying would do, by kind; only the kinds present are shown. */
   summary: {
-    added: '{count:number} new',
     changed: '{count:number} changed',
     removed: '{count:number} to remove',
   },

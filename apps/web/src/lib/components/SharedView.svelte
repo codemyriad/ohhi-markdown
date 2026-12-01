@@ -80,10 +80,9 @@
 
   const t = $derived($LL.web.shared)
   const ui = $derived(workspace.ui)
-  /** "21 new · 3 changed": only the kinds a held batch has. */
+  /** "22 changed · 3 to remove": only the kinds a held batch has. */
   const heldSummary = (b: HeldBatch): string =>
     [
-      b.added > 0 ? $LL.web.breaker.summary.added({ count: b.added }) : '',
       b.changed > 0 ? $LL.web.breaker.summary.changed({ count: b.changed }) : '',
       b.removed > 0 ? $LL.web.breaker.summary.removed({ count: b.removed }) : '',
     ]

@@ -325,15 +325,64 @@ describe('unshare / unmount clear the room’s credential (A4)', () => {
 })
 
 /**
- * A mount's own boot can trip the mass-change breaker (more than 20 files
- * written into the shared folder while the app was closed — an agent's batch).
- * The batch is held by the MOUNT's session, raised from inside
- * `MountSession.create` before the shim registers it, so Apply must reach that
- * session — not fall through to the root, which holds no batch (a silent
- * no-op that brought the same dialog back on every launch).
+ * A mount whose folder map names `count` notes this device has never read:
+ * each has a file on disk and no agreed copy, so the mount's boot counts all
+ * of them as changed known notes — the shape the mass-change breaker holds.
+ * (New files are never held: `outside-changes-shaping` D2.)
+ */
+async function seedHoldingMount(
+  adapter: MemVaultAdapter,
+  storeDir: MemStoreDir,
+  room: string,
+  path: string,
+  count: number
+): Promise<string[]> {
+  const notes = Array.from({ length: count }, (_, i) => `known/note-${i}.md`)
+  const engine = createYjsEngine()
+  const seed = engine.createDoc(`holding-seed-${room}`)
+  seed.transactMap((m) => {
+    for (const rel of notes) m.set(rel, { guid: crypto.randomUUID(), kind: 'text' })
+  }, 'seed')
+  await scopedStoreDir(storeDir, `${room}/`)
+    .io(docBlobName(FOLDER_DOC_KEY))
+    .writeAtomic(engine.encodeUpdateSince(seed, null))
+  seed.destroy()
+  const full = notes.map((rel) => `${path}/${rel}`)
+  for (const p of full) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+  return full
+}
+
+/**
+ * A mount's own boot can trip the mass-change breaker. The batch is held by
+ * the MOUNT's session, raised from inside `MountSession.create` before the
+ * shim registers it, so Apply must reach that session — not fall through to
+ * the root, which holds no batch (a silent no-op that brought the same dialog
+ * back on every launch).
  */
 describe('a breaker raised by a mount’s boot is applied by that mount', () => {
-  it('enrols every held file on Apply, and the tree shows them', async () => {
+  it('takes in every held note on Apply', async () => {
+    const adapter = new MemVaultAdapter()
+    await adapter.writeAtomic('keep.md', enc.encode('root note\n'))
+    const storeDir = new MemStoreDir()
+    await new MountsFile(storeDir.io('mounts.json')).save([
+      { room: ROOM, path: 'team', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
+    ])
+    const held = await seedHoldingMount(adapter, storeDir, ROOM, 'team', 21)
+
+    const ws = await setupWorkspace({ adapter, storeDir, user: 'T', room: 'root-room' })
+    open = ws
+
+    expect(ws.ui.breaker?.paths.sort()).toEqual([...held].sort())
+    expect(ws.ui.breaker?.changed).toBe(21)
+
+    await ws.confirmBreaker()
+
+    expect(ws.ui.breaker).toBeNull()
+    expect(ws.ui.heldBatches).toEqual([])
+    expect(ws.docForPath(held[0]!)?.getText()).toBe(`${held[0]}\n`)
+  })
+
+  it('new files in a mount are never held: 21 of them are in the tree at launch', async () => {
     const adapter = new MemVaultAdapter()
     await adapter.writeAtomic('keep.md', enc.encode('root note\n'))
     await adapter.writeAtomic('team/plan.md', enc.encode('shared plan\n'))
@@ -341,24 +390,11 @@ describe('a breaker raised by a mount’s boot is applied by that mount', () => 
     await new MountsFile(storeDir.io('mounts.json')).save([
       { room: ROOM, path: 'team', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
     ])
-    const engine = createYjsEngine()
-    const seed = engine.createDoc('breaker-test-seed')
-    seed.transactMap((m) => m.set('plan.md', { guid: PLAN_GUID, kind: 'text' }), 'seed')
-    await scopedStoreDir(storeDir, `${ROOM}/`)
-      .io(docBlobName(FOLDER_DOC_KEY))
-      .writeAtomic(engine.encodeUpdateSince(seed, null))
-    seed.destroy()
-    // 21 notes the mount has never seen: one over the threshold.
     const added = Array.from({ length: 21 }, (_, i) => `team/new/note-${i}.md`)
     for (const p of added) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
 
     const ws = await setupWorkspace({ adapter, storeDir, user: 'T', room: 'root-room' })
     open = ws
-
-    expect(ws.ui.breaker?.paths).toEqual(expect.arrayContaining(added))
-    expect(ws.ui.files.map((r) => r.path)).not.toContain(added[0])
-
-    await ws.confirmBreaker()
 
     expect(ws.ui.breaker).toBeNull()
     const paths = ws.ui.files.map((r) => r.path)
@@ -371,34 +407,23 @@ describe('a breaker raised by a mount’s boot is applied by that mount', () => 
  * Two shared folders can each hold a batch at the same launch (`outside-changes`
  * finding 1). The shell kept one slot for the whole app, so the second folder
  * to ask replaced the first: its dialog was the only one shown, Apply reached
- * it alone, and the first folder's files waited unseen, launch after launch.
+ * it alone, and the first folder's notes waited unseen, launch after launch.
  */
 describe('every room that holds a batch can be answered', () => {
   const CREW = 'crew-room'
-  const CREW_GUID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
-  const teamAdded = Array.from({ length: 21 }, (_, i) => `team/new/note-${i}.md`)
-  const crewAdded = Array.from({ length: 22 }, (_, i) => `crew/new/note-${i}.md`)
+  let teamHeld: string[] = []
+  let crewHeld: string[] = []
 
   async function bootTwoHolding(): Promise<Workspace> {
     const adapter = new MemVaultAdapter()
     await adapter.writeAtomic('keep.md', enc.encode('root note\n'))
-    await adapter.writeAtomic('team/plan.md', enc.encode('shared plan\n'))
-    await adapter.writeAtomic('crew/plan.md', enc.encode('crew plan\n'))
     const storeDir = new MemStoreDir()
     await new MountsFile(storeDir.io('mounts.json')).save([
       { room: ROOM, path: 'team', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
       { room: CREW, path: 'crew', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
     ])
-    const engine = createYjsEngine()
-    for (const [room, guid] of [[ROOM, PLAN_GUID], [CREW, CREW_GUID]] as const) {
-      const seed = engine.createDoc(`two-holding-seed-${room}`)
-      seed.transactMap((m) => m.set('plan.md', { guid, kind: 'text' }), 'seed')
-      await scopedStoreDir(storeDir, `${room}/`)
-        .io(docBlobName(FOLDER_DOC_KEY))
-        .writeAtomic(engine.encodeUpdateSince(seed, null))
-      seed.destroy()
-    }
-    for (const p of [...teamAdded, ...crewAdded]) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+    teamHeld = await seedHoldingMount(adapter, storeDir, ROOM, 'team', 21)
+    crewHeld = await seedHoldingMount(adapter, storeDir, CREW, 'crew', 22)
     const ws = await setupWorkspace({ adapter, storeDir, user: 'T', room: 'root-room' })
     open = ws
     return ws
@@ -406,10 +431,9 @@ describe('every room that holds a batch can be answered', () => {
 
   it('lists both, each with its own folder and count', async () => {
     const ws = await bootTwoHolding()
-    // `changed: 1` is the seeded `plan.md`: known to the room, never read from this disk.
-    expect(ws.ui.heldBatches.map((b) => [b.path, b.added, b.changed, b.removed]).sort()).toEqual([
-      ['crew', 22, 1, 0],
-      ['team', 21, 1, 0],
+    expect(ws.ui.heldBatches.map((b) => [b.path, b.changed, b.removed]).sort()).toEqual([
+      ['crew', 22, 0],
+      ['team', 21, 0],
     ])
     expect(ws.ui.breaker).not.toBeNull()
   })
@@ -424,8 +448,8 @@ describe('every room that holds a batch can be answered', () => {
     expect(asked.sort()).toEqual(['crew', 'team'])
     expect(ws.ui.breaker).toBeNull()
     expect(ws.ui.heldBatches).toEqual([])
-    const paths = ws.ui.files.map((r) => r.path)
-    for (const p of [...teamAdded, ...crewAdded]) expect(paths).toContain(p)
+    expect(ws.docForPath(teamHeld[3]!)?.getText()).toBe(`${teamHeld[3]}\n`)
+    expect(ws.docForPath(crewHeld[3]!)?.getText()).toBe(`${crewHeld[3]}\n`)
   })
 
   it('"Not now" moves on to the next folder and keeps the first one held and reachable', async () => {
@@ -446,8 +470,7 @@ describe('every room that holds a batch can be answered', () => {
     // The one set aside is not raised again by the other's Apply.
     expect(ws.ui.breaker).toBeNull()
     await ws.confirmBreaker(second.room)
-    const paths = ws.ui.files.map((r) => r.path)
-    for (const p of [...teamAdded, ...crewAdded]) expect(paths).toContain(p)
+    expect(ws.ui.heldBatches).toEqual([])
   })
 })
 

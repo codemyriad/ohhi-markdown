@@ -2815,9 +2815,8 @@ export class MountSession {
           await this.enrolNew(paths)
         },
         // The app's own create, attachment and import writes reach the
-        // watcher before their map entry: no listing for those. Nor for a
-        // file of a held or dismissed boot batch, which waits for its dialog.
-        ignores: (path) => this.appWrites.has(path) || this.bootHeld(path),
+        // watcher before their map entry: no listing for those.
+        ignores: (path) => this.appWrites.has(path),
       },
       events: {
         onReview: (review) => {
@@ -2877,10 +2876,7 @@ export class MountSession {
           }
           this.events.onPathsRenamed?.(moves)
         },
-        onBreaker: (paths, fresh) => {
-          const isNew = new Set(fresh)
-          this.holdBatch('watch', { added: fresh, changed: paths.filter((p) => !isNew.has(p)) })
-        },
+        onBreaker: (paths) => this.holdBatch('watch', { changed: paths }),
         onError: (err) => this.pushError(err),
       },
     })
@@ -2898,27 +2894,25 @@ export class MountSession {
   private pendingGhostBatch: (() => Promise<void>) | null = null
   /** What is held, every joined batch included, by what applying would do. */
   private readonly heldPaths = {
-    added: new Set<string>(),
     changed: new Set<string>(),
     removed: new Set<string>(),
   }
 
   private heldCount(): number {
-    return this.heldPaths.added.size + this.heldPaths.changed.size + this.heldPaths.removed.size
+    return this.heldPaths.changed.size + this.heldPaths.removed.size
   }
 
   private clearHeldPaths(): void {
-    this.heldPaths.added.clear()
     this.heldPaths.changed.clear()
     this.heldPaths.removed.clear()
   }
 
   private holdBatch(
     kind: 'watch' | 'boot' | 'ghost',
-    batch: { added?: readonly string[]; changed?: readonly string[]; removed?: readonly string[] },
+    batch: { changed?: readonly string[]; removed?: readonly string[] },
     apply?: () => Promise<void>
   ): void {
-    const paths = [...(batch.added ?? []), ...(batch.changed ?? []), ...(batch.removed ?? [])]
+    const paths = [...(batch.changed ?? []), ...(batch.removed ?? [])]
     if (kind === 'ghost') {
       const before = this.pendingGhostBatch
       const next = apply ?? null
@@ -2940,7 +2934,6 @@ export class MountSession {
     })
     if (this.events.onBreaker) {
       this.heldKinds.add(kind)
-      for (const p of batch.added ?? []) this.heldPaths.added.add(p)
       for (const p of batch.changed ?? []) this.heldPaths.changed.add(p)
       for (const p of batch.removed ?? []) this.heldPaths.removed.add(p)
       // A known note waiting here differs from its file until the confirm:
@@ -2953,9 +2946,8 @@ export class MountSession {
       // held joins it (one confirm covers every kind), and the host is told
       // the whole held list again so what it shows is what is held.
       this.events.onBreaker(
-        [...this.heldPaths.added, ...this.heldPaths.changed, ...this.heldPaths.removed],
+        [...this.heldPaths.changed, ...this.heldPaths.removed],
         {
-          added: this.heldPaths.added.size,
           changed: this.heldPaths.changed.size,
           removed: this.heldPaths.removed.size,
         }
@@ -3350,8 +3342,9 @@ export class MountSession {
   /**
    * Membership delta scan + reconcile pass (spike S8 Q3 step 3): files that
    * appeared on disk while closed enroll additively; every known doc runs the
-   * reconciler's four-way classification. A batch larger than massChangePaths
-   * is HELD (git-branch-switch shape) behind onBreaker.
+   * reconciler's four-way classification. More changed known notes than
+   * massChangePaths are HELD (git-branch-switch shape) behind onBreaker; new
+   * files never are (`outside-changes-shaping` D2).
    */
   private async bootScan(): Promise<void> {
     const knownPaths = new Set<string>()
@@ -3384,31 +3377,26 @@ export class MountSession {
       if (diskHash !== lca.contentHash) changed.push(path)
     }
 
+    // Only known notes whose file changed count toward the breaker, and only
+    // they are held. A new file cannot overwrite anything: it is enrolled at
+    // once, however many arrive together (`outside-changes-shaping` D2).
     const threshold = this.cfg.thresholds?.massChangePaths ?? DEFAULT_THRESHOLDS.massChangePaths
-    const touched = [...additions.map((s) => s.path), ...changed]
-    const held = touched.length > threshold
+    const held = changed.length > threshold
 
-    // Directory delta (M3): mkdirs and dir map-adds never count toward the
-    // breaker. But a HELD batch's new folders are part of the batch: enrolled
-    // now, they would sync to every peer empty, and a dismissed batch would
-    // leave them behind. So while a batch is held, a folder that holds (or
-    // sits under one that holds) a held addition waits for the confirm; a new
-    // folder with no held file in it enrols at once, as before.
-    this.heldDirs = held ? this.dirsOf(additions.map((s) => s.path)) : null
+    // Directory delta (M3): mkdirs and dir map-adds never count either.
     await this.syncDirs()
 
+    for (const path of additions.map((s) => s.path)) await this.enrollOne(path)
+    if (additions.length > 0) await this.restartSession()
+
     if (held) {
-      this.pendingBootBatch = { additions: additions.map((s) => s.path), changed }
-      this.pendingBootAdditions = new Set(this.pendingBootBatch.additions)
-      this.holdBatch('boot', { added: this.pendingBootBatch.additions, changed })
+      this.pendingBootBatch = { changed }
+      this.holdBatch('boot', { changed })
       // Unchanged docs still reconcile below (doc-ahead-of-LCA is our own
       // durable state, not an external change — safe while the batch is held).
       await this.reconcileKnown(new Set(changed))
       return
     }
-
-    for (const path of additions.map((s) => s.path)) await this.enrollOne(path)
-    if (additions.length > 0) await this.restartSession()
     await this.reconcileKnown()
   }
 
@@ -3426,7 +3414,6 @@ export class MountSession {
       const mountRoots = this.mountRoots()
       const onDisk = new Set(await this.adapter.listDirs())
       for (const dir of onDisk) {
-        if (this.dirHeld(dir, mapPaths)) continue
         if (!mapPaths.has(dir) && !this.underMount(dir, mountRoots)) {
           this.folderDoc.transactMap(
             (m) => m.set(dir, { guid: crypto.randomUUID(), kind: 'dir' }),
@@ -3464,68 +3451,18 @@ export class MountSession {
    */
   private readonly appWrites = new Set<string>()
 
-  /** Held boot batch, if the mass-change breaker tripped during bootScan. */
-  private pendingBootBatch: { additions: string[]; changed: string[] } | null = null
-  /** The held boot batch's additions, for the live-enrol check. */
-  private pendingBootAdditions: ReadonlySet<string> = new Set()
-  /**
-   * Additions of a boot batch dismissed this session ("Not now"): they wait
-   * for the next launch's scan, so live enrolment leaves them alone too.
-   */
-  private readonly bootDismissed = new Set<string>()
+  /** Known notes whose file changed while closed, held by the breaker at bootScan. */
+  private pendingBootBatch: { changed: string[] } | null = null
 
-  /** Does `path` belong to a held boot batch, or to one dismissed this session? */
-  private bootHeld(path: string): boolean {
-    return this.pendingBootAdditions.has(path) || this.bootDismissed.has(path)
-  }
-
-  /**
-   * The new folders of a held (or dismissed) boot batch: `syncDirs` leaves
-   * them out of the map until the batch is confirmed. Kept after a dismiss —
-   * the batch's files wait for the next boot scan, and so do their folders.
-   */
-  private heldDirs: Set<string> | null = null
-
-  /** Every ancestor folder of the given file paths. */
-  private dirsOf(paths: string[]): Set<string> {
-    const dirs = new Set<string>()
-    for (const p of paths) {
-      for (let i = p.indexOf('/'); i !== -1; i = p.indexOf('/', i + 1)) dirs.add(p.slice(0, i))
-    }
-    return dirs
-  }
-
-  /**
-   * Whether `dir` waits for a held boot batch: it, or a folder above it,
-   * holds a held addition — unless something enrolled since lives under it
-   * (a note the person made there through the app), which needs its folder.
-   */
-  private dirHeld(dir: string, mapPaths: Set<string>): boolean {
-    const held = this.heldDirs
-    if (!held || held.size === 0) return false
-    let covered = held.has(dir)
-    for (let i = dir.indexOf('/'); !covered && i !== -1; i = dir.indexOf('/', i + 1)) {
-      covered = held.has(dir.slice(0, i))
-    }
-    if (!covered) return false
-    const prefix = `${dir}/`
-    for (const p of mapPaths) if (p.startsWith(prefix)) return false
-    return true
-  }
-
-  /** Process a held boot batch: enroll additions, reconcile changed files. */
+  /** Process a held boot batch: reconcile its changed files. */
   async confirmBootBatch(): Promise<void> {
     const batch = this.pendingBootBatch
     if (!batch) return
     this.pendingBootBatch = null
-    this.pendingBootAdditions = new Set()
     // Re-derive the boundaries: a mount entry can have arrived while the batch
-    // sat waiting for a human, and a held batch must not enrol or reconcile
-    // into a subtree whose authority has since moved (N1).
+    // sat waiting for a human, and a held batch must not reconcile into a
+    // subtree whose authority has since moved (N1).
     const mountRoots = this.mountRoots()
-    this.heldDirs = null
-    const enrolled = await this.enrolNew(batch.additions, { batch: true })
-    if (enrolled.length > 0) await this.restartSession()
     for (const path of batch.changed) {
       if (this.underMount(path, mountRoots)) continue
       const guid = this.guidFor(path)
@@ -3559,7 +3496,6 @@ export class MountSession {
         (p) =>
           !live.has(p) &&
           !this.appWrites.has(p) &&
-          !this.bootHeld(p) &&
           !isScratchName(p) &&
           !this.outOfReach(p, mountRoots) &&
           (asked.has(p) || under.some((d) => p.startsWith(d)))
@@ -3567,33 +3503,21 @@ export class MountSession {
   }
 
   /**
-   * Enrol on-disk files that are not in the map — a confirmed boot batch, or
-   * files that appeared while running (`LiveEnroller.enrol`). Their folders
-   * first, so no file lands in a folder the map does not know; a path the map
-   * gained meanwhile, or one under a mount boundary that arrived meanwhile,
-   * is skipped (a held batch can sit for a long time). Returns what enrolled.
-   * The caller makes the VaultSession track them.
+   * Enrol on-disk files that are not in the map: files that appeared while
+   * running (`LiveEnroller.enrol`). Their folders first, so no file lands in
+   * a folder the map does not know; a path the map gained meanwhile, or one
+   * under a mount boundary that arrived meanwhile, is skipped. Returns what
+   * enrolled.
    */
-  private async enrolNew(paths: readonly string[], opts: { batch?: boolean } = {}): Promise<string[]> {
+  private async enrolNew(paths: readonly string[]): Promise<string[]> {
     if (this.stopped) return []
     const mountRoots = this.mountRoots()
     const map = this.folderDoc.getMap()
     const todo = paths.filter((p) => {
       const e = map.get(p)
-      return (
-        (!e || e.deleted) &&
-        !this.outOfReach(p, mountRoots) &&
-        !this.appWrites.has(p) &&
-        // A held or dismissed boot batch's file waits for its own confirm (or
-        // the next launch); only that confirm enrols it.
-        (opts.batch === true || !this.bootHeld(p))
-      )
+      return (!e || e.deleted) && !this.outOfReach(p, mountRoots) && !this.appWrites.has(p)
     })
     if (todo.length === 0) return []
-    // These files' own folders are no longer a held batch's to keep out —
-    // none of them is a held file, so no held batch's folder is released
-    // on a live enrol's account unless something new really lives in it.
-    if (this.heldDirs) for (const d of this.dirsOf(todo)) this.heldDirs.delete(d)
     await this.syncDirs()
     const enrolled: string[] = []
     for (const path of todo) {
@@ -3613,14 +3537,9 @@ export class MountSession {
     return enrolled
   }
 
-  /**
-   * Drop a held boot batch: nothing is enrolled or reconciled, and its new
-   * files stay out until the next launch's scan, live enrolment included.
-   */
+  /** Drop a held boot batch: nothing is reconciled until the next launch's scan. */
   dismissBootBatch(): void {
-    for (const p of this.pendingBootBatch?.additions ?? []) this.bootDismissed.add(p)
     this.pendingBootBatch = null
-    this.pendingBootAdditions = new Set()
   }
 
   /** Enroll one on-disk file that is not in the folder map (boot delta scan). */

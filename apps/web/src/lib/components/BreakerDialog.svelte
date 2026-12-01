@@ -20,7 +20,6 @@
   const shown = $derived(batch.paths.slice(0, SHOWN))
   const summary = $derived(
     [
-      batch.added > 0 ? t.summary.added({ count: batch.added }) : '',
       batch.changed > 0 ? t.summary.changed({ count: batch.changed }) : '',
       batch.removed > 0 ? t.summary.removed({ count: batch.removed }) : '',
     ]

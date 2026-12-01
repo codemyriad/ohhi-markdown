@@ -1505,21 +1505,23 @@ describe('nested mounts — the guards that keep the root out of a mount (M4)', 
     }
   })
 
-  it('a held boot batch re-derives the boundaries before it enrols (M4)', async () => {
+  it('a held boot batch re-derives the boundaries before it reconciles (M4)', async () => {
     // The batch waits for a human, and a mount entry can arrive while it does.
-    // Enrolling then would mint root-room guids for files a mount now owns.
-    const base = await seedAdapter({ 'keep.md': 'root note\n' })
+    // Reconciling then would ingest, in the root room, files a mount now owns.
+    const base = await seedAdapter({
+      'keep.md': 'root note\n',
+      'extra/a.md': 'a\n',
+      'extra/b.md': 'b\n',
+      'extra/c.md': 'c\n',
+    })
     const dir = new MemStoreDir()
     const first = await bootVault(base, dir, 'root-room', { rootRelay: TEAM_TOKEN })
     first.dispose()
     await settleTicks()
 
-    for (const [path, text] of Object.entries({
-      'extra/a.md': 'a\n',
-      'extra/b.md': 'b\n',
-      'extra/c.md': 'c\n',
-    })) {
-      await base.writeAtomic(path, enc.encode(text))
+    // While closed: the three known notes change on disk.
+    for (const p of ['extra/a.md', 'extra/b.md', 'extra/c.md']) {
+      await base.writeAtomic(p, enc.encode(`${p} changed\n`))
     }
 
     let held: string[] = []
