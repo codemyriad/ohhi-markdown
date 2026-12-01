@@ -5,8 +5,9 @@
  * note that moved under the agent is refused, not merged (R1).
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { hashBytes } from '@ohhi/vault'
+import { hashBytes, readReceipt, RECEIPTS_DIR } from '@ohhi/vault'
 import { runOp } from '../src/ops/index.js'
+import { RECEIPT_WRITER } from '../src/write-file.js'
 import { harness, raceTheWrite, type Harness } from './harness.js'
 
 let h: Harness
@@ -240,5 +241,53 @@ describe('append', () => {
     const out = await runOp(backend, 'append', { path: 'Inbox/Fresh.md', text: 'first line' })
     expect(out.line).toBe(1)
     expect(await text('Inbox/Fresh.md')).toBe('first line\n')
+  })
+})
+
+/**
+ * Write receipts (`outside-changes-shaping` D1): before a write, the tool
+ * leaves `.ohhi/receipts/<path>.<hash>.json`, so a running app that sees the
+ * file change can tell this tool wrote exactly those bytes.
+ */
+describe('a write leaves a receipt for the bytes it wrote', () => {
+  it('for a new note and for a replaced one, naming the path and the hash', async () => {
+    const { backend } = await open()
+    const made = await runOp(backend, 'write', { path: 'Inbox/New.md', text: 'fresh\n' })
+    const replaced = await runOp(backend, 'write', { path: 'TODO/Writing.md', text: 'rewritten\n' })
+    for (const [path, hash] of [['Inbox/New.md', made.hash], ['TODO/Writing.md', replaced.hash]] as const) {
+      const receipt = await readReceipt(backend.adapter, path, hash)
+      expect(receipt).toMatchObject({ v: 1, path, hash, writer: RECEIPT_WRITER })
+      expect(hash).toBe(hashBytes((await backend.adapter.read(path))!))
+    }
+  })
+
+  it('for patch and append too', async () => {
+    const { backend } = await open()
+    const patched = await runOp(backend, 'patch', { path: 'TODO/Writing.md', old: 'Short.', new: 'Long.' })
+    expect(await readReceipt(backend.adapter, 'TODO/Writing.md', patched.hash)).not.toBeNull()
+    const appended = await runOp(backend, 'append', { path: 'TODO/Writing.md', text: 'a line' })
+    expect(await readReceipt(backend.adapter, 'TODO/Writing.md', appended.hash)).not.toBeNull()
+  })
+
+  it('leaves none on a dry run', async () => {
+    const { backend } = await open()
+    const out = await runOp(backend, 'write', { path: 'TODO/Writing.md', text: 'nope\n', dryRun: true })
+    expect(await readReceipt(backend.adapter, 'TODO/Writing.md', out.hash)).toBeNull()
+    expect(await backend.adapter.listAppDir?.(RECEIPTS_DIR)).toEqual([])
+  })
+
+  it('does not vouch for bytes someone else wrote afterwards', async () => {
+    const { backend } = await open()
+    await runOp(backend, 'write', { path: 'TODO/Writing.md', text: 'the tool wrote this\n' })
+    const theirs = new TextEncoder().encode('a person saved this\n')
+    await backend.adapter.writeAtomic('TODO/Writing.md', theirs)
+    expect(await readReceipt(backend.adapter, 'TODO/Writing.md', hashBytes(theirs))).toBeNull()
+  })
+
+  it('keeps receipts out of what the tool lists and searches', async () => {
+    const { backend } = await open()
+    await runOp(backend, 'write', { path: 'Inbox/New.md', text: 'fresh\n' })
+    const out = await runOp(backend, 'ls', { path: '' , recursive: true } as never)
+    expect(JSON.stringify(out)).not.toContain('receipts')
   })
 })

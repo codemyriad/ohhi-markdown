@@ -2,6 +2,16 @@ export * from './types.js'
 export { computeMergeHunks, tryCleanMerge, type MergeHunk } from './diff3.js'
 export { decodeFile, renderFile, type DecodedText } from './eol.js'
 export { hashBytes, hashText } from './hash.js'
+export {
+  pruneReceipts,
+  readReceipt,
+  RECEIPT_MAX_AGE_MS,
+  RECEIPT_PRUNE_ABOVE,
+  receiptPath,
+  RECEIPTS_DIR,
+  writeReceipt,
+  type WriteReceipt,
+} from './receipts.js'
 export { MemVaultAdapter } from './mem-adapter.js'
 export { AppDirListeners } from './app-dir.js'
 export { ignoringAdapter, scopedAdapter } from './adapter-wrappers.js'

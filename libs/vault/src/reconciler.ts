@@ -48,6 +48,14 @@ export interface ReconcileContext {
   recentFlushes: Map<string, string[]>
   /** Paths currently owned by an open editor (materialization deferred). */
   openPaths: Set<string>
+  /**
+   * Did a known tool write exactly these bytes to this path (a write receipt,
+   * `outside-changes-shaping` D1)? Asked for every outside change about to be
+   * taken in. A recognised write is not reviewed for being a large rewrite:
+   * that review exists for another editor's stale buffer, and the tool's
+   * previous bytes are in its journal either way.
+   */
+  trusted?: (path: string, diskHash: string) => Promise<boolean>
 }
 
 export async function reconcileFile(
@@ -112,7 +120,10 @@ async function classify(
     const diffs = dmp.diff_main(lca.baseText, decoded.text)
     dmp.diff_cleanupSemantic(diffs)
     const distance = dmp.diff_levenshtein(diffs)
+    // Asked for every ingest, large or small: the host names the writer.
+    const trusted = ctx.trusted ? await ctx.trusted(lca.path, diskHash) : false
     if (
+      !trusted &&
       lca.baseText.length >= thresholds.ratioMinBaseLength &&
       distance / lca.baseText.length > thresholds.maxIngestRatio
     ) {

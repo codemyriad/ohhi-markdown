@@ -13,12 +13,14 @@ import { useMemStorage } from './storage.fixture.js'
 import {
   docBlobName,
   FOLDER_DOC_KEY,
+  hashBytes,
   hashText,
   JsonFileLcaStore,
   MemStoreDir,
   MemVaultAdapter,
   MountsFile,
   scopedStoreDir,
+  writeReceipt,
 } from '@ohhi/vault'
 import { createYjsEngine } from '@ohhi/sync'
 import {
@@ -561,6 +563,59 @@ describe('a file written into a mount’s folder while running shows up in the t
 
     expect(ws.ui.files.filter((r) => r.path === 'team/from-agent.md')).toHaveLength(1)
     expect(ws.docForPath('team/from-agent.md')?.getText()).toBe('written by an agent\n')
+  })
+})
+
+/**
+ * Write receipts are the vault's (`.ohhi/receipts`, keyed by vault path), and
+ * a mount asks about its own notes with its path under its folder
+ * (`outside-changes-shaping` D1). A tool's large rewrite of a note in a
+ * shared folder is taken in; the same rewrite with no receipt is reviewed.
+ */
+describe('a known tool’s rewrite of a note in a mount is not reviewed', () => {
+  const BODY = `# plan\n\n${'A line of the original note.\n'.repeat(12)}`
+  const REWRITE = `# plan\n\n${'Entirely different words from a tool.\n'.repeat(12)}`
+
+  async function bootWithPlan(): Promise<{ ws: Workspace; adapter: MemVaultAdapter }> {
+    const adapter = new MemVaultAdapter()
+    await adapter.writeAtomic('keep.md', enc.encode('root note\n'))
+    await adapter.writeAtomic('team/plan.md', enc.encode(BODY))
+    const storeDir = new MemStoreDir()
+    await new MountsFile(storeDir.io('mounts.json')).save([
+      { room: ROOM, path: 'team', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
+    ])
+    const engine = createYjsEngine()
+    const seed = engine.createDoc('receipt-seed')
+    seed.transactMap((m) => m.set('plan.md', { guid: PLAN_GUID, kind: 'text' }), 'seed')
+    await scopedStoreDir(storeDir, `${ROOM}/`)
+      .io(docBlobName(FOLDER_DOC_KEY))
+      .writeAtomic(engine.encodeUpdateSince(seed, null))
+    seed.destroy()
+    const ws = await setupWorkspace({ adapter, storeDir, user: 'T', room: 'root-room' })
+    open = ws
+    expect(ws.docForPath('team/plan.md')?.getText()).toBe(BODY)
+    return { ws, adapter }
+  }
+  const waitFor = async (ok: () => boolean): Promise<void> => {
+    for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 5))
+  }
+
+  it('with a receipt at the vault path: taken in, no review', async () => {
+    const { ws, adapter } = await bootWithPlan()
+    const bytes = enc.encode(REWRITE)
+    await writeReceipt(adapter, { v: 1, path: 'team/plan.md', hash: hashBytes(bytes), at: 1, writer: 'ohhi' })
+    adapter.externalWrite('team/plan.md', bytes)
+    await waitFor(() => ws.docForPath('team/plan.md')?.getText() === REWRITE)
+    expect(ws.docForPath('team/plan.md')?.getText()).toBe(REWRITE)
+    expect(ws.ui.reviews).toEqual([])
+  })
+
+  it('with no receipt: reviewed, and nothing is taken in', async () => {
+    const { ws, adapter } = await bootWithPlan()
+    adapter.externalWrite('team/plan.md', enc.encode(REWRITE))
+    await waitFor(() => ws.ui.reviews.length > 0)
+    expect(ws.ui.reviews.map((r) => r.reason)).toEqual(['ratio-threshold'])
+    expect(ws.docForPath('team/plan.md')?.getText()).toBe(BODY)
   })
 })
 

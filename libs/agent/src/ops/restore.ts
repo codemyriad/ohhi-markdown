@@ -4,7 +4,7 @@ import type { z } from 'zod'
 import { OP_SCHEMAS, OpError, RestoreOut, schemaName } from '../contract.js'
 import type { OpDef } from '../op.js'
 import { normalizeVaultPath } from '../paths.js'
-import { recordPreImage, writeSwapping } from '../write-file.js'
+import { leaveReceipt, recordPreImage, writeSwapping } from '../write-file.js'
 
 type Entry = NonNullable<z.infer<typeof RestoreOut>['entries']>[number]
 type Source = Entry['source']
@@ -72,6 +72,7 @@ export const restore: OpDef<'restore'> = {
       // a compare-and-swap against what we just journaled: a restore that
       // overwrote somebody's concurrent save would put THEIR bytes in no
       // journal at all (S11 F1, the same window the reconciler closes).
+      await leaveReceipt(backend, path, hashBytes(entry.bytes))
       await writeSwapping(backend, path, entry.bytes, current ? hashBytes(current) : '')
     }
     return {
