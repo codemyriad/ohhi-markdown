@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/editor-lang",
+      "comment": "Enter at the end of bold, italic, code, strikethrough or highlight text ends the line after the closing marks instead of splitting them; Enter in an empty pair of marks removes it; Enter on an empty nested list item moves it out a level, and on an empty top-level item ends the list; Enter on an empty quote line leaves the quote. Tab and Shift+Tab on numbered list items renumber the list.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/editor-lang"
+}

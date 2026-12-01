@@ -293,10 +293,17 @@ bullet list `Mod+Shift+8`, numbered list `Mod+Shift+7`. Inline code
 rule, indent and outdent are unbound by default — inline code because
 `Mod+E` is editing ↔ Reading and `Mod+Shift+C` is the browser's element
 picker, the headings because `Mod+1`–`9` are the browser's tab keys; bind
-them from a keymap file. In the editor
+them from a keymap file. An inline format key pressed again with the caret
+at the end of the text it formatted (bold, then type, then bold) steps out of
+the formatting rather than removing it; anywhere else in the span, or over a
+selection, it toggles the formatting off. In the editor
 itself, `Mod+L` toggles a task, Tab / Shift+Tab indent a list item (and insert
-a tab in a paragraph), and in a table Tab / Shift+Tab move between cells and
-Enter moves down a row.
+a tab in a paragraph) and renumber a numbered list to match, and in a table
+Tab / Shift+Tab move between cells and Enter moves down a row. Enter
+continues a list or a quote; on an empty nested item it moves the item out a
+level, on an empty top-level item it ends the list, on an empty quote line it leaves the quote, and at the end of bold,
+italic, code, strikethrough or highlight text it ends the line after the
+closing marks.
 
 Two kinds of palette row cannot be bound, because their ids come and go: one
 `group.open:<id>` per saved tab group and one `template:<name>` per template.

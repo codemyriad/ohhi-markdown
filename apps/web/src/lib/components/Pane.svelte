@@ -52,7 +52,7 @@
   import { getViewShell, shellClock, viewDef, viewShellContext } from '../views.js'
   import { isDesktop } from '../platform.js'
   import InlineTitle from './InlineTitle.svelte'
-  import { takeNaming } from '../note-naming.js'
+  import { takeArrival } from '../note-naming.js'
   import PropertiesForm from './PropertiesForm.svelte'
   import StatusBar from './StatusBar.svelte'
   import SyncPill from './SyncPill.svelte'
@@ -553,7 +553,12 @@
         // with this handle: the title effect below can run while `handle` is
         // still the previous note's view (a tab navigated in place), and a
         // request taken there would be spent on the wrong view.
-        if (resume?.path && takeNaming(resume.path, pasteClock.now())) namingFor = next
+        const arrival = resume?.path ? takeArrival(resume.path, pasteClock.now()) : null
+        if (arrival === 'title') namingFor = next
+        // A note made with its name (Home's field): the caret goes into its
+        // text. After the flush that takes down what made it — the field
+        // that had the focus — and only while this view is still the pane's.
+        else if (arrival === 'text') void tick().then(() => untrack(() => handle) === next && next.view.focus())
         return
       }
       if (handle) panes.setResume(tabId, handle.capture())

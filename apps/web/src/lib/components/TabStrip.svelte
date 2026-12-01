@@ -206,23 +206,32 @@
 
   let listEl = $state<HTMLElement>()
   let runEl = $state<HTMLElement>()
+  /** The `+`'s box, in the run or docked: one at a time, the same box in both. */
+  let plusEl = $state<HTMLElement>()
 
   /**
    * The `+` docks at the strip's end once the tabs overflow (`newTabDocks`):
-   * measured whenever the run's room or its content changes size — a tab
-   * opened or closed, the pane resized. No polling.
+   * measured whenever the run's room, its content or the `+` changes size —
+   * a tab opened or closed, the pane resized, the `+` moved. No polling.
+   * The tabs' width is the run's less the `+` when the `+` is in it, so the
+   * rule reads the same quantities wherever the `+` is.
    */
   let docked = $state(false)
   $effect(() => {
     const list = listEl
     const run = runEl
-    if (!list || !run) return
+    const plus = plusEl
+    if (!list || !run || !plus) return
     const measure = (): void => {
-      docked = newTabDocks({ content: run.getBoundingClientRect().width, room: list.clientWidth })
+      const button = plus.getBoundingClientRect().width
+      const content = run.getBoundingClientRect().width
+      const tabs = run.contains(plus) ? content - button : content
+      docked = newTabDocks({ tabs, button, room: list.clientWidth })
     }
     const observer = new ResizeObserver(measure)
     observer.observe(list)
     observer.observe(run)
+    observer.observe(plus)
     measure()
     return () => observer.disconnect()
   })
@@ -461,7 +470,7 @@
            the tablists, never in one — a tablist owns only tabs — and no
            `data-slot-*`: the drag hit test skips it. -->
       {#if !docked}
-        <div class="flex shrink-0 items-center px-1">{@render newTab()}</div>
+        <div bind:this={plusEl} class="flex shrink-0 items-center px-1">{@render newTab()}</div>
       {/if}
     </div>
   </div>
@@ -481,10 +490,9 @@
       />
       </span>
     {/if}
-    <!-- Docked, the `+` takes from the run's room at least what it added to
-         the run's content (its box and the same `px-1`): `newTabDocks` then
-         never flips back at the boundary, whatever the control's size. -->
-    {#if docked}<div class="flex shrink-0 items-center px-1">{@render newTab()}</div>{/if}
+    <!-- Docked, the `+` keeps the same box (and `px-1`) it had in the run,
+         so `newTabDocks` reads one `button` width wherever it is. -->
+    {#if docked}<div bind:this={plusEl} class="flex shrink-0 items-center px-1">{@render newTab()}</div>{/if}
     {#if current?.path}
       {@const tabId = current.id}
       {@const CurrentIcon = MENU_ICON[currentMode]}

@@ -661,8 +661,8 @@ const tree_op = {
   folder_name: 'Folder name',
   destination: 'Destination',
   delete_folder_body:
-    'Everything inside is removed for you and for everyone sharing it. Pre-images are journaled and files can be restored.',
-  delete_file_body: 'Removed for you and for everyone sharing it. The pre-image is journaled.',
+    'This deletes everything inside, for you and anyone you share it with. A copy of each file stays on this device.',
+  delete_file_body: 'This deletes it for you and anyone you share it with. A copy of the last version stays on this device.',
   /** Refusals a rename shows (the dialog and the inline title share them, P3). */
   invalid_name: '“{name:string}” can’t be used as a name: leave out \\ / : * ? " < > | and don’t start with a dot',
   name_taken: '“{name:string}” already exists in this folder',
@@ -834,7 +834,7 @@ const commands = {
 const history = {
   no_note: 'Open a note to see its history.',
   empty: 'No earlier versions yet — Oh Hi markdown saves one every time it writes this file.',
-  loading: 'Reading the journal…',
+  loading: 'Reading earlier versions…',
   list_label: 'Earlier versions of {name:string}',
   restore: 'Restore',
   restore_this: 'Restore the version from {time:string}',
@@ -842,7 +842,7 @@ const history = {
   kilobytes: '{size:string} kB',
   confirm: {
     title: 'Restore {name:string} to its {time:string} version?',
-    body: 'The note goes back to that version everywhere it is open, and for anyone you share it with. What is in it now is journaled first, so you can come back here and undo this.',
+    body: 'The note goes back to that version everywhere it is open, and for anyone you share it with. What is in it now is saved first, so you can come back here and undo this.',
     confirm: 'Restore',
   },
 }
@@ -1876,7 +1876,7 @@ const settings = {
       collections: 'List the vault’s collections and query a collection’s rows, the way its saved views see them',
       links: 'Follow links and backlinks, and list links whose note does not exist yet',
       changes: 'See what changed since a time',
-      write: 'Write, patch and append, each write journaled first and made atomically',
+      write: 'Write, patch and append, the previous version saved first and each write made whole or not at all',
       move: 'Move and rename, send to the trash instead of deleting, and restore an earlier version',
       skills: 'List the vault’s skills in .agents/skills/ and read one',
     },
@@ -2337,7 +2337,7 @@ const review = {
   title: 'Divergence review — {path:string}',
   description: 'reason: {reason:string}. Nothing is written to disk until you resolve.',
   vanished:
-    'This file was deleted on disk outside Oh Hi markdown, but its synced content still exists. Restore it, or confirm the deletion — confirming removes it for everyone sharing this folder (a recovery copy is journaled).',
+    'This file was deleted on disk outside Oh Hi markdown, but its synced content still exists. Restore it, or confirm the deletion — confirming removes it for everyone sharing this folder (a copy stays on this device).',
   confirm_removal: 'Confirm removal',
   restore: 'Restore file',
   mine: 'mine (editor)',

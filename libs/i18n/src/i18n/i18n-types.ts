@@ -1729,11 +1729,11 @@ export type NamespaceWebTranslation = {
 		 */
 		destination: string
 		/**
-		 * E​v​e​r​y​t​h​i​n​g​ ​i​n​s​i​d​e​ ​i​s​ ​r​e​m​o​v​e​d​ ​f​o​r​ ​y​o​u​ ​a​n​d​ ​f​o​r​ ​e​v​e​r​y​o​n​e​ ​s​h​a​r​i​n​g​ ​i​t​.​ ​P​r​e​-​i​m​a​g​e​s​ ​a​r​e​ ​j​o​u​r​n​a​l​e​d​ ​a​n​d​ ​f​i​l​e​s​ ​c​a​n​ ​b​e​ ​r​e​s​t​o​r​e​d​.
+		 * T​h​i​s​ ​d​e​l​e​t​e​s​ ​e​v​e​r​y​t​h​i​n​g​ ​i​n​s​i​d​e​,​ ​f​o​r​ ​y​o​u​ ​a​n​d​ ​a​n​y​o​n​e​ ​y​o​u​ ​s​h​a​r​e​ ​i​t​ ​w​i​t​h​.​ ​A​ ​c​o​p​y​ ​o​f​ ​e​a​c​h​ ​f​i​l​e​ ​s​t​a​y​s​ ​o​n​ ​t​h​i​s​ ​d​e​v​i​c​e​.
 		 */
 		delete_folder_body: string
 		/**
-		 * R​e​m​o​v​e​d​ ​f​o​r​ ​y​o​u​ ​a​n​d​ ​f​o​r​ ​e​v​e​r​y​o​n​e​ ​s​h​a​r​i​n​g​ ​i​t​.​ ​T​h​e​ ​p​r​e​-​i​m​a​g​e​ ​i​s​ ​j​o​u​r​n​a​l​e​d​.
+		 * T​h​i​s​ ​d​e​l​e​t​e​s​ ​i​t​ ​f​o​r​ ​y​o​u​ ​a​n​d​ ​a​n​y​o​n​e​ ​y​o​u​ ​s​h​a​r​e​ ​i​t​ ​w​i​t​h​.​ ​A​ ​c​o​p​y​ ​o​f​ ​t​h​e​ ​l​a​s​t​ ​v​e​r​s​i​o​n​ ​s​t​a​y​s​ ​o​n​ ​t​h​i​s​ ​d​e​v​i​c​e​.
 		 */
 		delete_file_body: string
 		/**
@@ -2226,7 +2226,7 @@ export type NamespaceWebTranslation = {
 		 */
 		empty: string
 		/**
-		 * R​e​a​d​i​n​g​ ​t​h​e​ ​j​o​u​r​n​a​l​…
+		 * R​e​a​d​i​n​g​ ​e​a​r​l​i​e​r​ ​v​e​r​s​i​o​n​s​…
 		 */
 		loading: string
 		/**
@@ -2261,7 +2261,7 @@ export type NamespaceWebTranslation = {
 			 */
 			title: RequiredParams<'name' | 'time'>
 			/**
-			 * T​h​e​ ​n​o​t​e​ ​g​o​e​s​ ​b​a​c​k​ ​t​o​ ​t​h​a​t​ ​v​e​r​s​i​o​n​ ​e​v​e​r​y​w​h​e​r​e​ ​i​t​ ​i​s​ ​o​p​e​n​,​ ​a​n​d​ ​f​o​r​ ​a​n​y​o​n​e​ ​y​o​u​ ​s​h​a​r​e​ ​i​t​ ​w​i​t​h​.​ ​W​h​a​t​ ​i​s​ ​i​n​ ​i​t​ ​n​o​w​ ​i​s​ ​j​o​u​r​n​a​l​e​d​ ​f​i​r​s​t​,​ ​s​o​ ​y​o​u​ ​c​a​n​ ​c​o​m​e​ ​b​a​c​k​ ​h​e​r​e​ ​a​n​d​ ​u​n​d​o​ ​t​h​i​s​.
+			 * T​h​e​ ​n​o​t​e​ ​g​o​e​s​ ​b​a​c​k​ ​t​o​ ​t​h​a​t​ ​v​e​r​s​i​o​n​ ​e​v​e​r​y​w​h​e​r​e​ ​i​t​ ​i​s​ ​o​p​e​n​,​ ​a​n​d​ ​f​o​r​ ​a​n​y​o​n​e​ ​y​o​u​ ​s​h​a​r​e​ ​i​t​ ​w​i​t​h​.​ ​W​h​a​t​ ​i​s​ ​i​n​ ​i​t​ ​n​o​w​ ​i​s​ ​s​a​v​e​d​ ​f​i​r​s​t​,​ ​s​o​ ​y​o​u​ ​c​a​n​ ​c​o​m​e​ ​b​a​c​k​ ​h​e​r​e​ ​a​n​d​ ​u​n​d​o​ ​t​h​i​s​.
 			 */
 			body: string
 			/**
@@ -5160,7 +5160,7 @@ export type NamespaceWebTranslation = {
 				 */
 				changes: string
 				/**
-				 * W​r​i​t​e​,​ ​p​a​t​c​h​ ​a​n​d​ ​a​p​p​e​n​d​,​ ​e​a​c​h​ ​w​r​i​t​e​ ​j​o​u​r​n​a​l​e​d​ ​f​i​r​s​t​ ​a​n​d​ ​m​a​d​e​ ​a​t​o​m​i​c​a​l​l​y
+				 * W​r​i​t​e​,​ ​p​a​t​c​h​ ​a​n​d​ ​a​p​p​e​n​d​,​ ​t​h​e​ ​p​r​e​v​i​o​u​s​ ​v​e​r​s​i​o​n​ ​s​a​v​e​d​ ​f​i​r​s​t​ ​a​n​d​ ​e​a​c​h​ ​w​r​i​t​e​ ​m​a​d​e​ ​w​h​o​l​e​ ​o​r​ ​n​o​t​ ​a​t​ ​a​l​l
 				 */
 				write: string
 				/**
@@ -6413,7 +6413,7 @@ export type NamespaceWebTranslation = {
 		 */
 		description: RequiredParams<'reason'>
 		/**
-		 * T​h​i​s​ ​f​i​l​e​ ​w​a​s​ ​d​e​l​e​t​e​d​ ​o​n​ ​d​i​s​k​ ​o​u​t​s​i​d​e​ ​O​h​ ​H​i​ ​m​a​r​k​d​o​w​n​,​ ​b​u​t​ ​i​t​s​ ​s​y​n​c​e​d​ ​c​o​n​t​e​n​t​ ​s​t​i​l​l​ ​e​x​i​s​t​s​.​ ​R​e​s​t​o​r​e​ ​i​t​,​ ​o​r​ ​c​o​n​f​i​r​m​ ​t​h​e​ ​d​e​l​e​t​i​o​n​ ​—​ ​c​o​n​f​i​r​m​i​n​g​ ​r​e​m​o​v​e​s​ ​i​t​ ​f​o​r​ ​e​v​e​r​y​o​n​e​ ​s​h​a​r​i​n​g​ ​t​h​i​s​ ​f​o​l​d​e​r​ ​(​a​ ​r​e​c​o​v​e​r​y​ ​c​o​p​y​ ​i​s​ ​j​o​u​r​n​a​l​e​d​)​.
+		 * T​h​i​s​ ​f​i​l​e​ ​w​a​s​ ​d​e​l​e​t​e​d​ ​o​n​ ​d​i​s​k​ ​o​u​t​s​i​d​e​ ​O​h​ ​H​i​ ​m​a​r​k​d​o​w​n​,​ ​b​u​t​ ​i​t​s​ ​s​y​n​c​e​d​ ​c​o​n​t​e​n​t​ ​s​t​i​l​l​ ​e​x​i​s​t​s​.​ ​R​e​s​t​o​r​e​ ​i​t​,​ ​o​r​ ​c​o​n​f​i​r​m​ ​t​h​e​ ​d​e​l​e​t​i​o​n​ ​—​ ​c​o​n​f​i​r​m​i​n​g​ ​r​e​m​o​v​e​s​ ​i​t​ ​f​o​r​ ​e​v​e​r​y​o​n​e​ ​s​h​a​r​i​n​g​ ​t​h​i​s​ ​f​o​l​d​e​r​ ​(​a​ ​c​o​p​y​ ​s​t​a​y​s​ ​o​n​ ​t​h​i​s​ ​d​e​v​i​c​e​)​.
 		 */
 		vanished: string
 		/**
@@ -11231,11 +11231,11 @@ export type TranslationFunctions = {
 			 */
 			destination: () => LocalizedString
 			/**
-			 * Everything inside is removed for you and for everyone sharing it. Pre-images are journaled and files can be restored.
+			 * This deletes everything inside, for you and anyone you share it with. A copy of each file stays on this device.
 			 */
 			delete_folder_body: () => LocalizedString
 			/**
-			 * Removed for you and for everyone sharing it. The pre-image is journaled.
+			 * This deletes it for you and anyone you share it with. A copy of the last version stays on this device.
 			 */
 			delete_file_body: () => LocalizedString
 			/**
@@ -11715,7 +11715,7 @@ export type TranslationFunctions = {
 			 */
 			empty: () => LocalizedString
 			/**
-			 * Reading the journal…
+			 * Reading earlier versions…
 			 */
 			loading: () => LocalizedString
 			/**
@@ -11744,7 +11744,7 @@ export type TranslationFunctions = {
 				 */
 				title: (arg: { name: string, time: string }) => LocalizedString
 				/**
-				 * The note goes back to that version everywhere it is open, and for anyone you share it with. What is in it now is journaled first, so you can come back here and undo this.
+				 * The note goes back to that version everywhere it is open, and for anyone you share it with. What is in it now is saved first, so you can come back here and undo this.
 				 */
 				body: () => LocalizedString
 				/**
@@ -14469,7 +14469,7 @@ export type TranslationFunctions = {
 					 */
 					changes: () => LocalizedString
 					/**
-					 * Write, patch and append, each write journaled first and made atomically
+					 * Write, patch and append, the previous version saved first and each write made whole or not at all
 					 */
 					write: () => LocalizedString
 					/**
@@ -15653,7 +15653,7 @@ export type TranslationFunctions = {
 			 */
 			description: (arg: { reason: string }) => LocalizedString
 			/**
-			 * This file was deleted on disk outside Oh Hi markdown, but its synced content still exists. Restore it, or confirm the deletion — confirming removes it for everyone sharing this folder (a recovery copy is journaled).
+			 * This file was deleted on disk outside Oh Hi markdown, but its synced content still exists. Restore it, or confirm the deletion — confirming removes it for everyone sharing this folder (a copy stays on this device).
 			 */
 			vanished: () => LocalizedString
 			/**

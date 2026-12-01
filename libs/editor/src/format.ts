@@ -76,7 +76,10 @@ function perRange(
   let changed = false
   const spec = state.changeByRange((range) => {
     const out = fn(range, state, tree)
-    if (!out || out.changes.length === 0) return { range }
+    // No change and the range where it was: this range is left alone. (A
+    // range moved with no change is an answer too: `toggleInline` stepping
+    // out of a span.)
+    if (!out || (out.changes.length === 0 && out.range.eq(range))) return { range }
     changed = true
     return out
   })
@@ -236,6 +239,19 @@ function toggleInline(spec: InlineSpec): Command {
       if (inLiteral(tree, range.from, range.to)) return null
       const segs = segments(state, range)
       if (segs.length === 0) return null
+
+      // A caret at the very end of a span's text, before its closing mark,
+      // steps out of the span and changes nothing. That is where the caret is
+      // after `Mod-b`, typing, and `Mod-b` again: the second press means "done
+      // with bold", and unwrapping there threw away what was just typed as
+      // bold. A caret anywhere else in the span still unwraps it, below.
+      if (range.empty) {
+        const node = enclosing(tree, spec, range.head, range.head)
+        if (node) {
+          const [, open, close, to] = markSpans(node, spec)
+          if (range.head === close && close > open) return { changes: [], range: EditorSelection.cursor(to) }
+        }
+      }
 
       // Collapsed and nowhere near a word: an empty pair, caret inside.
       if (range.empty && segs[0].from === segs[0].to && !enclosing(tree, spec, range.head, range.head)) {

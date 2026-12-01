@@ -23,7 +23,7 @@ import { createYjsEngine, type EngineDoc } from '@ohhi/sync'
 import { SimClock } from '@ohhi/testkit'
 import { Awareness } from 'y-protocols/awareness'
 import { createMembership } from '../collection-membership.svelte.js'
-import { NAMING_WINDOW_MS, requestNaming, takeNaming } from '../note-naming.js'
+import { NAMING_WINDOW_MS, requestNaming, requestText, takeNaming } from '../note-naming.js'
 import { DENSE_CHROME } from '../pane-chrome.js'
 import { newTab, type Pane as PaneNode } from '../panes.js'
 import { fakeViewShell } from '../readouts.fixture.js'
@@ -387,6 +387,17 @@ describe('Pane — naming a note just made', () => {
     await waitFor(() => expect(title().value).toBe('untitled-1'))
     await waitFor(() => expect(title()).toHaveFocus())
     expect(document.querySelectorAll('[data-testid="inline-title-input"]')).toHaveLength(1)
+  })
+
+  it('a note made with its name (Home’s field) takes the caret in its text, not its title', async () => {
+    const v = vault({ 'Reading list.md': '' })
+    requestText('Reading list.md', v.clock.now())
+    mountPane(v, 'Reading list.md', { inlineTitle: true })
+
+    await waitFor(() => expect(document.querySelector('.cm-content')).toHaveFocus())
+    expect(title()).not.toHaveFocus()
+    // Spent, and never a request to name it.
+    expect(takeNaming('Reading list.md', v.clock.now())).toBe(false)
   })
 
   it('does not ask on a later visit: a request nobody took has run out', async () => {

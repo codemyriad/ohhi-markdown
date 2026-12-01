@@ -8,7 +8,7 @@
  * and the only form the vault uses (1,941 tasks, no `[/]` or `[-]` states).
  */
 import { indentUnit, syntaxTree } from '@codemirror/language'
-import { EditorSelection, type EditorState, type Line } from '@codemirror/state'
+import { ChangeSet, EditorSelection, type ChangeSpec, type EditorState, type Line } from '@codemirror/state'
 import { EditorView, type Command } from '@codemirror/view'
 import { previewMode } from '../read-host.js'
 
@@ -220,6 +220,143 @@ export function selectionAfterListEdit(
   return EditorSelection.create(ranges, state.selection.mainIndex)
 }
 
+/** Indent, the number, its delimiter, the spaces after it. */
+const ORDERED = /^([ \t]*)(\d{1,9})([.)])[ \t]+/
+const LIST_LINE = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+/
+
+/** An indent's width in columns: a tab runs to the next tab stop. */
+function columns(indent: string, tabSize: number): number {
+  let n = 0
+  for (const ch of indent) n = ch === '\t' ? n + tabSize - (n % tabSize) : n + 1
+  return n
+}
+
+interface Numbered {
+  /** Where the digits start, as an offset into the line. */
+  at: number
+  digits: string
+  /** No earlier ordered item at this depth in its run: it starts a list. */
+  first: boolean
+  /** The number this item should carry. */
+  want: number
+}
+
+/**
+ * Number the ordered items of a run of lines, depth by depth. `own(i)` says
+ * whether line `i`'s number is to be trusted as written (true) or assigned
+ * (false): a trusted first item keeps its number (a list may start at 5), a
+ * trusted later item keeps its own too, and an assigned one is 1 when it
+ * starts a list and its predecessor's number + 1 otherwise. A bullet at a
+ * depth ends the ordered list at that depth; a deeper line never does.
+ */
+function numberRun(texts: readonly string[], tabSize: number, own: (i: number, first: boolean) => boolean): (Numbered | null)[] {
+  const last = new Map<number, number>()
+  return texts.map((text, i) => {
+    const list = LIST_LINE.exec(text)
+    if (!list) return null
+    const depth = columns(list[1], tabSize)
+    for (const d of [...last.keys()]) if (d > depth) last.delete(d)
+    const m = ORDERED.exec(text)
+    if (!m) {
+      last.delete(depth)
+      return null
+    }
+    const first = !last.has(depth)
+    const written = Number(m[2])
+    const want = own(i, first) ? written : first ? 1 : last.get(depth)! + 1
+    last.set(depth, want)
+    return { at: m[1].length, digits: m[2], first, want }
+  })
+}
+
+/**
+ * The renumbering an indent or outdent of list lines asks for (Tab on
+ * `3. sub` under `2. two` used to leave a nested list that starts at 3).
+ *
+ * The run is the lines around the edit with no blank line between them. The
+ * moved items are always numbered for where they land. The lines that did not
+ * move are renumbered only when the list was numbered in sequence before —
+ * a list written `1. 1. 1.`, or one that skips on purpose, keeps the numbers
+ * its author gave it (golden rule 2: bytes nobody asked to change stay).
+ *
+ * Returns the changes in the coordinates of the document AFTER the indent
+ * edits, so the caller composes them and maps its selection through.
+ */
+function renumberAfter(state: EditorState, edits: readonly { line: Line; delta: number }[], unit: string): ChangeSpec[] {
+  if (!edits.length) return []
+  const { doc, tabSize } = state
+  const byLine = new Map(edits.map((e) => [e.line.number, e]))
+  const blank = (n: number): boolean => doc.line(n).text.trim() === ''
+  let top = Math.min(...byLine.keys())
+  let bottom = Math.max(...byLine.keys())
+  while (top > 1 && !blank(top - 1)) top--
+  while (bottom < doc.lines && !blank(bottom + 1)) bottom++
+
+  const lines: Line[] = []
+  for (let n = top; n <= bottom; n++) lines.push(doc.line(n))
+  const before = lines.map((l) => l.text)
+  const after = lines.map((l) => {
+    const e = byLine.get(l.number)
+    return !e ? l.text : e.delta >= 0 ? unit + l.text : l.text.slice(-e.delta)
+  })
+
+  const was = numberRun(before, tabSize, () => true)
+  // In sequence before: every later item is its predecessor + 1.
+  const prev = new Map<number, number>()
+  let sequential = true
+  numberRun(before, tabSize, (i, first) => {
+    const text = before[i]
+    const depth = columns(LIST_LINE.exec(text)![1], tabSize)
+    const n = Number(ORDERED.exec(text)![2])
+    if (!first && prev.get(depth) !== undefined && n !== prev.get(depth)! + 1) sequential = false
+    prev.set(depth, n)
+    return true
+  })
+
+  const moved = (i: number): boolean => byLine.has(lines[i].number)
+  const now = numberRun(after, tabSize, (i, first) => {
+    if (moved(i)) return false
+    if (!sequential) return true
+    // Untouched, in a sequential list: a list's first item keeps its number
+    // while it is still the same first item; everything else follows on.
+    return first && was[i]?.first === true
+  })
+
+  const changes: ChangeSpec[] = []
+  let shift = 0
+  lines.forEach((line, i) => {
+    const item = now[i]
+    if (item && String(item.want) !== item.digits) {
+      const from = line.from + shift + item.at
+      changes.push({ from, to: from + item.digits.length, insert: String(item.want) })
+    }
+    shift += byLine.get(line.number)?.delta ?? 0
+  })
+  return changes
+}
+
+/**
+ * Dispatch an indent or outdent of list lines together with the renumbering
+ * it asks for, as ONE transaction (one undo step). The selection is the one
+ * `selectionAfterListEdit` sets, carried through the renumbering.
+ */
+function dispatchListEdit(
+  view: EditorView,
+  edits: readonly { line: Line; delta: number }[],
+  changes: ChangeSpec,
+  unit: string,
+  userEvent: string
+): void {
+  const { state } = view
+  const moved = state.changes(changes)
+  const numbers = ChangeSet.of(renumberAfter(state, edits, unit), moved.newLength)
+  view.dispatch({
+    changes: moved.compose(numbers),
+    selection: selectionAfterListEdit(state, edits).map(numbers, 1),
+    userEvent,
+  })
+}
+
 /**
  * Tab on a list line: one indent unit (the editor's `indentUnit` — the vault
  * indents with a tab) at the start of every selected list line, before its
@@ -240,11 +377,13 @@ export const indentListItem: Command = (view) => {
   const unit = state.facet(indentUnit)
   const edits = items.filter((i) => i.canNest).map((i) => ({ line: i.line, delta: unit.length }))
   if (edits.length) {
-    view.dispatch({
-      changes: edits.map((e) => ({ from: e.line.from, insert: unit })),
-      selection: selectionAfterListEdit(state, edits),
-      userEvent: 'input.indent',
-    })
+    dispatchListEdit(
+      view,
+      edits,
+      edits.map((e) => ({ from: e.line.from, insert: unit })),
+      unit,
+      'input.indent'
+    )
   }
   return true
 }
@@ -270,11 +409,13 @@ export const outdentListItem: Command = (view) => {
     if (cut) edits.push({ line: l, delta: -cut })
   }
   if (edits.length) {
-    view.dispatch({
-      changes: edits.map((e) => ({ from: e.line.from, to: e.line.from - e.delta })),
-      selection: selectionAfterListEdit(state, edits),
-      userEvent: 'delete.dedent',
-    })
+    dispatchListEdit(
+      view,
+      edits,
+      edits.map((e) => ({ from: e.line.from, to: e.line.from - e.delta })),
+      unit,
+      'delete.dedent'
+    )
   }
   return true
 }

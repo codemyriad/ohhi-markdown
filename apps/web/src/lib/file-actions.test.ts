@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { MemoryIndex } from '@ohhi/index'
 import { createFileActions, LINK_CONFIRM_THRESHOLD, type FileActions, type FileHost } from './file-actions.svelte.js'
-import { NAMING_WINDOW_MS, takeNaming } from './note-naming.js'
+import { NAMING_WINDOW_MS, takeArrival, takeNaming } from './note-naming.js'
 import {
   actionsWorkspace,
   fakeDoc,
@@ -438,7 +438,7 @@ describe('createNote (navigation-shaping N1)', () => {
     expect(opened).toEqual(['Reading list.md'])
     expect(openedIn).toEqual(['t7'])
     // It has its name: the caret goes to its text, not its title.
-    expect(takeNaming('Reading list.md', NOW)).toBe(false)
+    expect(takeArrival('Reading list.md', NOW)).toBe('text')
     expect(fileOps.dialog).toBeNull()
   })
 

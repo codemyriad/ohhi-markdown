@@ -1,5 +1,6 @@
 /**
- * Typing aids for prose (E2): bracket pairs and wrap-the-selection.
+ * Typing aids for prose (E2): bracket pairs, wrap-the-selection, and Enter
+ * where markdown's own binding is wrong for prose (`enter.ts`).
  *
  * - `closeBrackets()` pairs `(`, `[`, `{` and `` ` `` — and NOT the quotes:
  *   in prose `'` is an apostrophe ("don't") and `"` opens dialogue far more
@@ -15,6 +16,7 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { EditorSelection, EditorState, Prec, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { proseEnterKeymap } from './enter.js'
 import { ancestorNamed } from './tree.js'
 
 /** What `closeBrackets` pairs in a note (and in a fence with no language data). */
@@ -76,5 +78,8 @@ export function proseEditing(): Extension {
     // Backspace still come first, and both decline away from a marker.
     Prec.high(keymap.of(closeBracketsKeymap)),
     wrapInput,
+    // Enter before a closing mark, on an empty nested item, on an empty quote
+    // line (`enter.ts`): above markdown's own Enter, which gets all three wrong.
+    proseEnterKeymap(),
   ]
 }

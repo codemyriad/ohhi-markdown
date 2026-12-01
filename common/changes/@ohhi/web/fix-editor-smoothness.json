@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "The new-tab button can no longer flicker between the tab strip's two ends at certain window widths, and a note made by typing its name on Home opens with the caret in its text.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

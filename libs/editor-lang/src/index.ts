@@ -20,6 +20,7 @@ export { ancestorNamed, PARSE_BUDGET_MS, treeAt } from './tree.js'
 export { fenceLanguageCompletions, fenceLanguages } from './preview/fence-edit.js'
 export type { FenceLanguage } from './preview/fence.js'
 export { PROSE_BRACKETS, proseEditing, WRAP_CHARS, wrapSelection } from './editing.js'
+export { enterFix, proseEnter, type EnterFix } from './enter.js'
 export {
   FALLBACK_CALLOUT_LABELS,
   FALLBACK_CODE_LABELS,

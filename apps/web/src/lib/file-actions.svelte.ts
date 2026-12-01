@@ -27,7 +27,7 @@ import { getLL } from '@ohhi/i18n'
 import { applyLinkEdits, collectMoveRefs, planLinkRewrites, type LinkEdit, type MoveRefSource } from '@ohhi/index'
 import type { EngineDoc } from '@ohhi/sync'
 import type { FileRow } from '@ohhi/workspace'
-import { requestNaming } from './note-naming.js'
+import { requestNaming, requestText } from './note-naming.js'
 import { realClock } from './real-clock.js'
 import type { ShareActions } from './share-actions.svelte.js'
 import type { TreeOp } from './tree-model.js'
@@ -338,7 +338,11 @@ export function createFileActions(host: FileHost): FileActions {
       return
     }
     const created = there ? there.path : await ws.createFile(dir, file)
-    if (created) host.open(created, tabId)
+    if (!created) return
+    // It has its name: the keyboard goes to its text, asked for before it
+    // opens as the title is (the pane takes the request as its editor mounts).
+    requestText(created, host.now?.() ?? realClock.now())
+    host.open(created, tabId)
   }
 
   async function createNote(dir: string, opts: { tabId?: string; name?: string } = {}): Promise<void> {

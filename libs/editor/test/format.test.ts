@@ -140,6 +140,19 @@ describe('inline toggles', () => {
       it('unwraps the node a collapsed caret is in', () => {
         expect(run(cmd, `say ${m}hel‸lo${m} there`)).toBe('say hel‸lo there')
       })
+      it('steps out from the end of the span\'s text, changing nothing', () => {
+        const r = apply(cmd, `say ${m}hello‸${m} there`)
+        expect(r).toEqual({ out: `say ${m}hello${m}‸ there`, ran: true, dispatches: 1 })
+        expect(run(cmd, `${m}hello‸${m}`)).toBe(`${m}hello${m}‸`)
+      })
+      it('toggle on, type, toggle again: the typed text stays formatted', () => {
+        const view = fakeView(makeState('say ‸'))
+        cmd(view)
+        view.dispatch(view.state.replaceSelection('bold'))
+        cmd(view)
+        view.dispatch(view.state.replaceSelection(' plain'))
+        expect(print(view.state)).toBe(`say ${m}bold${m} plain‸`)
+      })
       it('inserts an empty pair with the caret inside when there is no word', () => {
         expect(run(cmd, 'say ‸')).toBe(`say ${m}‸${m}`)
       })
