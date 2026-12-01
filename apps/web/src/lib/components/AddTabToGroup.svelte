@@ -14,7 +14,7 @@
   import { displayName } from '../collection-cells.js'
   import type { GroupShell } from '../group-ui.svelte.js'
   import { findPane } from '../panes.js'
-  import { viewDef } from '../views.js'
+  import { homeTabName, viewDef } from '../views.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import AddToGroupMenu from './AddToGroupMenu.svelte'
 
@@ -29,6 +29,7 @@
   const tab = $derived(pane?.tabs.find((x) => x.id === groups.adding?.tabId) ?? null)
   /** The one answer to "what could this tab join" — the command's guard reads it too. */
   const options = $derived(groups.adding && tab ? groups.joinable(groups.adding.paneId) : [])
+  const homeName = homeTabName(() => $LL.web.tabs.untitled())
   const name = $derived(
     !tab
       ? ''
@@ -36,7 +37,7 @@
         ? displayName(tab.path)
         : tab.view
           ? viewDef(tab.view).title($LL, tab.viewArg)
-          : $LL.web.tabs.untitled()
+          : homeName()
   )
 
   /**

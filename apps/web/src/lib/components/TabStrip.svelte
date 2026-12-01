@@ -29,6 +29,13 @@
    * tabs. Roving focus is unchanged — it walks every `[role=tab]` in the
    * strip, which is what the user sees as one row.
    *
+   * **Sizes are the scale's** (`navigation-shaping` N6): the strip's height,
+   * a tab's label and its close mark read `--ed-size-strip`, `-tab-label` and
+   * `-tab-close`, and the strip narrows `--ed-size-control` for its own
+   * controls so they sit inside its hairline. The gutter beside a group's
+   * shape is `--ed-size-group-gutter` (wider for a finger): it is where a
+   * drop lands outside the group, and the hit test's caller measures it.
+   *
    * The `data-slot-*` attributes are what the drag hit test measures — the
    * strip is the only thing that knows where its items are drawn.
    */
@@ -36,6 +43,7 @@
     ChevronDown,
     CodeXml,
     Eye,
+    House,
     PenLine,
     Pin,
     Plus,
@@ -56,7 +64,7 @@
     type ViewMode,
     VIEW_MODES,
   } from '../panes.js'
-  import { viewDef } from '../views.js'
+  import { homeTabName, viewDef } from '../views.js'
   import { newTabDocks } from '../pane-chrome.js'
   import { presenceFor, type PresenceByPath } from '../presence.js'
   import PresenceStack from './PresenceStack.svelte'
@@ -187,8 +195,10 @@
   })
   const tabDomId = (id: string): string => `${uid}-tab-${id}`
   const panelDomId = (id: string): string => `${uid}-panel-${id}`
+  /** A tab with nothing in it shows Home, and is called what the vault is. */
+  const homeName = homeTabName(() => t.untitled())
   const nameOf = (tab: Tab): string =>
-    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : t.untitled()
+    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : homeName()
   const dragging = $derived(new Set(panes.drag?.payload.tabIds ?? []))
 
   /** Right-clicked tab and where, or null; one menu per strip, not per tab. */
@@ -219,8 +229,21 @@
 
   // Keep the active tab in view after a switch, a reorder or a drop — the
   // strip scrolls horizontally and 21 tabs do not fit (the measured vault).
+  // Keyed on what places the active tab — which tab it is, the order the
+  // tabs stand in, which group each is in and whether that group is folded
+  // (a fold or an unfold, a tab joining or leaving a group all move it) — and
+  // not on the pane object: a press that only focuses the pane hands the
+  // strip a new object with the same arrangement, and scrolling then would
+  // move the strip under the pointer, onto another tab or chip.
+  const arrangement = $derived(
+    [
+      pane.active ?? '',
+      pane.tabs.map((tab) => tab.id).join(' '),
+      pane.groups.map((group) => `${group.id}:${group.collapsed ? 1 : 0}:${group.tabIds.join(',')}`).join(' '),
+    ].join('\n')
+  )
   $effect(() => {
-    pane.active
+    void arrangement
     listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
@@ -331,7 +354,7 @@
         else panes.activate(pane.id, tab.id)
       }}
       onkeydown={(e) => onTabKeydown(e, tab)}
-      class="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary
+      class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-ed-tab-label focus-visible:outline-2 focus-visible:outline-primary
         {item.group ? 'focus-visible:-outline-offset-2' : ''}"
     >
       {#if tab.pinned}
@@ -349,6 +372,9 @@
       {#if tab.view && !tab.path}
         {@const ViewIcon = viewDef(tab.view).icon}
         <ViewIcon size={11} aria-hidden="true" class="shrink-0" />
+      {:else if !tab.path}
+        <!-- Home: marked like every tab that is not a note. -->
+        <House size={11} aria-hidden="true" class="shrink-0" />
       {/if}
       <span class="truncate">{nameOf(tab)}</span>
       {#if tab.path}
@@ -365,10 +391,11 @@
           data-tab-close
           aria-hidden="true"
           data-testid="tab-close:{pane.id}:{tab.id}"
-          class="ml-auto shrink-0 rounded p-0.5 text-base-content/70 hover:bg-base-300 hover:text-base-content
+          class="ml-auto flex size-ed-tab-close shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content
             {selected ? 'visible' : 'invisible group-hover:visible'}"
         >
-          <X size={11} />
+          <!-- The glyph is half its box: 11px in 22, 16px in 32. -->
+          <X size={11} class="size-1/2" />
         </span>
       {/if}
     </button>
@@ -377,7 +404,7 @@
 
 <div
   data-strip
-  class="@container/strip flex h-8 shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg"
+  class="@container/strip flex h-ed-strip shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg [--ed-size-control:var(--ed-size-strip-control)]"
   style={focused && insetMark
     ? 'box-shadow: inset 0 calc(-1 * var(--ed-pane-focus-width)) 0 var(--ed-pane-focus)'
     : undefined}
@@ -399,7 +426,7 @@
             data-group-shape={run.group.id}
             data-drop-target={joining === run.group.id}
             style="--ed-tab-group: var(--ed-group-{run.group.color})"
-            class="group-shape mx-1.5 my-0.5 flex shrink-0 items-stretch overflow-hidden rounded-md border"
+            class="group-shape mx-ed-group-gutter my-0.5 flex shrink-0 items-stretch overflow-hidden rounded-md border"
           >
             <div
               role="presentation"
@@ -454,7 +481,10 @@
       />
       </span>
     {/if}
-    {#if docked}{@render newTab()}{/if}
+    <!-- Docked, the `+` takes from the run's room at least what it added to
+         the run's content (its box and the same `px-1`): `newTabDocks` then
+         never flips back at the boundary, whatever the control's size. -->
+    {#if docked}<div class="flex shrink-0 items-center px-1">{@render newTab()}</div>{/if}
     {#if current?.path}
       {@const tabId = current.id}
       {@const CurrentIcon = MENU_ICON[currentMode]}
@@ -466,9 +496,9 @@
             aria-label={r.mode_menu_current({ mode: r.modes[currentMode]() })}
             data-testid="tab-mode:{pane.id}"
             data-mode={currentMode}
-            class="flex items-center gap-0.5 rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex min-h-ed-control min-w-ed-control items-center justify-center gap-0.5 rounded px-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <CurrentIcon size={14} aria-hidden="true" />
+            <CurrentIcon size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
             <ChevronDown size={10} aria-hidden="true" />
           </button>
         {/snippet}
@@ -497,9 +527,9 @@
           type="button"
           aria-label={t.more()}
           data-testid="tab-more:{pane.id}"
-          class="rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex min-h-ed-control min-w-ed-control items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ChevronDown size={14} aria-hidden="true" />
+          <ChevronDown size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
         </button>
       {/snippet}
       {#snippet children(attrs)}

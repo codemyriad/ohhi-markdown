@@ -46,6 +46,7 @@ export const COMMAND_IDS = [
   'nav.browse-vault',
   // shell-commands.ts
   'nav.browse-folder',
+  'nav.home',
   'app.reload-resources',
   'view.focus',
   'template.insert',

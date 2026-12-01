@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "A new tab now shows Home, and so does a pane with nothing open in it. One field finds a note or, when nothing matches, creates one with the name you typed. Under it: a row of the vault's top folders with the ones you use most first, your favourites and tab groups, and your recent notes, folded. The vault's name in the toolbar's folder path goes to Home, and there is a new Home command. The file tree gains a Browse button and a Browse this folder menu item that open the folder browser. Your tabs still come back as they were when the app starts.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

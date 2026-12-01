@@ -110,11 +110,11 @@ mode menu is **not** a toolbar readout any more: the tab strip's own control
 (`tab-mode:<pane>`) offers Live / Source / Reading; `components/NavigatorDrawer.svelte` (the unpinned navigator: the same
 `Navigator` as a **non-modal floating panel** from the editor area's left
 edge — no scrim, no focus trap, a click in the editor leaves it open, Escape
-closes, a tree row drags onto a pane; the `Navigator`'s own 32 px header row
+closes, a tree row drags onto a pane; the `Navigator`'s own strip-height header row
 carries pin / unpin); the **dock**
 (`components/Dock.svelte`, a floating icon strip at `dock.position` — the
 collapsed form **always**, pinned or not — and `components/DockPanel.svelte`,
-Links and History behind a compact `ui/Tabs` row (`size: 'sm'`, 32 px, 11 px
+Links and History behind a compact `ui/Tabs` row (`size: 'sm'`, the strip's height, 11 px
 labels with `icon`s, pin and collapse in its `end` snippet — **pinned, unpin
 only**, and `Mod+ArrowRight` then focuses its tab; a bottom-right strip
 stacks above the corner count; under the row `DockNoteContext.svelte`,
@@ -141,7 +141,21 @@ the **folder browser** — the `browse` view tab (`components/FolderBrowser.svel
 over the pure `lib/folder-browse.ts`), whose argument is the folder and which
 moves between folders in place on the tab's own Back trail
 (`panes.ts` `navigateViewInTab`); crumbs are cut by `folderLevels`
-(`lib/path-names.ts`), which the header's `Breadcrumb` shares. **Every readout bar renders through one
+(`lib/path-names.ts`), which the header's `Breadcrumb` shares. The path's
+first level, the vault's name, is **Home** (`components/Home.svelte`,
+`navigation-shaping` N5; `ViewShell.home`, the `nav.home` command): what a
+tab with no note and no view in it draws — never a view kind, so launch and
+the layout's `views` do not know it, and never a group's member. One
+find-or-create field — a combobox over quick open's provider, whose list
+(what is created, and when) is the pure `lib/home-field.ts`, decided from
+`ui.files` — a one-row shelf of the top folders ordered by the pure,
+clock-injected `lib/folder-usage.ts` (drawn only where `ViewShell.offersView('browse')`),
+`FavouritesList` with `surface="home"` beside the tab groups (wide from 40rem
+of measured PANE width; headings, never landmarks — two panes can both be on
+Home), Recent folded. `Pane.svelte` keys it on the vault and the tab. Every
+testid hangs off the root's, per pane (`empty-tab:<pane>`, `…-shelf`,
+`…-folder:<path>`). An open is recorded in ONE place, the pane shell's
+`setOpenListener` (Recent, and the usage count when `fresh`). **Every readout bar renders through one
 `components/BarItems.svelte`** — the toolbar's three groups and the per-pane
 `StatusBar`'s `spec.bars.statusbar` alike, so the sync state everywhere *is*
 the `sync` readout (`readouts/Sync.svelte`: the Shared view's glyph stroked
@@ -370,6 +384,19 @@ Storybook is not set up; add it later if needed.
   for anything list-and-filter shaped.
 - **The sync tokens are unlayered on purpose.** Don't "tidy" them into a
   `@layer`: that is what stops an injected user theme from repainting the pill.
+- **Never write a bar, row or control height as a literal** (`h-8`, `p-1`
+  around an icon). The size scale is tokens too (`navigation-shaping` N6,
+  `docs/theming.md` › Sizes): `h-ed-strip`, `h-ed-bar`, `h-ed-row`,
+  `h-ed-status`, `min-h-ed-control`, `size-ed-icon`, `size-ed-tab-close`,
+  `text-ed-tab-label`, and a menu row's padding from `--ed-size-menu-row`.
+  Each has a fine-pointer value and a larger one under `pointer: coarse`, so a
+  literal is a control that stays small under a finger. An icon-only control
+  is an `IconButton` (on the scale by default; `fixed` only for the floating
+  bars). A row that must line up with the tab strip reads `h-ed-strip` and
+  sets `[--ed-size-control:var(--ed-size-strip-control)]` for its controls.
+  Geometry in script reads `sizeTokenPx` (`lib/size-tokens.ts`), never a
+  constant. The pointer (`pointer: coarse`) and the window's width
+  (`small-screen.svelte.ts`) are different questions: sizes follow the first.
 - Adding a token means adding it to `libs/ui/src/styles/tokens/_contract.css`
   with a default. `theme-contract.test.ts` asserts the contract, the sync-colour
   separation, contrast, and that no presence colour sits near the diverged red.

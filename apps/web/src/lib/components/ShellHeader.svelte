@@ -67,7 +67,7 @@
     {#if layout.spec.regions.header === 'toolbar'}
       {#if toolbarHere}{@render toolbar()}{/if}
     {:else if layout.focusKeeps('header')}
-      <div class="flex items-center gap-2 border-b border-base-300 bg-base-100 px-2 py-1">
+      <div class="flex min-h-ed-bar items-center gap-2 border-b border-base-300 bg-base-100 px-2">
         <IconButton
           label={layout.treeOpen ? $LL.web.shell.hide_navigator() : $LL.web.shell.show_navigator()}
           icon={PanelLeft}

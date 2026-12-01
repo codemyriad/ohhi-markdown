@@ -431,6 +431,40 @@ describe('createNote (navigation-shaping N1)', () => {
     expect(takeNaming('untitled-1.md', NOW)).toBe(false)
   })
 
+  it('a name given (Home’s field) makes that note in the tab that asked, and asks nothing', async () => {
+    await fileOps.createNote('', { tabId: 't7', name: ' Reading list ' })
+    harness.flush()
+    expect(ws.calls).toEqual(['createFile(, Reading list.md)'])
+    expect(opened).toEqual(['Reading list.md'])
+    expect(openedIn).toEqual(['t7'])
+    // It has its name: the caret goes to its text, not its title.
+    expect(takeNaming('Reading list.md', NOW)).toBe(false)
+    expect(fileOps.dialog).toBeNull()
+  })
+
+  it('a name given with its .md is not given a second one', async () => {
+    await fileOps.createNote('notes', { name: 'Plan.md' })
+    expect(ws.calls).toEqual(['createFile(notes, Plan.md)'])
+    expect(opened).toEqual(['notes/Plan.md'])
+  })
+
+  it('a name no file may carry is refused where it was asked, and nothing is made', async () => {
+    await fileOps.createNote('', { name: 'a/b' })
+    await fileOps.createNote('', { name: '.hidden' })
+    await fileOps.createNote('', { name: '   ' })
+    expect(ws.calls).toEqual([])
+    expect(opened).toEqual([])
+    expect(flashes.map((f) => f.level)).toEqual(['error', 'error'])
+    expect(flashes[0].text).toContain('a/b')
+  })
+
+  it('a note of that name already there is opened, whatever its case, never made twice', async () => {
+    await fileOps.createNote('notes', { name: 'B' })
+    expect(ws.calls).toEqual([])
+    expect(opened).toEqual(['notes/b.md'])
+    expect(flashes).toEqual([])
+  })
+
   it('a note made from a link already has its name: nothing is asked', async () => {
     await fileOps.createFromLink('Ideas')
     harness.flush()

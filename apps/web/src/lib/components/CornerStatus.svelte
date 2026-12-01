@@ -39,8 +39,14 @@
   let expanded = $state(false)
   // The chip's own context: the same shell state, the counts as bare numbers.
   const chipCtx = $derived(Object.assign(Object.create(ctx) as ReadoutContext, { compact: true }))
+  /**
+   * Off the size scale (`navigation-shaping` N6): the pill looks the same at
+   * every pointer, so it pins the control and its glyph to what they were
+   * before the scale — a 24px box, a 16px glyph — for whatever readout a
+   * layout puts in `bars.status` (an icon readout such as `sync` included).
+   */
   const pill =
-    'pointer-events-auto flex h-7 items-center gap-0 rounded-full border border-base-300 bg-base-100 text-xs text-base-content/70 shadow-sm'
+    'pointer-events-auto flex h-7 items-center gap-0 rounded-full border border-base-300 bg-base-100 text-xs text-base-content/70 shadow-sm [--ed-size-control:24px] [--ed-size-icon:16px] [--ed-control-width:24px]'
 </script>
 
 {#if shown && compact && counts.length > 0}

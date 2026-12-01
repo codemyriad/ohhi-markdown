@@ -57,6 +57,7 @@ function setup(over: Partial<ShellCommandDeps> = {}) {
       readCommands: () => [readCmd],
       formatCommands: () => [formatCmd],
       travel: vi.fn(),
+      home: vi.fn(),
       handleKey: () => state.handled,
     },
     groups: { commands: () => [groupCmd], savedCommands: () => [] },
@@ -105,6 +106,26 @@ function setup(over: Partial<ShellCommandDeps> = {}) {
   const shell = installShellCommands(deps)
   return { shell, registry, state, deps, paneCmd, groupCmd, readCmd, formatCmd }
 }
+
+describe('nav.home (navigation-shaping N5, D5)', () => {
+  it('goes Home in the focused pane, has no default key, and sits with the browse commands', () => {
+    const { registry, deps } = setup()
+    const command = registry.get('nav.home')!
+    expect(command.title).toBe(getLL().web.home.commands.home())
+    expect(command.group).toBe(registry.get('nav.browse-folder')!.group)
+    expect(registry.binding('nav.home')).toBe('')
+    void command.run()
+    expect(deps.panes.home).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('is offered in a layout without the browser, and not with no vault open', () => {
+    const hidden = setup({ layout: { treeOpen: true, railOpen: false, spec: { ...PRESETS.default, views: ['log'] } } })
+    const when = hidden.registry.get('nav.home')!.when
+    expect(!when || when()).toBe(true)
+    const closed = setup({ hasWorkspace: () => false })
+    expect(closed.registry.get('nav.home')!.when!()).toBe(false)
+  })
+})
 
 describe('nav.browse-folder (navigation-shaping N4)', () => {
   const browse = (over: Partial<ShellCommandDeps> = {}) => {

@@ -4,8 +4,9 @@
    * on the list, arrows move between tabs (orientation-aware), the active
    * panel is the only one in the DOM. Melt's tabs builder does the ARIA.
    *
-   * `size: 'sm'` (horizontal only; the dock's panel, Round 3 Q3) is a 32 px
-   * row — the note tab strip's height — of 11 px labels, each beside its
+   * `size: 'sm'` (horizontal only; the dock's panel, Round 3 Q3) is a row of
+   * the note tab strip's height (`--ed-size-strip`, the size scale's:
+   * `navigation-shaping` N6) — of 11 px labels, each beside its
    * icon, with `end` (the row's own controls) at its right end, outside the
    * tablist so the list holds tabs and nothing else.
    *
@@ -39,7 +40,7 @@
     label: string
     testid?: string
     panel: Snippet<[string]>
-    /** `sm`: the compact 32 px row; `segmented`: a segmented control (both horizontal only). */
+    /** `sm`: the compact, strip-height row; `segmented`: a segmented control (both horizontal only). */
     size?: 'md' | 'sm' | 'segmented'
     /** Controls at the compact row's right end (outside the tablist). */
     end?: Snippet
@@ -150,7 +151,7 @@
           : 'flex-col gap-4'}"
   >
     {#if compact}
-      <div class="flex h-8 shrink-0 items-stretch border-b border-base-300" style:padding-right={endInset}>
+      <div class="flex h-ed-strip shrink-0 items-stretch border-b border-base-300 [--ed-size-control:var(--ed-size-strip-control)]" style:padding-right={endInset}>
         {@render tabList()}
         {#if after}
           <div class="flex shrink-0 items-center gap-0.5 px-1">{@render after()}</div>

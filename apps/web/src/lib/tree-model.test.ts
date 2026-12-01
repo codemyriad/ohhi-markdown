@@ -85,6 +85,25 @@ describe('treeMenuItems', () => {
     expect(actions({ kind: 'root' }, plain)).toEqual(['new-file', 'new-folder', 'new-collection', 'add-share'])
   })
 
+  it('offers Browse this folder on a folder where the layout has the browser, and nowhere else (N5)', () => {
+    expect(actions({ kind: 'dir', path: 'notes' }, { ...plain, browse: true })).toEqual([
+      'new-file',
+      'new-folder',
+      'new-collection',
+      'rename',
+      'move',
+      'browse',
+      'share',
+      'add-share',
+      'delete',
+    ])
+    expect(actions({ kind: 'dir', path: 'notes' }, { ...plain, favourite: false, browse: true })).toContain('browse')
+    expect(actions({ kind: 'dir', path: 'notes' }, { ...plain, browse: false })).not.toContain('browse')
+    expect(actions({ kind: 'dir', path: 'notes' }, plain)).not.toContain('browse')
+    expect(actions({ kind: 'text', path: 'a/n.md' }, { ...plain, browse: true })).not.toContain('browse')
+    expect(actions({ kind: 'root' }, { ...plain, browse: true })).not.toContain('browse')
+  })
+
   it('offers a note and a folder to the favourites when the host keeps them, by what they are now (N3)', () => {
     expect(actions({ kind: 'text', path: 'a/n.md' }, { ...plain, favourite: false })).toEqual([
       'rename',

@@ -479,6 +479,107 @@ export type NamespaceWebTranslation = {
 			levels: string
 		}
 	}
+	home: {
+		/**
+		 * H​o​m​e
+		 */
+		title: string
+		commands: {
+			/**
+			 * H​o​m​e
+			 */
+			home: string
+		}
+		field: {
+			/**
+			 * F​i​n​d​ ​a​ ​n​o​t​e​,​ ​o​r​ ​n​a​m​e​ ​a​ ​n​e​w​ ​o​n​e
+			 */
+			label: string
+			/**
+			 * F​i​n​d​ ​a​ ​n​o​t​e​,​ ​o​r​ ​n​a​m​e​ ​a​ ​n​e​w​ ​o​n​e​…
+			 */
+			placeholder: string
+			/**
+			 * R​e​s​u​l​t​s
+			 */
+			results: string
+			/**
+			 * C​r​e​a​t​e​ ​“​{​n​a​m​e​}​”
+			 * @param {string} name
+			 */
+			create: RequiredParams<'name'>
+			/**
+			 * A​ ​n​e​w​ ​n​o​t​e​ ​a​t​ ​t​h​e​ ​t​o​p​ ​o​f​ ​t​h​e​ ​v​a​u​l​t
+			 */
+			create_hint: string
+		}
+		/**
+		 * N​e​w​ ​n​o​t​e
+		 */
+		new_note: string
+		folders: {
+			/**
+			 * F​o​l​d​e​r​s
+			 */
+			heading: string
+			/**
+			 * B​r​o​w​s​e​ ​a​l​l​ ​{​c​o​u​n​t​|​i​n​t​}
+			 * @param {number} count
+			 */
+			browse_all: RequiredParams<'count|int'>
+		}
+		groups: {
+			/**
+			 * T​a​b​ ​g​r​o​u​p​s
+			 */
+			heading: string
+			/**
+			 * O​p​e​n
+			 */
+			open: string
+		}
+		/**
+		 * A​l​l​ ​{​c​o​u​n​t​|​i​n​t​}
+		 * @param {number} count
+		 */
+		all: RequiredParams<'count|int'>
+		/**
+		 * S​h​o​w​ ​f​e​w​e​r
+		 */
+		fewer: string
+		/**
+		 * N​o​t​h​i​n​g​ ​k​e​p​t​ ​a​t​ ​h​a​n​d​ ​y​e​t​.​ ​A​d​d​ ​a​ ​f​a​v​o​u​r​i​t​e​ ​f​r​o​m​ ​a​ ​n​o​t​e​’​s​ ​o​r​ ​a​ ​f​o​l​d​e​r​’​s​ ​m​e​n​u​ ​a​n​d​ ​i​t​ ​s​h​o​w​s​ ​u​p​ ​h​e​r​e​.
+		 */
+		nothing_kept: string
+		/**
+		 * R​e​c​e​n​t
+		 */
+		recent: string
+		/**
+		 * N​o​ ​n​o​t​e​s​ ​o​p​e​n​e​d​ ​h​e​r​e​ ​y​e​t
+		 */
+		recent_empty: string
+		/**
+		 * M​o​r​e
+		 */
+		more: string
+		/**
+		 * C​u​s​t​o​m​i​s​e​ ​t​h​e​ ​a​p​p
+		 */
+		customise: string
+		/**
+		 * L​a​y​o​u​t​s​,​ ​k​e​y​s​ ​a​n​d​ ​t​h​e​m​e​s​ ​a​r​e​ ​f​i​l​e​s
+		 */
+		customise_hint: string
+		/**
+		 * C​o​n​n​e​c​t​ ​a​n​ ​a​g​e​n​t
+		 */
+		agents: string
+		/**
+		 * L​e​t​ ​a​n​ ​a​g​e​n​t​ ​s​e​a​r​c​h​ ​a​n​d​ ​e​d​i​t​ ​t​h​i​s​ ​v​a​u​l​t
+		 */
+		agents_hint: string
+	}
 	status_bar: {
 		/**
 		 * {​c​o​u​n​t​|​i​n​t​}​ ​w​o​r​d​{​{​s​}​}
@@ -679,7 +780,7 @@ export type NamespaceWebTranslation = {
 		 */
 		list_n: RequiredParams<'index' | 'total'>
 		/**
-		 * N​e​w​ ​t​a​b
+		 * H​o​m​e
 		 */
 		untitled: string
 		/**
@@ -720,60 +821,6 @@ export type NamespaceWebTranslation = {
 		 * U​n​p​i​n
 		 */
 		unpin: string
-		picker: {
-			/**
-			 * O​p​e​n​ ​a​ ​n​o​t​e
-			 */
-			lead: string
-			/**
-			 * T​y​p​e​ ​t​o​ ​f​i​l​t​e​r​…
-			 */
-			placeholder: string
-			/**
-			 * N​o​ ​n​o​t​e​ ​m​a​t​c​h​e​s
-			 */
-			empty: string
-			/**
-			 * N​e​w​ ​n​o​t​e
-			 */
-			new_note: string
-			/**
-			 * O​p​e​n​ ​n​o​t​e​…
-			 */
-			open_note: string
-			/**
-			 * R​e​c​e​n​t
-			 */
-			recent: string
-			/**
-			 * N​o​ ​n​o​t​e​s​ ​o​p​e​n​e​d​ ​h​e​r​e​ ​y​e​t
-			 */
-			recent_empty: string
-			/**
-			 * R​e​s​u​l​t​s
-			 */
-			results: string
-			/**
-			 * M​o​r​e
-			 */
-			more: string
-			/**
-			 * C​u​s​t​o​m​i​s​e​ ​t​h​e​ ​a​p​p
-			 */
-			customise: string
-			/**
-			 * L​a​y​o​u​t​s​,​ ​k​e​y​s​ ​a​n​d​ ​t​h​e​m​e​s​ ​a​r​e​ ​f​i​l​e​s
-			 */
-			customise_hint: string
-			/**
-			 * C​o​n​n​e​c​t​ ​a​n​ ​a​g​e​n​t
-			 */
-			agents: string
-			/**
-			 * L​e​t​ ​a​n​ ​a​g​e​n​t​ ​s​e​a​r​c​h​ ​a​n​d​ ​e​d​i​t​ ​t​h​i​s​ ​v​a​u​l​t
-			 */
-			agents_hint: string
-		}
 		commands: {
 			/**
 			 * N​e​w​ ​t​a​b
@@ -1419,6 +1466,15 @@ export type NamespaceWebTranslation = {
 		 */
 		collapse_all: string
 		/**
+		 * B​r​o​w​s​e​ ​t​h​e​ ​v​a​u​l​t
+		 */
+		browse: string
+		/**
+		 * B​r​o​w​s​e​ ​{​d​i​r​}
+		 * @param {string} dir
+		 */
+		browse_in: RequiredParams<'dir'>
+		/**
 		 * F​i​l​t​e​r​:
 		 */
 		filter_label: string
@@ -1529,6 +1585,10 @@ export type NamespaceWebTranslation = {
 			 * H​i​s​t​o​r​y​…
 			 */
 			history: string
+			/**
+			 * B​r​o​w​s​e​ ​t​h​i​s​ ​f​o​l​d​e​r
+			 */
+			browse: string
 		}
 		reason: {
 			/**
@@ -9941,6 +10001,104 @@ export type TranslationFunctions = {
 				levels: () => LocalizedString
 			}
 		}
+		home: {
+			/**
+			 * Home
+			 */
+			title: () => LocalizedString
+			commands: {
+				/**
+				 * Home
+				 */
+				home: () => LocalizedString
+			}
+			field: {
+				/**
+				 * Find a note, or name a new one
+				 */
+				label: () => LocalizedString
+				/**
+				 * Find a note, or name a new one…
+				 */
+				placeholder: () => LocalizedString
+				/**
+				 * Results
+				 */
+				results: () => LocalizedString
+				/**
+				 * Create “{name}”
+				 */
+				create: (arg: { name: string }) => LocalizedString
+				/**
+				 * A new note at the top of the vault
+				 */
+				create_hint: () => LocalizedString
+			}
+			/**
+			 * New note
+			 */
+			new_note: () => LocalizedString
+			folders: {
+				/**
+				 * Folders
+				 */
+				heading: () => LocalizedString
+				/**
+				 * Browse all {count|int}
+				 */
+				browse_all: (arg: { count: number }) => LocalizedString
+			}
+			groups: {
+				/**
+				 * Tab groups
+				 */
+				heading: () => LocalizedString
+				/**
+				 * Open
+				 */
+				open: () => LocalizedString
+			}
+			/**
+			 * All {count|int}
+			 */
+			all: (arg: { count: number }) => LocalizedString
+			/**
+			 * Show fewer
+			 */
+			fewer: () => LocalizedString
+			/**
+			 * Nothing kept at hand yet. Add a favourite from a note’s or a folder’s menu and it shows up here.
+			 */
+			nothing_kept: () => LocalizedString
+			/**
+			 * Recent
+			 */
+			recent: () => LocalizedString
+			/**
+			 * No notes opened here yet
+			 */
+			recent_empty: () => LocalizedString
+			/**
+			 * More
+			 */
+			more: () => LocalizedString
+			/**
+			 * Customise the app
+			 */
+			customise: () => LocalizedString
+			/**
+			 * Layouts, keys and themes are files
+			 */
+			customise_hint: () => LocalizedString
+			/**
+			 * Connect an agent
+			 */
+			agents: () => LocalizedString
+			/**
+			 * Let an agent search and edit this vault
+			 */
+			agents_hint: () => LocalizedString
+		}
 		status_bar: {
 			/**
 			 * {count|int} word{{s}}
@@ -10125,7 +10283,7 @@ export type TranslationFunctions = {
 			 */
 			list_n: (arg: { index: number, total: number }) => LocalizedString
 			/**
-			 * New tab
+			 * Home
 			 */
 			untitled: () => LocalizedString
 			/**
@@ -10164,60 +10322,6 @@ export type TranslationFunctions = {
 			 * Unpin
 			 */
 			unpin: () => LocalizedString
-			picker: {
-				/**
-				 * Open a note
-				 */
-				lead: () => LocalizedString
-				/**
-				 * Type to filter…
-				 */
-				placeholder: () => LocalizedString
-				/**
-				 * No note matches
-				 */
-				empty: () => LocalizedString
-				/**
-				 * New note
-				 */
-				new_note: () => LocalizedString
-				/**
-				 * Open note…
-				 */
-				open_note: () => LocalizedString
-				/**
-				 * Recent
-				 */
-				recent: () => LocalizedString
-				/**
-				 * No notes opened here yet
-				 */
-				recent_empty: () => LocalizedString
-				/**
-				 * Results
-				 */
-				results: () => LocalizedString
-				/**
-				 * More
-				 */
-				more: () => LocalizedString
-				/**
-				 * Customise the app
-				 */
-				customise: () => LocalizedString
-				/**
-				 * Layouts, keys and themes are files
-				 */
-				customise_hint: () => LocalizedString
-				/**
-				 * Connect an agent
-				 */
-				agents: () => LocalizedString
-				/**
-				 * Let an agent search and edit this vault
-				 */
-				agents_hint: () => LocalizedString
-			}
 			commands: {
 				/**
 				 * New tab
@@ -10839,6 +10943,14 @@ export type TranslationFunctions = {
 			 */
 			collapse_all: () => LocalizedString
 			/**
+			 * Browse the vault
+			 */
+			browse: () => LocalizedString
+			/**
+			 * Browse {dir}
+			 */
+			browse_in: (arg: { dir: string }) => LocalizedString
+			/**
 			 * Filter:
 			 */
 			filter_label: () => LocalizedString
@@ -10947,6 +11059,10 @@ export type TranslationFunctions = {
 				 * History…
 				 */
 				history: () => LocalizedString
+				/**
+				 * Browse this folder
+				 */
+				browse: () => LocalizedString
 			}
 			reason: {
 				/**

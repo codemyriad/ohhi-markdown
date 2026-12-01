@@ -84,7 +84,7 @@
     onManage(group.id)
   }}
   style="--ed-chip: var(--ed-group-{group.color})"
-  class="group-chip flex shrink-0 touch-none items-center gap-1.5 px-2 text-xs font-medium text-base-content select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
+  class="group-chip flex shrink-0 touch-none items-center gap-1.5 px-2 text-ed-tab-label font-medium text-base-content select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
     {lifted ? 'opacity-35' : ''}"
 >
   <GroupDot color={group.color} />

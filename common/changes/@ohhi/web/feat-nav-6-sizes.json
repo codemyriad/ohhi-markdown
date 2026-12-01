@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/web",
+      "comment": "Tabs, the toolbar, icon buttons, tree rows and menus are a little larger with a mouse and properly finger-sized on a touch screen: one size scale, which grows when the device's main pointer is a finger. The floating format bar and the word count look as they did.",
+      "type": "minor"
+    }
+  ],
+  "packageName": "@ohhi/web"
+}

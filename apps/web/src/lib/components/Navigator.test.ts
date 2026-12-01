@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { createFavourites, type Favourites } from '../favourites.svelte.js'
 import type { Navigation } from '../navigation.svelte.js'
+import { fakeViewShell } from '../readouts.fixture.js'
+import { viewShellContext, type ViewShell } from '../views.js'
 import { devicePersonalStore } from '../personal-store.js'
 import type { ShellLayout } from '../shell-layout.svelte.js'
 import { dropStorage, MemStorage, useMemStorage } from '../storage.fixture.js'
@@ -26,7 +28,7 @@ afterEach(() => {
   dropStorage()
 })
 
-async function setup(withFavourites = true) {
+async function setup(withFavourites = true, shell?: ViewShell) {
   const storage = new MemStorage()
   let favourites: Favourites | undefined
   if (withFavourites) {
@@ -68,17 +70,20 @@ async function setup(withFavourites = true) {
   const onOp = vi.fn()
   const onOpen = vi.fn()
   render(Navigator, {
-    workspace,
-    nav,
-    layout: layout as unknown as ShellLayout,
-    vaults: [],
-    vaultName: 'Vault',
-    onOpen,
-    onOp,
-    onSwitch: vi.fn(),
-    onManage: vi.fn(),
-    onSettings: vi.fn(),
-    favourites,
+    props: {
+      workspace,
+      nav,
+      layout: layout as unknown as ShellLayout,
+      vaults: [],
+      vaultName: 'Vault',
+      onOpen,
+      onOp,
+      onSwitch: vi.fn(),
+      onManage: vi.fn(),
+      onSettings: vi.fn(),
+      favourites,
+    },
+    ...(shell ? { context: viewShellContext(shell) } : {}),
   })
   return { favourites, flash, layout, onOp, onOpen }
 }
@@ -154,5 +159,33 @@ describe('the navigator and the favourites', () => {
     expect(flash).toHaveBeenCalledExactlyOnceWith({ level: 'info', text: t.removed({ name: 'welcome' }) })
     await waitFor(() => expect(screen.getByTestId('dir-item:notes')).toHaveFocus())
     expect(screen.queryByTestId('favourites')).not.toBeInTheDocument()
+  })
+})
+
+describe('the navigator and the folder browser (navigation-shaping N5)', () => {
+  it('the tree’s Browse button and a folder’s menu open the browser, never a file operation', async () => {
+    const shell = fakeViewShell()
+    const { onOp } = await setup(true, shell)
+    const tree = getLL().web.tree
+
+    // Nothing is the New-note target yet: the button means the top of the vault.
+    await fireEvent.click(screen.getByRole('button', { name: tree.browse() }))
+    expect(shell.browse).toHaveBeenLastCalledWith('')
+
+    await treeMenu('dir-item:notes', 'browse')
+    expect(shell.browse).toHaveBeenLastCalledWith('notes')
+    expect(onOp).not.toHaveBeenCalled()
+  })
+
+  it('has neither door in a layout that does not offer the browser, or with no shell to open it', async () => {
+    await setup(true, fakeViewShell(0, { offersView: () => false }))
+    expect(screen.queryByTestId('tree-browse')).not.toBeInTheDocument()
+    await fireEvent.contextMenu(screen.getByTestId('dir-item:notes'), { clientX: 10, clientY: 10 })
+    expect(screen.getByTestId('tree-menu:rename')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-menu:browse')).not.toBeInTheDocument()
+
+    cleanup()
+    await setup()
+    expect(screen.queryByTestId('tree-browse')).not.toBeInTheDocument()
   })
 })

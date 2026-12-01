@@ -39,7 +39,7 @@ import type { PaneShell } from './workspace-panes.svelte.js'
 export interface ShellCommandDeps {
   registry: CommandRegistry
   openPalette(mode: PaletteMode): void
-  panes: Pick<PaneShell, 'commands' | 'readCommands' | 'formatCommands' | 'travel' | 'handleKey'> &
+  panes: Pick<PaneShell, 'commands' | 'readCommands' | 'formatCommands' | 'travel' | 'handleKey' | 'home'> &
     Partial<Pick<PaneShell, 'tableCommands'>>
   groups: Pick<GroupShell, 'commands' | 'savedCommands'>
   daily: Pick<DailyShell, 'openToday' | 'step' | 'steps'>
@@ -243,6 +243,19 @@ export function installShellCommands(deps: ShellCommandDeps): ShellCommands {
         const folder = browseTarget()
         if (folder !== null) deps.openView('browse', folder)
       },
+    })
+  }
+  // Home (navigation-shaping N5, D5): the focused pane's Home tab brought
+  // forward, or a new one — what the folder path's first level runs too.
+  // Unbound, like the two browse commands beside it.
+  {
+    const t = getLL().web
+    registry.register({
+      id: 'nav.home',
+      title: t.home.commands.home(),
+      group: t.commands.groups.navigate(),
+      when: () => hasVault(),
+      run: () => panes.home(),
     })
   }
   // Focus mode (quiet-shell F7, Decision 6): a window state, never saved.

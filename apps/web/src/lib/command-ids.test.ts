@@ -31,6 +31,7 @@ function shellRegistry(mac = false): CommandRegistry {
       formatCommands: () => formatCommands(noop),
       tableCommands: () => tableCommands(noop),
       travel: vi.fn(),
+      home: vi.fn(),
       handleKey: () => false,
     },
     groups: { commands: () => groupCommands(noop), savedCommands: () => [] },
