@@ -38,6 +38,7 @@
   import { shareableDirs } from '../tree-model.js'
   import { CARD, HEADING, OUTLINE_BUTTON } from '../ui/styles.js'
   import { getViewShell, type ViewProps, type ViewShell } from '../views.js'
+  import type { HeldBatch } from '../workspace.svelte.js'
   import type { LogTime } from '../log-view.js'
   import PresenceStack from './PresenceStack.svelte'
   import ShareFolderPicker from './ShareFolderPicker.svelte'
@@ -79,6 +80,15 @@
 
   const t = $derived($LL.web.shared)
   const ui = $derived(workspace.ui)
+  /** "21 new · 3 changed": only the kinds a held batch has. */
+  const heldSummary = (b: HeldBatch): string =>
+    [
+      b.added > 0 ? $LL.web.breaker.summary.added({ count: b.added }) : '',
+      b.changed > 0 ? $LL.web.breaker.summary.changed({ count: b.changed }) : '',
+      b.removed > 0 ? $LL.web.breaker.summary.removed({ count: b.removed }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   // ---- the relay's token lists (links per carved room; device links on the root) ----
   let tokensByRoom = $state<Record<string, RelayTokenInput[]>>({})
@@ -211,6 +221,32 @@
         >
       {/if}
     </header>
+
+    {#if ui.heldBatches.length > 0}
+      <!-- Held mass-change batches: a room that is waiting on the person says
+           so here for as long as it is true, whether or not anything is shared. -->
+      <div data-testid="shared-waiting" class="{CARD} grid content-start gap-2 p-3">
+        <h3 class="m-0 flex items-center gap-2 {HEADING}">
+          {t.waiting.title()}<span class="ml-auto tracking-normal normal-case">{ui.heldBatches.length}</span>
+        </h3>
+        <p class="m-0 text-xs text-base-content/80">{t.waiting.blurb()}</p>
+        <ul class="grid gap-1">
+          {#each ui.heldBatches as held (held.room)}
+            <li data-testid="shared-waiting-row:{held.path}" class="flex min-w-0 flex-wrap items-center gap-2 py-0.5">
+              <span class="min-w-0 truncate font-medium">{held.path || t.waiting.this_vault()}</span>
+              <span class="text-xs text-base-content/80">{heldSummary(held)}</span>
+              <button
+                type="button"
+                data-testid="shared-waiting-review:{held.path}"
+                onclick={() => workspace.showHeldBatch(held.room)}
+                class="{doorButton} ml-auto"
+                aria-label="{t.waiting.review()} {held.path || t.waiting.this_vault()}"
+              >{t.waiting.review()}</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
 
     {#if empty}
       <!-- The onboarding into collaboration (Frame C, empty). -->

@@ -42,8 +42,12 @@
 </script>
 
 <!-- A review must be RESOLVED, never dismissed: no Escape, no scrim click.
-     Nothing is written to disk while it is open. -->
+     Nothing is written to disk while it is open. It opens under the person's
+     hands (an outside write to the note they are typing in), so focus rests
+     on the title, never a button: with "keep mine" focused, the next Space or Enter of the
+     sentence resolved the review and dropped the other side. -->
 <Dialog
+  focusTitle
   title={t.title({ path: review.path })}
   description={t.description({ reason: review.reason })}
   closeOnEscape={false}

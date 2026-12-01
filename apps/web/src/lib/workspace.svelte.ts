@@ -333,8 +333,30 @@ export interface WorkspaceUi {
   pull: PullProgress | null
   /** Shared subtrees (carved/joined mounts), excluding the root mount. */
   mounts: MountInfo[]
-  /** Held mass-change batch awaiting confirm/dismiss (M3), else null. */
-  breaker: { paths: string[] } | null
+  /**
+   * Every room holding a mass-change batch (M3), in the order they asked.
+   * One per room: each room answers for itself, and a batch stays here —
+   * counted, reachable from the Shared view — until it is applied, "Not now"
+   * included.
+   */
+  heldBatches: HeldBatch[]
+  /** The held batch the dialog is asking about now, else null. */
+  breaker: HeldBatch | null
+}
+
+/** One room's held mass-change batch, as the shell shows it. */
+export interface HeldBatch {
+  room: string
+  /** The room's folder in the vault; '' for the vault itself. */
+  path: string
+  /** Every held path, vault-relative. */
+  paths: string[]
+  /** New files applying would enrol. */
+  added: number
+  /** Known notes applying would reconcile with their changed file. */
+  changed: number
+  /** Entries applying would remove. */
+  removed: number
 }
 
 /**
@@ -507,8 +529,15 @@ export interface Workspace {
    * machine, mounts the new session. Returns the copyable share link.
    */
   carveFolder(path: string): Promise<string>
-  confirmBreaker(): Promise<void>
-  dismissBreaker(): void
+  /** Apply a room's held batch; with no room, the one the dialog shows. */
+  confirmBreaker(room?: string): Promise<void>
+  /**
+   * "Not now": the dialog closes and the batch STAYS held, listed in
+   * `ui.heldBatches` until it is applied. With no room, the one shown.
+   */
+  dismissBreaker(room?: string): void
+  /** Bring a room's held batch back into the dialog. */
+  showHeldBatch(room: string): void
   /** Read-only devtools inspection of one file (M6); null for unknown/binary/dir. */
   inspect(path: string): Promise<WorkspaceInspection | null>
   /** Read-only per-mount devtools counts (root mount included). */
@@ -705,6 +734,7 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
     linked: false,
     pull: null,
     mounts: [],
+    heldBatches: [],
     breaker: null,
   })
 
@@ -822,8 +852,28 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
   const linkByRoom = new Map<string, string>()
   /** Which session owns a review's doc (resolveReview routing). */
   const reviewOwner = new Map<string, Promise<MountSession>>()
-  /** Which session raised the held breaker batch. */
-  let breakerOwner: Promise<MountSession> | null = null
+  /**
+   * Held mass-change batches, per room. One slot for the whole app lost
+   * every batch but the last to ask: two shared folders holding at the same
+   * launch showed one dialog, and the other folder's files waited unseen.
+   */
+  const heldByRoom = new Map<string, { batch: HeldBatch; owner: Promise<MountSession> }>()
+  /** Rooms whose batch was answered "Not now": still held, no longer raised. */
+  const setAside = new Set<string>()
+  const publishHeld = (): void => {
+    const all = [...heldByRoom.values()].map((h) => h.batch)
+    ui.heldBatches = all
+    const shown = ui.breaker ? heldByRoom.get(ui.breaker.room)?.batch : undefined
+    ui.breaker =
+      shown && !setAside.has(shown.room) ? shown : (all.find((b) => !setAside.has(b.room)) ?? null)
+  }
+  const dropHeld = (room: string): Promise<MountSession> | null => {
+    const owner = heldByRoom.get(room)?.owner ?? null
+    heldByRoom.delete(room)
+    setAside.delete(room)
+    publishHeld()
+    return owner
+  }
   /** Per-room presence, published as ui.presenceByRoom. */
   const presenceByRoom = new Map<string, string[]>()
   /** Per-doc presence by guid (rename-stable), mapped to paths through the rows. */
@@ -1093,11 +1143,19 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
           }
           cfg.onPathsRenamed?.(full)
         },
-        onBreaker: (paths) => {
-          breakerOwner = owner()
-          ui.breaker = {
-            paths: opts.path === '' ? paths : paths.map((p) => `${opts.path}/${p}`),
-          }
+        onBreaker: (paths, detail) => {
+          // Called again when another batch joins: the room's entry is
+          // replaced, so the count shown is the count held.
+          heldByRoom.set(opts.room, {
+            owner: owner(),
+            batch: {
+              room: opts.room,
+              path: opts.path,
+              paths: opts.path === '' ? paths : paths.map((p) => `${opts.path}/${p}`),
+              ...detail,
+            },
+          })
+          publishHeld()
         },
         onPresence: (names) => {
           presenceByRoom.set(opts.room, names)
@@ -1179,6 +1237,17 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
       if (roomEvents.get(opts.room) === roomLog) publishEvents()
       return s
     })
+  }
+
+  /**
+   * Take a session out of the registry. A batch it held goes with it: the
+   * session that replaces it (every surgery here builds a new one) scans its
+   * folder again and holds again if the files are still more than the limit.
+   */
+  const unregister = (mountPath: string): void => {
+    const gone = registry.all().find((h) => h.mountPath === mountPath)?.session
+    registry.remove(mountPath)
+    if (gone && heldByRoom.has(gone.room)) dropHeld(gone.room)
   }
 
   const sessionOf = (room: string): MountSession | null =>
@@ -1278,14 +1347,14 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
     detachMount: (path) => {
       const resolved = registry.resolve(path)
       const session = resolved?.mountPath === path ? resolved.session : null
-      registry.remove(path)
+      unregister(path)
       return session
     },
     withRootDown: async (fn) => {
       // Every root doc is replaced: every view holds still until it is over.
       const thaw = freezeUnder('')
       try {
-        registry.remove('')
+        unregister('')
         await rootSession!.shutdown()
         await fn()
         await rebuildRoot()
@@ -1841,8 +1910,8 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
       const held = dropLiveViewsUnder(path)
       const mount = registry.resolve(path)!.session
       // Both sessions leave the registry before the stop-the-world surgery.
-      registry.remove(path)
-      registry.remove('')
+      unregister(path)
+      unregister('')
       await unshareMount({
         vaultDir: cfg.storeDir,
         mountsFile,
@@ -1884,7 +1953,7 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
       // that were released are re-opened against the root (C1).
       const held = dropLiveViewsUnder(path)
       const mount = registry.resolve(path)!.session
-      registry.remove(path)
+      unregister(path)
       await unmountMount({
         vaultDir: cfg.storeDir,
         mountsFile,
@@ -1986,7 +2055,7 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
           }),
         detachMount: (p) => {
           surgery.thaw ??= freezeUnder(p)
-          registry.remove(p)
+          unregister(p)
           held = dropLiveViewsUnder(p)
         },
         attachMount: (p, next) => {
@@ -2220,22 +2289,23 @@ export async function setupWorkspace(cfg: WorkspaceConfig): Promise<Workspace> {
     unmount: (path) => duringSurgery(() => doUnmount(path)),
     carveFolder: (path) => duringSurgery(() => doCarve(path)),
     linkDevice: doLinkDevice,
-    confirmBreaker: async () => {
-      ui.breaker = null
-      const owner = breakerOwner ?? rootSession!
-      breakerOwner = null
-      await (await owner).confirmBreaker()
+    confirmBreaker: async (room) => {
+      const target = room ?? ui.breaker?.room
+      if (target === undefined) return
+      const owner = dropHeld(target)
+      if (owner) await (await owner).confirmBreaker()
     },
-    dismissBreaker: () => {
-      ui.breaker = null
-      const owner = breakerOwner ?? rootSession!
-      breakerOwner = null
-      // The owner may still be booting (a mount's boot raised it); a boot
-      // that failed has nothing to dismiss, and its error is reported there.
-      void Promise.resolve(owner).then(
-        (s) => s.dismissBreaker(),
-        (err: unknown) => console.error('[workspace] dismissBreaker', err)
-      )
+    dismissBreaker: (room) => {
+      const target = room ?? ui.breaker?.room
+      if (target === undefined || !heldByRoom.has(target)) return
+      setAside.add(target)
+      publishHeld()
+    },
+    showHeldBatch: (room) => {
+      const held = heldByRoom.get(room)
+      if (!held) return
+      setAside.delete(room)
+      ui.breaker = held.batch
     },
     inspect: async (path) => {
       const r = registry.resolve(path)

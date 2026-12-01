@@ -1,0 +1,15 @@
+{
+  "changes": [
+    {
+      "packageName": "@ohhi/workspace",
+      "comment": "When more outside changes arrive while a batch is already waiting, the count you are shown goes up with them, and it says how many files are new and how many changed.",
+      "type": "patch"
+    },
+    {
+      "packageName": "@ohhi/workspace",
+      "comment": "A note whose file changed in a batch that is still waiting no longer shows as in sync with its file until you apply the batch.",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@ohhi/workspace"
+}

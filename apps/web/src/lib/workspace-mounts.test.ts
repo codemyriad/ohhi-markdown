@@ -368,6 +368,90 @@ describe('a breaker raised by a mount’s boot is applied by that mount', () => 
 })
 
 /**
+ * Two shared folders can each hold a batch at the same launch (`outside-changes`
+ * finding 1). The shell kept one slot for the whole app, so the second folder
+ * to ask replaced the first: its dialog was the only one shown, Apply reached
+ * it alone, and the first folder's files waited unseen, launch after launch.
+ */
+describe('every room that holds a batch can be answered', () => {
+  const CREW = 'crew-room'
+  const CREW_GUID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
+  const teamAdded = Array.from({ length: 21 }, (_, i) => `team/new/note-${i}.md`)
+  const crewAdded = Array.from({ length: 22 }, (_, i) => `crew/new/note-${i}.md`)
+
+  async function bootTwoHolding(): Promise<Workspace> {
+    const adapter = new MemVaultAdapter()
+    await adapter.writeAtomic('keep.md', enc.encode('root note\n'))
+    await adapter.writeAtomic('team/plan.md', enc.encode('shared plan\n'))
+    await adapter.writeAtomic('crew/plan.md', enc.encode('crew plan\n'))
+    const storeDir = new MemStoreDir()
+    await new MountsFile(storeDir.io('mounts.json')).save([
+      { room: ROOM, path: 'team', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
+      { room: CREW, path: 'crew', provenance: 'adopted', relay: { url: RELAY }, status: 'needs-token' },
+    ])
+    const engine = createYjsEngine()
+    for (const [room, guid] of [[ROOM, PLAN_GUID], [CREW, CREW_GUID]] as const) {
+      const seed = engine.createDoc(`two-holding-seed-${room}`)
+      seed.transactMap((m) => m.set('plan.md', { guid, kind: 'text' }), 'seed')
+      await scopedStoreDir(storeDir, `${room}/`)
+        .io(docBlobName(FOLDER_DOC_KEY))
+        .writeAtomic(engine.encodeUpdateSince(seed, null))
+      seed.destroy()
+    }
+    for (const p of [...teamAdded, ...crewAdded]) await adapter.writeAtomic(p, enc.encode(`${p}\n`))
+    const ws = await setupWorkspace({ adapter, storeDir, user: 'T', room: 'root-room' })
+    open = ws
+    return ws
+  }
+
+  it('lists both, each with its own folder and count', async () => {
+    const ws = await bootTwoHolding()
+    // `changed: 1` is the seeded `plan.md`: known to the room, never read from this disk.
+    expect(ws.ui.heldBatches.map((b) => [b.path, b.added, b.changed, b.removed]).sort()).toEqual([
+      ['crew', 22, 1, 0],
+      ['team', 21, 1, 0],
+    ])
+    expect(ws.ui.breaker).not.toBeNull()
+  })
+
+  it('Apply, pressed until nothing asks, takes in both folders', async () => {
+    const ws = await bootTwoHolding()
+    const asked: string[] = []
+    for (let i = 0; i < 4 && ws.ui.breaker; i++) {
+      asked.push(ws.ui.breaker.path)
+      await ws.confirmBreaker()
+    }
+    expect(asked.sort()).toEqual(['crew', 'team'])
+    expect(ws.ui.breaker).toBeNull()
+    expect(ws.ui.heldBatches).toEqual([])
+    const paths = ws.ui.files.map((r) => r.path)
+    for (const p of [...teamAdded, ...crewAdded]) expect(paths).toContain(p)
+  })
+
+  it('"Not now" moves on to the next folder and keeps the first one held and reachable', async () => {
+    const ws = await bootTwoHolding()
+    const first = ws.ui.breaker!
+    ws.dismissBreaker()
+    const second = ws.ui.breaker!
+    expect(second.room).not.toBe(first.room)
+    ws.dismissBreaker()
+    // Nothing asks any more, and nothing was let go of.
+    expect(ws.ui.breaker).toBeNull()
+    expect(ws.ui.heldBatches.map((b) => b.room).sort()).toEqual([CREW, ROOM].sort())
+
+    ws.showHeldBatch(first.room)
+    expect(ws.ui.breaker?.room).toBe(first.room)
+    await ws.confirmBreaker()
+    expect(ws.ui.heldBatches.map((b) => b.room)).toEqual([second.room])
+    // The one set aside is not raised again by the other's Apply.
+    expect(ws.ui.breaker).toBeNull()
+    await ws.confirmBreaker(second.room)
+    const paths = ws.ui.files.map((r) => r.path)
+    for (const p of [...teamAdded, ...crewAdded]) expect(paths).toContain(p)
+  })
+})
+
+/**
  * The same owner question for a REVIEW. A note whose disk copy moved past
  * the ingest ratio while the app was closed is raised from inside
  * `MountSession.create` too, and resolving it must reach the mount's

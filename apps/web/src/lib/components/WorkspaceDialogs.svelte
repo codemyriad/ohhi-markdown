@@ -62,6 +62,11 @@
   }: Props = $props()
 
   const activeReview = $derived(workspace.ui.reviews[0] ?? null)
+  /** The held batch being asked about, and how many other rooms ask after it. */
+  const heldShown = $derived(workspace.ui.breaker)
+  const heldQueued = $derived(
+    heldShown ? workspace.ui.heldBatches.filter((b) => b.room !== heldShown.room).length : 0
+  )
 </script>
 
 {#if activeReview}
@@ -161,12 +166,16 @@
   />
 {/if}
 
-{#if workspace.ui.breaker}
-  <BreakerDialog
-    paths={workspace.ui.breaker.paths}
-    onConfirm={() => void workspace.confirmBreaker()}
-    onDismiss={() => workspace.dismissBreaker()}
-  />
+{#if heldShown}
+  {#key heldShown.room}
+    <BreakerDialog
+      batch={heldShown}
+      where={heldShown.path || vaultName || $LL.web.breaker.this_vault()}
+      queued={heldQueued}
+      onConfirm={() => void workspace.confirmBreaker(heldShown.room)}
+      onDismiss={() => workspace.dismissBreaker(heldShown.room)}
+    />
+  {/key}
 {/if}
 
 {#if sharing.folderSharePath}

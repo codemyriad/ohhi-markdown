@@ -589,7 +589,9 @@ focused folder. A folder rename is one bulk folder-map transaction — children
 follow on every peer — and deletes journal each file's pre-image before
 touching disk. A bulk external change (a git branch switch, 20+ files at once,
 live or discovered at boot) now pauses behind a real **confirm dialog** listing
-the files — nothing is ingested until you apply, and *Not now* defers the batch.
+the files — nothing is ingested until you apply, and *Not now* defers the batch
+(it stays held and listed under *Waiting for you* in the Shared view; each shared
+folder holds and asks for its own).
 
 **Right-click anything in the tree (2026-09-07).** The context menu replaced
 the old inline row of text buttons, and it is now the only route to sharing:

@@ -923,6 +923,13 @@ const links = {
  */
 const shared = {
   title: 'Shared',
+  /** Held mass-change batches: one row per room, for as long as it holds. */
+  waiting: {
+    title: 'Waiting for you',
+    blurb: 'Files that changed outside the app in bulk. They are not taken in or synced until you apply them.',
+    this_vault: 'This vault',
+    review: 'Review…',
+  },
   actions: {
     share: 'Share a folder…',
     add: 'Add a shared folder…',
@@ -2174,9 +2181,19 @@ const device_link = {
 }
 
 const breaker = {
-  title: '{count:number} files changed at once',
+  title: '{count:number} file{{s}} changed at once in {where:string}',
   description:
-    'This looks like a bulk change (a git branch switch, a folder drop). Nothing has been synced yet — apply it, or dismiss to leave those files untouched for now.',
+    'This looks like a bulk change: a git branch switch, a folder dropped in, an agent’s batch. None of it has been taken in or synced yet.',
+  /** What applying would do, by kind; only the kinds present are shown. */
+  summary: {
+    added: '{count:number} new',
+    changed: '{count:number} changed',
+    removed: '{count:number} to remove',
+  },
+  choices:
+    'Apply takes them in now. Not now leaves them waiting: nothing is lost, and they stay listed in the Shared view until you apply them.',
+  queue: '{count:number} more folder{{s}} waiting after this one.',
+  this_vault: 'this vault',
   more: '… and {count:number} more',
   dismiss: 'Not now',
   apply: 'Apply changes',
