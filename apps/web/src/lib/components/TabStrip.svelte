@@ -43,6 +43,7 @@
     ChevronDown,
     CodeXml,
     Eye,
+    House,
     PenLine,
     Pin,
     Plus,
@@ -63,7 +64,7 @@
     type ViewMode,
     VIEW_MODES,
   } from '../panes.js'
-  import { viewDef } from '../views.js'
+  import { homeTabName, viewDef } from '../views.js'
   import { newTabDocks } from '../pane-chrome.js'
   import { presenceFor, type PresenceByPath } from '../presence.js'
   import PresenceStack from './PresenceStack.svelte'
@@ -194,8 +195,10 @@
   })
   const tabDomId = (id: string): string => `${uid}-tab-${id}`
   const panelDomId = (id: string): string => `${uid}-panel-${id}`
+  /** A tab with nothing in it shows Home, and is called what the vault is. */
+  const homeName = homeTabName(() => t.untitled())
   const nameOf = (tab: Tab): string =>
-    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : t.untitled()
+    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : homeName()
   const dragging = $derived(new Set(panes.drag?.payload.tabIds ?? []))
 
   /** Right-clicked tab and where, or null; one menu per strip, not per tab. */
@@ -369,6 +372,9 @@
       {#if tab.view && !tab.path}
         {@const ViewIcon = viewDef(tab.view).icon}
         <ViewIcon size={11} aria-hidden="true" class="shrink-0" />
+      {:else if !tab.path}
+        <!-- Home: marked like every tab that is not a note. -->
+        <House size={11} aria-hidden="true" class="shrink-0" />
       {/if}
       <span class="truncate">{nameOf(tab)}</span>
       {#if tab.path}

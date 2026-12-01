@@ -67,7 +67,8 @@ test('a new tab shows Home: the field finds a note and fills the tab, or makes t
   // Nothing is open: the pane's one tab is Home.
   await expect(home(page)).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(1)
-  await expect(paneTabs(page, { selected: true })).toContainText('Home')
+  // The tab is called what the vault is (the sample vault has no name of its own).
+  await expect(paneTabs(page, { selected: true })).toContainText('Vault')
   await expect(part(page, '-folder:notes')).toContainText('2 notes')
   await expect(part(page, '-nothing-kept')).toBeVisible()
   await expect(part(page, '-recent')).toHaveAttribute('aria-expanded', 'false')
@@ -187,7 +188,8 @@ test('a favourite and a saved group are on Home and open from it; side by side w
   await expect(part(page, `-favourite:${IDEAS}`)).toHaveText('ideas')
   await expect(saved).toContainText('Research')
   await expect(saved).toContainText('1 note')
-  await expect(saved).toContainText('welcome')
+  // The row names the group and counts it; the notes themselves are not listed.
+  await expect(saved).not.toContainText('welcome')
   await expect(part(page, '-nothing-kept')).toHaveCount(0)
   await expectAccessible(page, 'Home with a favourite and a saved group')
 
@@ -286,7 +288,8 @@ test('the vault’s name in the folder path is Home: it reuses the pane’s Home
   await vault.click()
   await expect(home(page)).toBeVisible()
   await expect(paneTabs(page)).toHaveCount(2)
-  await expect(paneTabs(page, { selected: true })).toContainText('Home')
+  // The tab is called what the vault is (the sample vault has no name of its own).
+  await expect(paneTabs(page, { selected: true })).toContainText('Vault')
   await expect(vault).toHaveAttribute('aria-current', 'page')
   await expectAccessible(page, 'Home in the default layout')
 

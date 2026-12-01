@@ -177,6 +177,16 @@ export function getViewShell(): ViewShell | null {
 }
 
 /**
+ * What a tab with no note and no view in it is called: the open vault's name
+ * (`navigation-shaping` D5: the top of the vault is the vault), or `fallback`
+ * where no shell says. Call during component init; read the result reactively.
+ */
+export function homeTabName(fallback: () => string): () => string {
+  const shell = getViewShell()
+  return () => shell?.vaultName() || fallback()
+}
+
+/**
  * The clock a view or readout ages its relative times on: the shell's
  * injected one, or the real clock when mounted with no shell. Call during
  * component init (it reads the context). A test pins it through the shell.
