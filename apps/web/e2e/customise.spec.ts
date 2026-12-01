@@ -123,13 +123,13 @@ test('a reloaded layout says so with Undo, which goes back for this session only
   await expect(page.getByTestId('log-rows')).toContainText('Layout focus.json reloaded from this vault')
 })
 
-test('the empty tab’s launcher opens Settings › Customise; a browser shows no agent door (ST6)', async ({ page }) => {
+test('Home’s door opens Settings › Customise; a browser shows no agent door (ST6)', async ({ page }) => {
   await browserVault(page, 'Launcher')
   await runCommand(page, 'New tab')
   const customise = page.locator('[data-testid^="empty-tab:"][data-testid$="-customise"]').first()
   await expect(customise).toBeVisible()
   await expect(page.locator('[data-testid^="empty-tab:"][data-testid$="-agents"]')).toHaveCount(0)
-  await expectAccessible(page, 'the launcher with its Settings doors')
+  await expectAccessible(page, 'Home with its Settings doors')
   await customise.click()
   await expect(page.getByTestId('settings-section:customise')).toBeVisible()
   await expect(page.getByTestId('customise-guide')).toBeVisible()

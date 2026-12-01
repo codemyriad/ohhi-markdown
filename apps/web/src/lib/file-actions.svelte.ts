@@ -101,10 +101,16 @@ export interface FileActions {
    * (`navigation-shaping` N1): the focus lands in the inline title with the
    * placeholder name selected — or, in a layout without the inline title, the
    * rename dialog opens on it. Never silently left as `untitled-N.md`.
-   * `tabId` fills that tab with the note (the empty tab's *New note*) — the
-   * one path every "make a note" in the shell takes.
+   * `tabId` fills that tab with the note (Home's *New note*) — the one path
+   * every "make a note" in the shell takes.
+   *
+   * `name` (Home's field, `navigation-shaping` N5): the note is made with
+   * that name — without or with its `.md` — and, as one made from a link,
+   * is asked nothing: it has its name, so the caret goes to its text. A name
+   * no file may carry is refused with a flash; a note of that name already
+   * in `dir` is opened instead of made twice.
    */
-  createNote(dir: string, opts?: { tabId?: string }): Promise<void>
+  createNote(dir: string, opts?: { tabId?: string; name?: string }): Promise<void>
   /**
    * Create a collection over `dir` — a `.base` file beside its notes, one
    * table view, named `Collection.base` or the next free number — and open it.
@@ -142,9 +148,12 @@ const ILLEGAL_NAME = /[\\/:*?"<>|\u0000-\u001f]/
  * case, because two files that differ only in case are one file on macOS and
  * Windows. `from` itself never collides (a case-only rename is allowed).
  */
+/** Whether `name` can be a file's name at all: no illegal character, no leading dot, no stray space around it. */
+const legalName = (name: string): boolean => !ILLEGAL_NAME.test(name) && !name.startsWith('.') && name === name.trim()
+
 export function renameRefusal(ws: Workspace, from: string, name: string): string | null {
   const t = getLL().web.tree_op
-  if (ILLEGAL_NAME.test(name) || name.startsWith('.') || name !== name.trim()) return t.invalid_name({ name })
+  if (!legalName(name)) return t.invalid_name({ name })
   const parent = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
   const to = (parent ? `${parent}/${name}` : name).toLowerCase()
   const taken = ws.ui.files.some((f) => f.path !== from && f.path.toLowerCase() === to)
@@ -310,8 +319,32 @@ export function createFileActions(host: FileHost): FileActions {
     }
   })
 
-  async function createNote(dir: string, opts: { tabId?: string } = {}): Promise<void> {
-    const created = await host.workspace()?.createFile(dir)
+  /** `createNote` with a name given: made as named (or found), opened, nothing asked. */
+  async function createNamed(ws: Workspace, dir: string, given: string, tabId?: string): Promise<void> {
+    const name = given.trim().replace(/\.md$/i, '')
+    if (!name) return
+    const t = getLL().web.tree_op
+    if (!legalName(name)) {
+      ws.flash({ level: 'error', text: t.invalid_name({ name }) })
+      return
+    }
+    const file = `${name}.md`
+    const path = dir ? `${dir}/${file}` : file
+    // Compared without case, as a rename is: two names that differ only in
+    // case are one file on macOS and Windows.
+    const there = ws.ui.files.find((f) => f.path.toLowerCase() === path.toLowerCase())
+    if (there && there.kind !== 'text') {
+      ws.flash({ level: 'error', text: t.name_taken({ name }) })
+      return
+    }
+    const created = there ? there.path : await ws.createFile(dir, file)
+    if (created) host.open(created, tabId)
+  }
+
+  async function createNote(dir: string, opts: { tabId?: string; name?: string } = {}): Promise<void> {
+    const ws = host.workspace()
+    if (ws && opts.name !== undefined) return createNamed(ws, dir, opts.name, opts.tabId)
+    const created = await ws?.createFile(dir)
     if (!created) return
     const titled = host.inlineTitle?.() ?? true
     // Asked for BEFORE the note opens: the pane takes the request as its

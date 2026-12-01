@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
+  import { ChevronDown, ChevronRight, ChevronsDownUp, FilePlus, FolderOpen, FolderPlus, KeyRound, ListFilter } from '@lucide/svelte'
   import { melt } from '@melt-ui/svelte'
   import { LL } from '@ohhi/i18n/i18n-svelte'
   import { pillStatus, type PillStatus, type SyncRecord } from '../sync-record.svelte.js'
@@ -79,6 +79,19 @@
     /** A folder to expand, focus as the context and scroll to (a NEW object each time). */
     reveal?: { path: string } | null
     /**
+     * Whether a path is one of the person's favourites (`navigation-shaping`
+     * N3). Given, a note's and a folder's menu offer to add or remove it;
+     * absent, the menu has no such item.
+     */
+    isFavourite?: (path: string) => boolean
+    /**
+     * The layout offers the folder browser (`navigation-shaping` N5): the
+     * header gets a *Browse* button — at the New-note folder, or the top of
+     * the vault when there is none — and a folder's menu *Browse this
+     * folder*. Both ask the host with a `browse` op. Absent: neither.
+     */
+    browse?: boolean
+    /**
      * Open a note. `background` = Mod+click, the browser gesture for "a tab,
      * but stay here" (tab-groups B5).
      */
@@ -104,6 +117,8 @@
     presence = {},
     changed = new Set<string>(),
     reveal = null,
+    isFavourite,
+    browse = false,
     onSelect,
     onOp,
     onNotice,
@@ -123,7 +138,9 @@
    * only a mount with a relay may carry a pill or feed a rollup.
    */
   const relayPaths = $derived(mounts.filter(mountHasRelay).map((mo) => mo.path))
-  const tree = $derived(buildTree(filterRows(files, filter, mounts, rootShared) as FileRow[]))
+  /** The rows the provenance filter lets through. */
+  const filteredRows = (): FileRow[] => filterRows(files, filter, mounts, rootShared) as FileRow[]
+  const tree = $derived(buildTree(filteredRows()))
   /** Per RELAY-attached mount root: the worst of its docs + its folder doc (Fork 3 B1). */
   const rollups = $derived(
     new Map(
@@ -227,7 +244,13 @@
     if (!reveal) return
     const path = reveal.path
     // Untracked: this runs when a reveal is asked for, not whenever a fold changes.
-    untrack(() => setFolds(unfoldTo(folds, path)))
+    untrack(() => {
+      // A folder the Local / Shared filter is hiding cannot be shown by
+      // unfolding: without this the ask would reveal nothing and still move
+      // the New-note target. It exists, so the filter gives way.
+      if (filter !== 'all' && !dirPaths(filteredRows()).includes(path) && dirPaths(files).includes(path)) filter = 'all'
+      setFolds(unfoldTo(folds, path))
+    })
     contextDir = path
     scrollToRow(`dir-item:${path}`)
   })
@@ -292,7 +315,12 @@
       ...point,
       label: labelFor(target),
       target,
-      items: treeMenuItems(target, { mounts, rootShared }),
+      items: treeMenuItems(target, {
+        mounts,
+        rootShared,
+        ...(isFavourite && target.kind !== 'root' ? { favourite: isFavourite(target.path) } : {}),
+        browse,
+      }),
     }
   }
 
@@ -375,6 +403,15 @@
         break
       case 'unmount':
         onOp({ type: 'unmount', path })
+        break
+      case 'favourite-add':
+      case 'favourite-remove':
+        if (target.kind === 'dir' || target.kind === 'text') {
+          onOp({ type: 'favourite', path, kind: target.kind, on: item.action === 'favourite-add' })
+        }
+        break
+      case 'browse':
+        onOp({ type: 'browse', path })
         break
     }
   }
@@ -491,6 +528,14 @@
       testid="new-folder"
       onclick={() => onOp({ type: 'new-folder', dir: targetDir })}
     />
+    {#if browse}
+      <IconButton
+        label={targetDir ? t.browse_in({ dir: targetDir }) : t.browse()}
+        icon={FolderOpen}
+        testid="tree-browse"
+        onclick={() => onOp({ type: 'browse', path: targetDir })}
+      />
+    {/if}
     <IconButton
       label={t.collapse_all()}
       icon={ChevronsDownUp}
@@ -502,7 +547,7 @@
         <button
           use:melt={attrs}
           data-testid="tree-filter"
-          class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary
+          class="inline-flex min-h-ed-control items-center gap-1 rounded px-1.5 text-xs text-base-content/70 hover:bg-base-200 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary
             {filter !== 'all' ? 'bg-base-200 text-base-content' : ''}"
         >
           <ListFilter size={14} aria-hidden="true" />
@@ -558,7 +603,7 @@
           ondragover={(e) => dragOver(e, node.path)}
           ondrop={(e) => drop(e, node.path)}
           style="padding-left: {indent(depth) - 2}px"
-          class="flex h-8 w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
+          class="flex h-ed-row w-full items-center gap-1 border-l-2 pr-3 text-left text-sm
             {dropDir === node.path
             ? 'inset-ring-2 inset-ring-primary border-transparent bg-primary/10 text-base-content'
             : contextDir === node.path
@@ -654,7 +699,7 @@
           ondrop={(e) => drop(e, containingDir(node.path, 'text'))}
           aria-current={selected === node.path ? 'true' : undefined}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-left text-sm
+          class="flex h-ed-row w-full items-center justify-between gap-2 pr-3 text-left text-sm
             {selected === node.path
             ? 'bg-primary/10 font-medium text-base-content'
             : 'text-base-content hover:bg-base-200'}"
@@ -685,7 +730,7 @@
           ondragover={(e) => dragOver(e, containingDir(node.path, 'binary'))}
           ondrop={(e) => drop(e, containingDir(node.path, 'binary'))}
           style="padding-left: {indent(depth) + CHEVRON}px"
-          class="flex h-8 w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
+          class="flex h-ed-row w-full items-center justify-between gap-2 pr-3 text-sm text-base-content/70"
         >
           <span class="truncate">{node.name}</span>
           <span

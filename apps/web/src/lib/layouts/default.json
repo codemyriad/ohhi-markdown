@@ -11,7 +11,7 @@
     "selection": "on"
   },
   "bars": {
-    "toolbar.left": ["nav"],
+    "toolbar.left": ["nav", "path"],
     "toolbar.center": [],
     "toolbar.right": ["sync", "drawer", "session", "inspector", "help"],
     "format": [
@@ -48,7 +48,7 @@
   "toolbar": { "position": "top" },
   "dock": { "position": "top-right" },
   "panes": { "borders": "hairline", "focusMark": true, "lead": false, "open": "replace" },
-  "views": ["inspector", "log", "shared", "session"],
+  "views": ["inspector", "log", "shared", "session", "browse"],
   "editor": { "measure": "comfortable", "typewriter": false, "inlineTitle": true },
   "focus": { "keep": ["toolbar", "format"] }
 }

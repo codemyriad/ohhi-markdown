@@ -122,6 +122,17 @@ export interface GroupActions {
   ungroup(): void
   /** Carry the whole group to the neighbouring pane — a chip drag by key. */
   move(side: Side): void
+  /**
+   * Put the active tab into one of its pane's groups — a drop on a group, by
+   * key (`navigation-shaping` N2). One candidate joins outright; several ask.
+   */
+  addTab(): void
+  /** False when the pane has no group the active tab is not already in. */
+  canAddTab(): boolean
+  /** Open the active note's outgoing links as a group, named after the note. */
+  fromLinks(): void
+  /** False when the active tab holds no note — there are no links to read. */
+  hasNote(): boolean
   /** False when the focused pane's active tab is in no group: the four verbs
    *  below have nothing to act on, so they are hidden and their key falls
    *  through to the editor. */
@@ -144,6 +155,10 @@ export function groupCommands(a: GroupActions): Command[] {
     { id: 'group.close', title: t.close(), group, when: needsGroup, run: a.close },
     { id: 'group.copy-links', title: t.copy_links(), group, when: needsGroup, run: a.copyLinks },
     { id: 'group.ungroup', title: t.ungroup(), group, when: needsGroup, run: a.ungroup },
+    // The two ways INTO a group that are not a drag (`navigation-shaping` N2).
+    // Each is offered only when it has something to do, like the verbs above.
+    { id: 'group.add-tab', title: t.add_tab(), group, when: () => a.canAddTab(), run: a.addTab },
+    { id: 'group.from-links', title: t.from_links(), group, when: () => a.hasNote(), run: a.fromLinks },
     // No flat key: a chip drag is the pointer gesture and `Mod+P g h/j/k/l`
     // is the keyboard one, which is what R8 asks for.
     ...SIDES.map((side) => ({

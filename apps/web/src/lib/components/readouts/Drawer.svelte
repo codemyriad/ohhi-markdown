@@ -215,7 +215,7 @@
                     icon={X}
                     testid="drawer-change-dismiss"
                     data-dismiss
-                    class="-my-1 -mr-1 shrink-0 self-start"
+                    class="-my-[calc((var(--ed-size-control)-1rem)/2)] -mr-1 shrink-0 self-start"
                     onclick={() => dismissChanges(group.path, group.at)}
                   />
                 </li>

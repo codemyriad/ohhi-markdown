@@ -367,6 +367,8 @@ test.describe('toolbar and focus', () => {
     expect(await title.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
     await expect(toolbar(page).getByTestId('toggle-tree')).toBeVisible()
     await expect(toolbar(page).getByTestId('nav:back')).toBeVisible()
+    // The folder path (navigation-shaping N4) rides the left group and is part of what must fit.
+    await expect(toolbar(page).getByTestId('toolbar-left').getByTestId('path')).toBeVisible()
     await expect(toolbar(page).getByTestId('nav:forward')).toBeVisible()
     await expect(toolbar(page).getByTestId('drawer-bell')).toBeVisible()
     // Small screen: the scrolling bar fills the row and the count is a chip at its right end — never on it.

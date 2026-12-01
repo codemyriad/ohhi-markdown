@@ -5,6 +5,7 @@ import {
   foldAll,
   isFolded,
   loadFolds,
+  followStoredRenames,
   renameFolds,
   renameStoredFolds,
   revealNote,
@@ -152,6 +153,36 @@ describe('following a rename or a move', () => {
     const back = loadFolds('room-a')
     expect([...back.open]).toEqual(['journal/deep'])
     expect([...back.folded]).toEqual(['work'])
+  })
+})
+
+describe('the rename hook, by the vault the moves happened in', () => {
+  const unfolded = (): ReturnType<typeof defaultFolds> => unfoldTo(defaultFolds(), 'notes/deep')
+
+  it('follows a rename in the open vault and tells its tree to read again', () => {
+    saveFolds('room-a', unfolded())
+
+    expect(followStoredRenames('room-a', [{ from: 'notes', to: 'journal' }], 'room-a')).toBe(true)
+    expect([...loadFolds('room-a').open]).toEqual(['journal/deep'])
+  })
+
+  it('a vault still booting keeps its own renames, and the open vault’s folds are not touched', () => {
+    // Both vaults happen to have a `notes/deep` unfolded.
+    saveFolds('room-a', unfolded())
+    saveFolds('room-b', unfolded())
+
+    // room-b reports a boot-time rename while room-a is still the one on screen.
+    expect(followStoredRenames('room-b', [{ from: 'notes', to: 'journal' }], 'room-a')).toBe(false)
+
+    expect([...loadFolds('room-a').open]).toEqual(['notes/deep'])
+    expect([...loadFolds('room-b').open]).toEqual(['journal/deep'])
+  })
+
+  it('a first boot, with no vault open yet, still follows', () => {
+    saveFolds('room-b', unfolded())
+
+    expect(followStoredRenames('room-b', [{ from: 'notes', to: 'journal' }], null)).toBe(false)
+    expect([...loadFolds('room-b').open]).toEqual(['journal/deep'])
   })
 })
 

@@ -157,6 +157,87 @@ const breadcrumb = {
   no_note: 'No note open',
 }
 
+/**
+ * The folder browser and the toolbar's folder path (`navigation-shaping` N4):
+ * a folder shown as a place — its sub-folders, then its notes — and the
+ * folders of the open note as crumbs that open the browser there.
+ */
+const browse = {
+  /** The tab's name at the top of the vault; inside a folder the tab is named after the folder. */
+  title: 'Browse',
+  /** The palette's rows. */
+  commands: {
+    folder: 'Browse this folder',
+    vault: 'Browse the vault',
+  },
+  /** The grid / list switch, and its two choices. */
+  layout: 'Layout',
+  grid: 'Grid',
+  list: 'List',
+  folders: 'Folders',
+  notes: 'Notes',
+  note_count: '{count:number|int} note{{s}}',
+  up: 'Up to {name:string}',
+  empty: 'Nothing in this folder yet.',
+  /** A restored tab whose folder was renamed away, moved or deleted. */
+  missing: {
+    title: 'This folder is not here',
+    body: '{path:string} was moved, renamed or deleted.',
+    up: 'Go to {name:string}',
+  },
+  /** The `path` readout: the crumbs' landmark, a crumb's tooltip, and the collapsed form's menu. */
+  path: {
+    label: 'Folders of this note',
+    open: 'Browse {name:string}',
+    levels: 'Every folder in this path',
+  },
+}
+
+/**
+ * Home (`navigation-shaping` N5): what a new tab shows, and what a pane
+ * shows when nothing is open in it. One field that finds a note or names a
+ * new one, a shelf of the vault's top folders, the person's favourites and
+ * tab groups, and the recent notes, folded.
+ */
+const home = {
+  /** The page's heading, the palette's row, and the first level of the toolbar's folder path. */
+  title: 'Home',
+  commands: {
+    home: 'Home',
+  },
+  field: {
+    label: 'Find a note, or name a new one',
+    placeholder: 'Find a note, or name a new one…',
+    results: 'Results',
+    /** The last row, unless a note already has exactly that name: make the note the field was given the name of. */
+    create: 'Create “{name:string}”',
+    create_hint: 'A new note at the top of the vault',
+  },
+  new_note: 'New note',
+  folders: {
+    heading: 'Folders',
+    browse_all: 'Browse all {count:number|int}',
+  },
+  groups: {
+    heading: 'Tab groups',
+    /** A group already open in a pane: its row goes to it. */
+    open: 'Open',
+  },
+  /** Under a list cut to its first rows: show every one, and back. */
+  all: 'All {count:number|int}',
+  fewer: 'Show fewer',
+  /** Neither a favourite nor a tab group yet. */
+  nothing_kept: 'Nothing kept at hand yet. Add a favourite from a note’s or a folder’s menu and it shows up here.',
+  recent: 'Recent',
+  recent_empty: 'No notes opened here yet',
+  /** The list of Home's doors to Settings (its accessible name), then the doors (settings-shaping ST6). */
+  more: 'More',
+  customise: 'Customise the app',
+  customise_hint: 'Layouts, keys and themes are files',
+  agents: 'Connect an agent',
+  agents_hint: 'Let an agent search and edit this vault',
+}
+
 const status_bar = {
   /** `words` and `chars` (round 3, Q4): grouped digits, as Obsidian's corner reads — "2,301 characters". */
   words: '{count:number|int} word{{s}}',
@@ -222,7 +303,8 @@ const panes = {
 const tabs = {
   list: 'Open notes',
   list_n: 'Open notes {index:number} of {total:number}',
-  untitled: 'New tab',
+  /** A tab with no note and no view in it shows Home (`navigation-shaping` N5) and is called what the vault is; this is the name where no vault name is known. */
+  untitled: 'Home',
   new_tab: 'New tab',
   more: 'Tab groups',
   no_groups: 'No tab groups in this pane yet',
@@ -232,23 +314,6 @@ const tabs = {
   menu: 'Actions for {name:string}',
   pin: 'Pin',
   unpin: 'Unpin',
-  picker: {
-    lead: 'Open a note',
-    placeholder: 'Type to filter…',
-    empty: 'No note matches',
-    new_note: 'New note',
-    open_note: 'Open note…',
-    recent: 'Recent',
-    recent_empty: 'No notes opened here yet',
-    results: 'Results',
-    /** settings-shaping ST6: the launcher's doors to Settings › Customise and › Agents. */
-    /** The list of the launcher's doors to Settings (its accessible name). */
-    more: 'More',
-    customise: 'Customise the app',
-    customise_hint: 'Layouts, keys and themes are files',
-    agents: 'Connect an agent',
-    agents_hint: 'Let an agent search and edit this vault',
-  },
   commands: {
     new: 'New tab',
     close: 'Close tab',
@@ -321,6 +386,14 @@ const groups = {
     unfold: 'Unfold group',
     close: 'Close group',
   },
+  /**
+   * The picker `group.add-tab` opens when the pane holds more than one group
+   * the tab could join: the menu's accessible name, and its heading.
+   */
+  add_menu: {
+    label: 'Add {name:string} to a group',
+    heading: 'Add tab to group',
+  },
   copied: 'Copied {count:number} link{{s}} from {name:string}',
   copy_failed: 'Could not reach the clipboard — nothing was copied.',
   commands: {
@@ -329,6 +402,9 @@ const groups = {
     close: 'Close group',
     copy_links: 'Copy group as links',
     ungroup: 'Ungroup tabs',
+    add_tab: 'Add tab to a group',
+    /** The same act as the strip-end list's `menu.open_links`, as a command. */
+    from_links: 'Open links of this note as a group',
     open: 'Open group: {name:string}',
     move: 'Move group to another pane',
     move_left: 'Move group to the pane left',
@@ -495,6 +571,9 @@ const tree = {
   new_folder: 'New folder',
   new_folder_in: 'New folder in {dir:string}',
   collapse_all: 'Collapse all folders',
+  /** The header's door to the folder browser (`navigation-shaping` N5): the top of the vault, or the New-note folder. */
+  browse: 'Browse the vault',
+  browse_in: 'Browse {dir:string}',
   filter_label: 'Filter:',
   filter: {
     all: 'All',
@@ -527,6 +606,7 @@ const tree = {
     unmount: 'Unmount…',
     add_share: 'Add a shared folder here…',
     history: 'History…',
+    browse: 'Browse this folder',
   },
   reason: {
     // No `share_root_shared`: a shared vault no longer blocks folder shares —
@@ -541,6 +621,32 @@ const tree = {
     inside_itself: "'{name:string}' cannot move inside itself",
     already_there: "'{name:string}' is already there",
     exists: "'{path:string}' already exists",
+  },
+}
+
+/**
+ * Favourites (`navigation-shaping` N3): the notes and folders a person chose,
+ * listed at the top of the navigator. "Favourite", never "pin" — a pin is a
+ * tab's state and the navigator as a column.
+ */
+const favourites = {
+  heading: 'Favourites',
+  /** The tree's and a tab's menu. */
+  add: 'Add to favourites',
+  remove: 'Remove from favourites',
+  /** The button on a row whose note or folder is not in the vault. */
+  remove_named: 'Remove {name:string} from favourites',
+  /** Said once Delete on a focused row took it out of the list (the note itself is untouched). */
+  removed: 'Removed {name:string} from favourites',
+  move_up: 'Move up',
+  move_down: 'Move down',
+  /** A row's menu, named for assistive tech. */
+  actions_for: 'Actions for the favourite {name:string}',
+  /** On a row whose target is not in the file list (it may still be arriving). */
+  missing: 'missing',
+  missing_title: '{path:string} is not in this vault. It may still be arriving; remove it if it is gone.',
+  commands: {
+    toggle: 'Add or remove this note from favourites',
   },
 }
 
@@ -1263,6 +1369,35 @@ const import_app = {
 
 const vault_switcher = {
   manage: 'Manage vaults…',
+}
+
+/**
+ * Switching vault (`navigation-shaping` N7): the picker `vault.switch` opens,
+ * the three commands, and the second line of a vault's row — only what the
+ * registry holds for certain (where the vault lives, and whether it is a
+ * folder someone shared, opened as a vault).
+ */
+const vaults = {
+  picker: {
+    placeholder: 'Switch vault…',
+    empty: 'No vault matches',
+    open_now: 'open now',
+  },
+  kind: {
+    folder: 'Folder on this device',
+    browser: 'In this browser',
+    phone: 'On this phone',
+  },
+  share: {
+    joined: 'shared with you',
+  },
+  commands: {
+    switch: 'Switch vault…',
+    last: 'Switch to the last vault',
+    open: 'Open vault: {name:string}',
+  },
+  opened_ms: '{name:string} opened in {ms:number} ms',
+  opened_s: '{name:string} opened in {seconds:string} s',
 }
 
 /**
@@ -3175,6 +3310,8 @@ const web = {
   rail,
   actions,
   breadcrumb,
+  browse,
+  home,
   status_bar,
   panes,
   tabs,
@@ -3183,6 +3320,7 @@ const web = {
   read,
   pill,
   tree,
+  favourites,
   tree_op,
   link_follow,
   palette,
@@ -3200,6 +3338,7 @@ const web = {
   manager,
   import_app,
   vault_switcher,
+  vaults,
   storage,
   downloads,
   settings,

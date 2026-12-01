@@ -22,7 +22,7 @@
  * the resolved bindings.
  */
 import { z } from 'zod'
-import { COMMAND_IDS } from './command-ids.js'
+import { COMMAND_IDS, VAULT_OPEN_COMMAND_PATTERN } from './command-ids.js'
 import { parseBinding, type BindingOverrides } from './commands.js'
 import { RESOURCE_NAME, choiceName, parseChoice, parseJsonFile, walkExtends, type Choice } from './resource-kind.js'
 
@@ -68,10 +68,15 @@ export type KeymapFile = z.infer<typeof KeymapFileSchema>
 /**
  * The documented schema — `spec/ohhi.keymap.v1.schema.json` is generated from
  * it — with the command ids enumerated, so an editor or an agent validating a
- * file is told about a typo. Same shape as `KeymapFileSchema`.
+ * file is told about a typo. Same shape as `KeymapFileSchema`. The one key
+ * that is not in the list is a vault's own command, `vault.open:<room>`
+ * (`navigation-shaping` N7): the set is the device's, the shape is fixed.
  */
 export const KeymapDocSchema = KeymapFileSchema.extend({
-  bindings: z.partialRecord(z.enum(COMMAND_IDS), KeymapBindingSchema),
+  bindings: z.partialRecord(
+    z.union([z.enum(COMMAND_IDS), z.string().regex(VAULT_OPEN_COMMAND_PATTERN)]),
+    KeymapBindingSchema
+  ),
 })
 
 /** The built-in keymaps, as files: `default` overrides nothing. */

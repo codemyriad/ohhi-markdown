@@ -10,7 +10,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLL } from '@ohhi/i18n'
 import { SimClock } from '@ohhi/testkit'
 import { slotsFrom } from '../pane-drag.js'
@@ -44,14 +44,14 @@ afterEach(() => {
 
 const pane = (): Pane => panesOf(panes.layout.tree)[0]
 
-/** `a  [Edible: b c]  d` — one group in the middle, loose tabs either side. */
+/** `a  [Research: b c]  d` — one group in the middle, loose tabs either side. */
 function stripWithGroup(): string {
   for (const path of FILES) panes.open(path)
   harness.flush()
   const p = pane()
   const id = panes.newGroup(p.tabs.find((x) => x.path === 'b.md')!.id, p.id)!
   panes.addToGroup(pane().tabs.find((x) => x.path === 'c.md')!.id, id)
-  panes.renameGroup(id, 'Edible')
+  panes.renameGroup(id, 'Research')
   harness.flush()
   return id
 }
@@ -61,13 +61,64 @@ function show(): void {
 }
 
 describe('TabStrip', () => {
+  it('scrolls the active tab into view when the arrangement changes, not when the pane is merely handed over again', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      for (const path of FILES) panes.open(path)
+      harness.flush()
+      const { rerender } = render(TabStrip, { pane: pane(), focused: false, panes, uid: 'u' })
+      const first = scrolled.mock.calls.length
+      expect(first).toBeGreaterThan(0)
+      // A press that focuses the pane: a new object, the same tabs, the same active one.
+      const same = pane()
+      await rerender({ pane: { ...same, tabs: [...same.tabs] }, focused: true })
+      expect(scrolled.mock.calls.length).toBe(first)
+      // A switch: another tab is the active one.
+      await rerender({ pane: { ...same, active: same.tabs[0].id } })
+      expect(scrolled.mock.calls.length).toBe(first + 1)
+      // A reorder: the same active tab, standing somewhere else.
+      await rerender({ pane: { ...same, active: same.tabs[0].id, tabs: [...same.tabs].reverse() } })
+      expect(scrolled.mock.calls.length).toBe(first + 2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  it('scrolls again when a group unfolds, and when a tab leaves its group without moving', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const id = stripWithGroup()
+      const open = pane()
+      const folded: Pane = { ...open, groups: open.groups.map((g) => ({ ...g, collapsed: true })) }
+      const { rerender } = render(TabStrip, { pane: folded, focused: true, panes, uid: 'u' })
+      const first = scrolled.mock.calls.length
+      // The same fold handed over again: nothing moved.
+      await rerender({ pane: { ...folded } })
+      expect(scrolled.mock.calls.length).toBe(first)
+      // Unfolded: the group's tabs are drawn again and push the active tab along.
+      await rerender({ pane: open })
+      expect(scrolled.mock.calls.length).toBe(first + 1)
+      // A tab leaves the group where it stands: same order, another shape.
+      const group = open.groups.find((g) => g.id === id)!
+      const left: Pane = { ...open, groups: [{ ...group, tabIds: group.tabIds.slice(0, 1) }] }
+      await rerender({ pane: left })
+      expect(scrolled.mock.calls.length).toBe(first + 2)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   it('gives each run its own tablist, named by its group or by where it is', () => {
     stripWithGroup()
     show()
     const lists = screen.getAllByRole('tablist')
     expect(lists.map((el) => el.getAttribute('aria-label'))).toEqual([
       t.list_n({ index: 1, total: 2 }),
-      'Edible',
+      'Research',
       t.list_n({ index: 2, total: 2 }),
     ])
     // The chip is a SIBLING of its group's tablist, never a child of one:
@@ -132,8 +183,8 @@ describe('TabStrip', () => {
     expect(open.map((s) => s.kind)).toEqual(['tab', 'chip', 'tab', 'tab', 'tab'])
     expect(open[1]).toMatchObject({ kind: 'chip', index: 1, endIndex: 3, groupId: id, folded: false })
     expect(open.filter((s) => s.kind === 'tab').map((s) => s.index)).toEqual([0, 1, 2, 3])
-    // A tab says which group it is in, which is what lets the hit test find
-    // the END of a run and treat its trailing half as the group's tail (P1.1).
+    // A tab says which group it is in, which is what lets the hit test read a
+    // chip and its tabs as ONE shape that a drop anywhere on joins (N2).
     expect(open.filter((s) => s.kind === 'tab').map((s) => s.groupId)).toEqual([null, id, id, null])
 
     cleanup()
@@ -145,6 +196,79 @@ describe('TabStrip', () => {
     // which is what makes "drop anywhere on it" mean "append to that group".
     expect(folded.map((s) => s.kind)).toEqual(['tab', 'chip', 'tab'])
     expect(folded[1]).toMatchObject({ folded: true, index: 1, endIndex: 3 })
+  })
+
+  it('draws a group as one shape: its chip and its tabs inside, loose tabs outside (N2)', () => {
+    const id = stripWithGroup()
+    show()
+    const shape = screen.getByTestId(`group-shape:${id}`)
+    // The chip's slot and the group's tablist are the shape's two children —
+    // still siblings, which is what keeps the chip out of the tablist.
+    expect([...shape.children].map((el) => el.getAttribute('data-slot-kind') ?? el.getAttribute('role'))).toEqual([
+      'chip',
+      'tablist',
+    ])
+    expect(shape).not.toHaveAttribute('role')
+    const inside = [...document.querySelectorAll<HTMLElement>('[data-slot-kind="tab"]')].filter((el) =>
+      shape.contains(el)
+    )
+    expect(inside.map((el) => el.dataset.path)).toEqual(['b.md', 'c.md'])
+    // The shape is painted from the group's own colour slot.
+    expect(shape.getAttribute('style')).toContain(`var(--ed-group-${pane().groups[0].color})`)
+  })
+
+  it('keeps the selected tab inside its group’s shape, marked as a member', () => {
+    const id = stripWithGroup()
+    const p = pane()
+    panes.activate(p.id, p.tabs.find((x) => x.path === 'c.md')!.id)
+    harness.flush()
+    show()
+    const selected = screen.getByRole('tab', { selected: true }).closest<HTMLElement>('[data-slot-kind="tab"]')!
+    expect(screen.getByTestId(`group-shape:${id}`).contains(selected)).toBe(true)
+    // It wears the group's tint (`.group-tab`), never the loose tab's own
+    // background, which is what made it look detached from the group.
+    expect(selected).toHaveClass('group-tab')
+    expect(selected).toHaveAttribute('data-selected', 'true')
+    expect(selected).not.toHaveClass('bg-ed-tab-active-bg')
+  })
+
+  it('folds to a shape that is the chip alone', () => {
+    const id = stripWithGroup()
+    panes.toggleGroup(id)
+    harness.flush()
+    show()
+    const shape = screen.getByTestId(`group-shape:${id}`)
+    expect(shape.querySelector('[role="tablist"]')).toBeNull()
+    expect(shape.querySelector('[data-slot-kind="chip"]')).not.toBeNull()
+  })
+
+  it('lights the whole group while a held tab would join it, and only then', () => {
+    const id = stripWithGroup()
+    const p = pane()
+    const held = p.tabs.find((x) => x.path === 'd.md')!
+    const payload = { tabIds: [held.id], fromPaneId: p.id, groupId: null, label: 'd', color: null }
+    const strip = { kind: 'strip' as const, paneId: p.id, at: 3, x: 0, top: 0, height: 0 }
+    /** The shell with a drag in flight over `groupId` (jsdom has no hit test). */
+    const dragging = (groupId: string | null): PaneShell =>
+      new Proxy(panes, {
+        get: (target, key) =>
+          key === 'drag'
+            ? { payload, x: 0, y: 0, target: { ...strip, groupId } }
+            : Reflect.get(target, key),
+      })
+
+    render(TabStrip, { pane: p, focused: true, panes: dragging(id), uid: 'u' })
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'true')
+    cleanup()
+
+    // Over the strip but outside the group: the shape stays quiet.
+    render(TabStrip, { pane: p, focused: true, panes: dragging(null), uid: 'u' })
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'false')
+    cleanup()
+
+    // No drag at all.
+    show()
+    expect(screen.getByTestId(`group-shape:${id}`)).toHaveAttribute('data-drop-target', 'false')
   })
 
   it('gives focus back to the tab a context menu acted on, not to the body', async () => {

@@ -12,7 +12,7 @@
   let chip = $state<HTMLElement>()
 </script>
 
-<button bind:this={chip} data-testid="opener" onclick={() => (open = true)}>Edible</button>
+<button bind:this={chip} data-testid="opener" onclick={() => (open = true)}>Research</button>
 {#if open}
   <Popover
     anchor={anchored ? (chip ?? null) : null}

@@ -158,3 +158,34 @@ export function presenceInk(i: number): string {
   const slot = (((i % PRESENCE_SLOTS) + PRESENCE_SLOTS) % PRESENCE_SLOTS) + 1
   return readToken(`--ed-presence-fg-${slot}`) || '#ffffff'
 }
+
+/**
+ * The size scale (`navigation-shaping` N6): the shell's bars, rows and
+ * controls. Each has a fine-pointer value and a larger one under
+ * `pointer: coarse`, both in `_contract.css`; no theme restates them, and
+ * `theme-contract.test.ts` asserts the two scales against each other.
+ */
+export const SIZE_TOKENS = [
+  '--ed-size-control',
+  '--ed-size-icon',
+  '--ed-size-bar',
+  '--ed-size-strip',
+  '--ed-size-tab-label',
+  '--ed-size-tab-close',
+  '--ed-size-row',
+  '--ed-size-menu-row',
+  '--ed-size-status',
+  '--ed-size-group-gutter',
+] as const
+
+/**
+ * Sizes derived from the scale, declared once and never restated per pointer:
+ * the control as drawn inside a strip-height row, and inside a status bar.
+ */
+export const DERIVED_SIZE_TOKENS = ['--ed-size-strip-control', '--ed-size-status-control'] as const
+
+/**
+ * A control's width in a toolbar too narrow for the full scale (a phone):
+ * one value at every pointer, never under the 24px minimum target.
+ */
+export const NARROW_CONTROL_TOKEN = '--ed-size-control-narrow'

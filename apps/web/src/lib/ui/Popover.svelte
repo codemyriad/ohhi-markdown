@@ -125,7 +125,7 @@
     role="dialog"
     aria-label={title}
     data-testid={testid}
-    class="{LAYER.dialog} rounded-lg border border-base-300 bg-base-100 text-base-content shadow-xl focus:outline-none"
+    class="{LAYER.dialog} rounded-lg border border-base-300 bg-base-100 text-base-content shadow-xl [--ed-control-width:initial] focus:outline-none"
   >
     {@render children()}
   </div>

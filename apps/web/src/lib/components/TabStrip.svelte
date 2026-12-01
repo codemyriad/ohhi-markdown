@@ -6,18 +6,35 @@
    * equivalent (R8).
    *
    * The strip iterates `stripItems(pane)`, which yields a chip before each
-   * group's run and then the run's tabs, and draws each group's colour as a
-   * 2 px rule over its tabs. `GroupChip.svelte` fills the `groupChip` snippet.
+   * group's run and then the run's tabs. `GroupChip.svelte` fills the
+   * `groupChip` snippet.
+   *
+   * **A group is one closed shape** (`navigation-shaping` N2): its chip and
+   * its tabs sit in one outlined box, tinted with the group's own
+   * `--ed-group-N`, with a gutter either side — so a tab is plainly inside a
+   * group or outside it, and the box is exactly what a drop on it joins
+   * (`pane-drag.ts`). The selected tab keeps the tint, deeper, and takes the
+   * colour cap, so it reads as the group's lit tab rather than as a loose one.
+   * While a tab is dragged over a group the whole box lights up.
    *
    * **Why the strip holds several tablists.** ARIA lets a `tablist` own
    * nothing but `tab`s, so a group chip — a real button with `aria-expanded`
    * — cannot live inside one; axe fails the pane on `aria-required-children`
    * the moment a chip is rendered there. So the items are grouped into runs:
    * a chip is a plain sibling, and each contiguous run of visible tabs is its
-   * own tablist, named after the group it belongs to. DOM order still matches
-   * what is on screen, so a screen reader hears a group's chip immediately
-   * before that group's tabs. Roving focus is unchanged — it walks every
-   * `[role=tab]` in the strip, which is what the user sees as one row.
+   * own tablist, named after the group it belongs to. The group's box is a
+   * plain `div` around those two siblings — it has no role, so it changes
+   * nothing a screen reader hears. DOM order still matches what is on screen,
+   * so a screen reader hears a group's chip immediately before that group's
+   * tabs. Roving focus is unchanged — it walks every `[role=tab]` in the
+   * strip, which is what the user sees as one row.
+   *
+   * **Sizes are the scale's** (`navigation-shaping` N6): the strip's height,
+   * a tab's label and its close mark read `--ed-size-strip`, `-tab-label` and
+   * `-tab-close`, and the strip narrows `--ed-size-control` for its own
+   * controls so they sit inside its hairline. The gutter beside a group's
+   * shape is `--ed-size-group-gutter` (wider for a finger): it is where a
+   * drop lands outside the group, and the hit test's caller measures it.
    *
    * The `data-slot-*` attributes are what the drag hit test measures — the
    * strip is the only thing that knows where its items are drawn.
@@ -26,6 +43,7 @@
     ChevronDown,
     CodeXml,
     Eye,
+    House,
     PenLine,
     Pin,
     Plus,
@@ -46,7 +64,7 @@
     type ViewMode,
     VIEW_MODES,
   } from '../panes.js'
-  import { viewDef } from '../views.js'
+  import { homeTabName, viewDef } from '../views.js'
   import { newTabDocks } from '../pane-chrome.js'
   import { presenceFor, type PresenceByPath } from '../presence.js'
   import PresenceStack from './PresenceStack.svelte'
@@ -97,9 +115,12 @@
   }: Props = $props()
 
   type TabItem = Extract<StripItem, { kind: 'tab' }>
-  type TabRun = { key: string; kind: 'tabs'; group: Group | null; label: string; items: TabItem[] }
-  /** A chip, or the run of tabs one tablist holds. */
-  type Run = { key: string; kind: 'chip'; item: Extract<StripItem, { kind: 'chip' }> } | TabRun
+  type ChipItem = Extract<StripItem, { kind: 'chip' }>
+  /** A run of loose tabs: one tablist. */
+  type TabRun = { key: string; kind: 'tabs'; label: string; items: TabItem[] }
+  /** A group as it is drawn: its chip, then the tablist of its visible tabs. */
+  type GroupRun = { key: string; kind: 'group'; group: Group; chip: ChipItem; label: string; items: TabItem[] }
+  type Run = TabRun | GroupRun
 
   const t = $derived($LL.web.tabs)
   const r = $derived($LL.web.read)
@@ -128,42 +149,56 @@
   const stripIds = $derived(shell?.layout.spec.bars.tabs ?? [])
   const currentMode = $derived(panes.modeOf(current))
   const items = $derived(stripItems(pane))
-  /** Consecutive tabs of the same group (or of none) share one tablist. */
+  /**
+   * A group's chip and its visible tabs are one run; consecutive loose tabs
+   * are another. `stripItems` yields a chip immediately before its group's
+   * tabs, and groups are contiguous (`normalizeGroups`), so a grouped tab
+   * always finds its own group's run open.
+   */
   const runs = $derived.by(() => {
     const out: Run[] = []
-    let openId: string | null | undefined
     for (const item of items) {
       if (item.kind === 'chip') {
-        out.push({ key: `c${item.group.id}`, kind: 'chip', item })
-        openId = undefined
+        out.push({
+          key: `g${item.group.id}`,
+          kind: 'group',
+          group: item.group,
+          chip: item,
+          label: groupLabel(item.group.name),
+          items: [],
+        })
         continue
       }
-      const gid = item.group?.id ?? null
-      if (gid !== openId) {
-        openId = gid
-        out.push({ key: `l${item.tab.id}`, kind: 'tabs', group: item.group, label: '', items: [] })
-      }
       const last = out[out.length - 1]
-      if (last.kind === 'tabs') last.items.push(item)
+      if (item.group && last?.kind === 'group' && last.group.id === item.group.id) last.items.push(item)
+      else if (!item.group && last?.kind === 'tabs') last.items.push(item)
+      else out.push({ key: `l${item.tab.id}`, kind: 'tabs', label: '', items: [item] })
     }
-    // A grouped run is named by its group. A loose one is named by WHERE it is:
-    // three lists all called "Open notes" tell a screen-reader user nothing
-    // about which side of which group they have landed in.
-    const loose = out.filter((r): r is TabRun => r.kind === 'tabs' && !r.group)
-    for (const run of out) {
-      if (run.kind !== 'tabs') continue
-      run.label = run.group
-        ? groupLabel(run.group.name)
-        : loose.length > 1
-          ? t.list_n({ index: loose.indexOf(run) + 1, total: loose.length })
-          : t.list()
+    // A loose run is named by WHERE it is: three lists all called "Open notes"
+    // tell a screen-reader user nothing about which side of which group they
+    // have landed in. (A grouped run is named by its group, above.)
+    const loose = out.filter((r): r is TabRun => r.kind === 'tabs')
+    for (const run of loose) {
+      run.label =
+        loose.length > 1 ? t.list_n({ index: loose.indexOf(run) + 1, total: loose.length }) : t.list()
     }
     return out
   })
+  /**
+   * The group a held tab would join if it were let go now, so that group's
+   * whole shape can say so. Null for a drop that lands outside every group,
+   * and for a chip drag — a group goes beside another group, never into it.
+   */
+  const joining = $derived.by(() => {
+    const target = panes.drag?.target
+    return target?.kind === 'strip' && target.paneId === pane.id ? (target.groupId ?? null) : null
+  })
   const tabDomId = (id: string): string => `${uid}-tab-${id}`
   const panelDomId = (id: string): string => `${uid}-panel-${id}`
+  /** A tab with nothing in it shows Home, and is called what the vault is. */
+  const homeName = homeTabName(() => t.untitled())
   const nameOf = (tab: Tab): string =>
-    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : t.untitled()
+    tab.path ? displayName(tab.path) : tab.view ? viewDef(tab.view).title($LL, tab.viewArg) : homeName()
   const dragging = $derived(new Set(panes.drag?.payload.tabIds ?? []))
 
   /** Right-clicked tab and where, or null; one menu per strip, not per tab. */
@@ -194,8 +229,21 @@
 
   // Keep the active tab in view after a switch, a reorder or a drop — the
   // strip scrolls horizontally and 21 tabs do not fit (the measured vault).
+  // Keyed on what places the active tab — which tab it is, the order the
+  // tabs stand in, which group each is in and whether that group is folded
+  // (a fold or an unfold, a tab joining or leaving a group all move it) — and
+  // not on the pane object: a press that only focuses the pane hands the
+  // strip a new object with the same arrangement, and scrolling then would
+  // move the strip under the pointer, onto another tab or chip.
+  const arrangement = $derived(
+    [
+      pane.active ?? '',
+      pane.tabs.map((tab) => tab.id).join(' '),
+      pane.groups.map((group) => `${group.id}:${group.collapsed ? 1 : 0}:${group.tabIds.join(',')}`).join(' '),
+    ].join('\n')
+  )
   $effect(() => {
-    pane.active
+    void arrangement
     listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
@@ -265,18 +313,25 @@
     data-slot-group={item.group?.id}
     data-testid="tab:{pane.id}:{tab.id}"
     data-path={tab.path}
-    style={item.group ? `--ed-tab-group: var(--ed-group-${item.group.color})` : undefined}
+    data-selected={selected}
     oncontextmenu={(e) => {
       e.preventDefault()
       menu = { tab, x: e.clientX, y: e.clientY }
     }}
     onpointerdown={(e) => startDrag(e, tab)}
     ondblclick={() => panes.togglePin(tab.id)}
-    class="group relative flex max-w-[11rem] min-w-[4rem] shrink-0 touch-none items-center gap-1 border-r border-base-300 pr-1 pl-2 select-none
-      {selected ? 'bg-ed-tab-active-bg text-base-content' : 'text-base-content/70 hover:bg-base-300'}
+    class="group relative flex max-w-[11rem] min-w-[4rem] shrink-0 touch-none items-center gap-1 pr-1 pl-2 select-none
+      {item.group
+        ? `group-tab border-l ${selected ? 'text-base-content' : 'text-base-content/80'}`
+        : `border-r border-base-300 ${
+            selected ? 'bg-ed-tab-active-bg text-base-content' : 'text-base-content/70 hover:bg-base-300'
+          }`}
       {dragging.has(tab.id) ? 'opacity-35' : ''}"
   >
-    {#if item.group}
+    <!-- Inside a group the tint and the outline are the membership; the cap
+         marks the group's SELECTED tab, which keeps the tint (deeper) instead
+         of the page's own background, so it still reads as one of the group. -->
+    {#if item.group && selected}
       <span
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-0 top-0 h-ed-group-cap"
@@ -299,7 +354,8 @@
         else panes.activate(pane.id, tab.id)
       }}
       onkeydown={(e) => onTabKeydown(e, tab)}
-      class="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary"
+      class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-ed-tab-label focus-visible:outline-2 focus-visible:outline-primary
+        {item.group ? 'focus-visible:-outline-offset-2' : ''}"
     >
       {#if tab.pinned}
         <Pin size={10} aria-hidden="true" class="shrink-0" />
@@ -316,6 +372,9 @@
       {#if tab.view && !tab.path}
         {@const ViewIcon = viewDef(tab.view).icon}
         <ViewIcon size={11} aria-hidden="true" class="shrink-0" />
+      {:else if !tab.path}
+        <!-- Home: marked like every tab that is not a note. -->
+        <House size={11} aria-hidden="true" class="shrink-0" />
       {/if}
       <span class="truncate">{nameOf(tab)}</span>
       {#if tab.path}
@@ -332,10 +391,11 @@
           data-tab-close
           aria-hidden="true"
           data-testid="tab-close:{pane.id}:{tab.id}"
-          class="ml-auto shrink-0 rounded p-0.5 text-base-content/70 hover:bg-base-300 hover:text-base-content
+          class="ml-auto flex size-ed-tab-close shrink-0 items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content
             {selected ? 'visible' : 'invisible group-hover:visible'}"
         >
-          <X size={11} />
+          <!-- The glyph is half its box: 11px in 22, 16px in 32. -->
+          <X size={11} class="size-1/2" />
         </span>
       {/if}
     </button>
@@ -344,7 +404,7 @@
 
 <div
   data-strip
-  class="@container/strip flex h-8 shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg"
+  class="@container/strip flex h-ed-strip shrink-0 items-stretch border-b border-base-300 bg-ed-strip-bg [--ed-size-control:var(--ed-size-strip-control)]"
   style={focused && insetMark
     ? 'box-shadow: inset 0 calc(-1 * var(--ed-pane-focus-width)) 0 var(--ed-pane-focus)'
     : undefined}
@@ -352,22 +412,40 @@
   <div
     bind:this={listEl}
     data-testid="tabs:{pane.id}"
+    data-strip-tabs
     class="flex min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
   >
     <!-- The run's content, as wide as its tabs: what the overflow test measures. -->
     <div bind:this={runEl} class="flex w-max shrink-0 items-stretch">
       {#each runs as run (run.key)}
-        {#if run.kind === 'chip'}
+        {#if run.kind === 'group'}
+          <!-- The group's shape. No role: the chip and the tablist inside it
+               stay siblings, which is what ARIA asks of them (see the top). -->
           <div
-            role="presentation"
-            data-slot-index={run.item.index}
-            data-slot-end={run.item.endIndex}
-            data-slot-kind="chip"
-            data-slot-group={run.item.group.id}
-            data-slot-folded={run.item.group.collapsed}
-            class="flex items-stretch"
+            data-testid="group-shape:{run.group.id}"
+            data-group-shape={run.group.id}
+            data-drop-target={joining === run.group.id}
+            style="--ed-tab-group: var(--ed-group-{run.group.color})"
+            class="group-shape mx-ed-group-gutter my-0.5 flex shrink-0 items-stretch overflow-hidden rounded-md border"
           >
-            {#if groupChip}{@render groupChip(run.item.group, pane)}{/if}
+            <div
+              role="presentation"
+              data-slot-index={run.chip.index}
+              data-slot-end={run.chip.endIndex}
+              data-slot-kind="chip"
+              data-slot-group={run.group.id}
+              data-slot-folded={run.group.collapsed}
+              class="flex items-stretch"
+            >
+              {#if groupChip}{@render groupChip(run.group, pane)}{/if}
+            </div>
+            {#if run.items.length > 0}
+              <div role="tablist" aria-label={run.label} class="flex items-stretch">
+                {#each run.items as item (item.tab.id)}
+                  {@render tabSlot(item)}
+                {/each}
+              </div>
+            {/if}
           </div>
         {:else}
           <div role="tablist" aria-label={run.label} class="flex items-stretch">
@@ -403,7 +481,10 @@
       />
       </span>
     {/if}
-    {#if docked}{@render newTab()}{/if}
+    <!-- Docked, the `+` takes from the run's room at least what it added to
+         the run's content (its box and the same `px-1`): `newTabDocks` then
+         never flips back at the boundary, whatever the control's size. -->
+    {#if docked}<div class="flex shrink-0 items-center px-1">{@render newTab()}</div>{/if}
     {#if current?.path}
       {@const tabId = current.id}
       {@const CurrentIcon = MENU_ICON[currentMode]}
@@ -415,9 +496,9 @@
             aria-label={r.mode_menu_current({ mode: r.modes[currentMode]() })}
             data-testid="tab-mode:{pane.id}"
             data-mode={currentMode}
-            class="flex items-center gap-0.5 rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex min-h-ed-control min-w-ed-control items-center justify-center gap-0.5 rounded px-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <CurrentIcon size={14} aria-hidden="true" />
+            <CurrentIcon size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
             <ChevronDown size={10} aria-hidden="true" />
           </button>
         {/snippet}
@@ -446,9 +527,9 @@
           type="button"
           aria-label={t.more()}
           data-testid="tab-more:{pane.id}"
-          class="rounded p-1 text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex min-h-ed-control min-w-ed-control items-center justify-center rounded text-base-content/70 hover:bg-base-300 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ChevronDown size={14} aria-hidden="true" />
+          <ChevronDown size={14} aria-hidden="true" class="size-ed-icon shrink-0" />
         </button>
       {/snippet}
       {#snippet children(attrs)}
@@ -476,3 +557,32 @@
     onClose={closeMenu}
   />
 {/if}
+
+<!-- The group's shape, in the group's own colour (`navigation-shaping` N2).
+     Every value is the `--ed-group-N` the shape sets as `--ed-tab-group`,
+     mixed down: a theme that retints the band retints all of this. Plain
+     rules rather than utilities because they are states of one token, and
+     unlayered so they sit over the utilities' border colour. -->
+<style>
+  .group-shape {
+    background: color-mix(in srgb, var(--ed-tab-group) 10%, transparent);
+    border-color: color-mix(in srgb, var(--ed-tab-group) 65%, transparent);
+  }
+  /* A held tab is over this group: the whole shape is where it will land. */
+  .group-shape[data-drop-target='true'] {
+    background: color-mix(in srgb, var(--ed-tab-group) 24%, transparent);
+    border-color: var(--ed-tab-group);
+    box-shadow: 0 0 0 1px var(--ed-tab-group);
+  }
+  .group-tab {
+    border-color: color-mix(in srgb, var(--ed-tab-group) 35%, transparent);
+  }
+  .group-tab:hover {
+    background: color-mix(in srgb, var(--ed-tab-group) 16%, transparent);
+  }
+  /* Selected inside a group: the tint, deeper, over the selected tab's own
+     background — never that background alone, which reads as a loose tab. */
+  .group-tab[data-selected='true'] {
+    background: color-mix(in srgb, var(--ed-tab-group) 26%, var(--ed-tab-active-bg));
+  }
+</style>

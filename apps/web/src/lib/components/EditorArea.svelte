@@ -45,8 +45,9 @@
   import type { PaneChrome } from '../pane-chrome.js'
   import type { PaneShell } from '../workspace-panes.svelte.js'
   import { textPaths, type Workspace } from '../workspace.svelte.js'
+  import AddTabToGroup from './AddTabToGroup.svelte'
   import CornerStatus from './CornerStatus.svelte'
-  import Dock, { DOCK_CLEAR_PX } from './Dock.svelte'
+  import Dock, { DOCK_CLEAR } from './Dock.svelte'
   import FormatBar from './FormatBar.svelte'
   import GroupChip from './GroupChip.svelte'
   import ModeBar from './ModeBar.svelte'
@@ -66,8 +67,11 @@
     now: () => number
     /** Create the note an unresolved wikilink points at (`file-actions`). */
     onCreateFromLink: (target: string) => void
-    /** The empty tab's *New note*: made by `file-actions.createNote`, into THAT tab. */
-    onNewNote: (tabId: string) => void
+    /**
+     * Home's *New note*, and its field's *Create* with the name typed: made
+     * by `file-actions.createNote`, into THAT tab.
+     */
+    onNewNote: (tabId: string, name?: string) => void
     /** Which pane chrome the layout spec gives every pane (spike S21); absent → today's. */
     chrome?: PaneChrome
     /**
@@ -115,7 +119,7 @@
    * keeps that much of its first row free, so the strip never covers a
    * control. Zero when no strip floats there.
    */
-  const dockClear = $derived(floatingDock && onNote && layout?.spec.dock.position === 'top-right' ? DOCK_CLEAR_PX : 0)
+  const dockClear = $derived(floatingDock && onNote && layout?.spec.dock.position === 'top-right' ? DOCK_CLEAR : '0px')
 
   /**
    * The floating bars and the dock follow the visible area, not the layout
@@ -310,11 +314,8 @@
      * an empty tab is a slot waiting for a note.
      */
     newNote: onNewNote,
-    openQuick: () => nav.open('quick-open'),
-    bindings: {
-      newNote: nav.registry.binding('file.new'),
-      openQuick: nav.registry.binding('nav.quick-open'),
-    },
+    bindings: { newNote: nav.registry.binding('file.new') },
+    groups,
     resolveLink: (target, from) => nav.resolveLink(target, from),
     createFromLink: onCreateFromLink,
     linkCandidates: () => textPaths(workspace.ui.files),
@@ -362,7 +363,7 @@
     style:--ed-measure={editor ? MEASURES[editor.measure] : undefined}
     style:--ed-float-bottom="{padBottom}px"
     style:--ed-float-top="{padTop}px"
-    style:--ed-dock-clear="{dockClear}px"
+    style:--ed-dock-clear={dockClear}
   >
     <div bind:this={stage} class="relative flex min-h-0 min-w-0 flex-1 bg-base-200">
       <PaneTree node={treeRoot} {ctx} />
@@ -442,6 +443,9 @@
       {/if}
     </div>
     <ModeBar {panes} />
+    <!-- Inside the landmark: a menu outside every region is one a screen
+         reader's region navigation cannot reach (`AddTabToGroup`). -->
+    <AddTabToGroup {panes} {groups} />
   </main>
   {#if floatingDock && layout}
     <Dock {workspace} {nav} {layout} form="float" {area} showStrip={onNote} refocus={focusPane} />

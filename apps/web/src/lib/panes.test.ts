@@ -19,6 +19,7 @@ import {
   liveGuidsInput,
   moveTab,
   navigateInTab,
+  navigateViewInTab,
   neighbour,
   newTab,
   normalize,
@@ -45,6 +46,7 @@ import {
   stripItems,
   swapPanes,
   tabOf,
+  TRAIL_MAX,
   travelTab,
   viewTabOf,
   visibleTabs,
@@ -53,6 +55,7 @@ import {
   type Layout,
   type Pane,
   type Split,
+  type Tab,
 } from './panes.js'
 import {
   chris,
@@ -96,7 +99,7 @@ describe('serialize / normalize', () => {
       ['Myriad', 3, false],
     ])
     expect(activeTab(top)?.path).toBe('Myriad Distribution Push.md')
-    expect(activeTab(paneAt(l, 3))?.path).toBe('Edible/Edible Distribution Push (Aug 2026).md')
+    expect(activeTab(paneAt(l, 3))?.path).toBe('Research/Research Distribution Push (Aug 2026).md')
     expect(l.focus).toBe('bl')
   })
 
@@ -300,6 +303,22 @@ describe('openPath (Fork 1-B: every open is a tab)', () => {
     const after = paneAt(l, 0)
     expect(pathsOf(after)).toEqual([null, 'a.md', 'b.md', 'd.md', 'c.md'])
     expect(groupOf(after, tabIdFor(after, 'd.md'))?.name).toBe('cluster')
+  })
+
+  it('a background open from a grouped tab joins that group, right after it (N2)', () => {
+    let { l, gen } = strip('a.md', 'b.md', 'c.md')
+    const pane = paneAt(l, 0)
+    const a = tabIdFor(pane, 'a.md')
+    const b = tabIdFor(pane, 'b.md')
+    l = { ...l, tree: withGroup(pane, 'cluster', [a, b]) }
+    // Open from the group's FIRST tab: the new one lands after it, not at the
+    // group's end, and the tab it was opened from keeps the focus.
+    l = activate(l, pane.id, a, 1)
+    l = openPath(l, 'd.md', { background: true }, gen)
+    const after = paneAt(l, 0)
+    expect(pathsOf(after)).toEqual([null, 'a.md', 'd.md', 'b.md', 'c.md'])
+    expect(groupOf(after, tabIdFor(after, 'd.md'))?.name).toBe('cluster')
+    expect(activeTab(after)?.path).toBe('a.md')
   })
 
   it('opens in the background without stealing the active tab', () => {
@@ -740,7 +759,7 @@ describe('focus, rotate and zoom', () => {
     const zoomed = zoom(l, bl.id)
     expect(zoomed.zoom).toBe(bl.id)
     expect(liveGuidsInput(zoomed)).toEqual([
-      { paneId: bl.id, path: 'Edible/Edible Distribution WIP.md' },
+      { paneId: bl.id, path: 'Research/Research Distribution WIP.md' },
     ])
     expect(liveGuidsInput(zoom(zoomed, null))).toHaveLength(4)
     // A structural op cannot leave a hidden pane zoomed.
@@ -1215,5 +1234,223 @@ describe('a companion beside a pane (the Session beside its note, Chris 2026-10-
     const inHomeOnly = pathsOf(paneAt(l, 0)).find((p) => p !== active)!
     expect(paneShowing(l, inHomeOnly)?.pane.id).toBe(home)
     expect(paneShowing(l, 'nowhere.md')).toBeNull()
+  })
+})
+
+describe('a view navigated in place (navigation-shaping N4)', () => {
+  /** One pane, one `log` tab with argument `arg` — any view kind walks the same trail. */
+  function viewTab(arg: string) {
+    const gen = ids('n')
+    const l = openView(createLayout(gen), 'log', { arg }, gen)
+    return { l, gen, t: activeTab(paneAt(l, 0))!.id }
+  }
+  const argsOf = (t: Tab | null): (string | undefined)[] => (t?.history ?? []).map((w) => w.viewArg)
+
+  it('keeps the tab, changes its argument and records where it was', () => {
+    let { l, t } = viewTab('')
+    expect(tabOf(l, t)).toMatchObject({ history: [], historyAt: -1 })
+    l = navigateViewInTab(l, t, 'Projects', 1)
+    expect(paneAt(l, 0).tabs).toHaveLength(1)
+    expect(tabOf(l, t)).toMatchObject({ view: 'log', viewArg: 'Projects', path: null, historyAt: 1 })
+    expect(argsOf(tabOf(l, t))).toEqual(['', 'Projects'])
+    l = navigateViewInTab(l, t, 'Projects/Plans', 2)
+    expect(argsOf(tabOf(l, t))).toEqual(['', 'Projects', 'Projects/Plans'])
+  })
+
+  it('Back returns to the previous argument, Forward goes on, a new turn drops what was ahead', () => {
+    let { l, t } = viewTab('')
+    l = navigateViewInTab(l, t, 'Projects', 1)
+    l = navigateViewInTab(l, t, 'Projects/Plans', 2)
+    expect(canTravel(tabOf(l, t), -1)).toBe(true)
+    l = travelTab(l, t, -1)
+    expect(tabOf(l, t)).toMatchObject({ view: 'log', viewArg: 'Projects', path: null })
+    l = travelTab(l, t, -1)
+    expect(tabOf(l, t)).toMatchObject({ view: 'log', viewArg: '' })
+    expect(canTravel(tabOf(l, t), -1)).toBe(false)
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)?.viewArg).toBe('Projects')
+    l = navigateViewInTab(l, t, 'Reading', 3)
+    expect(argsOf(tabOf(l, t))).toEqual(['', 'Projects', 'Reading'])
+    expect(canTravel(tabOf(l, t), 1)).toBe(false)
+  })
+
+  it('does nothing new for the argument it already shows, or for a note tab', () => {
+    let { l, t } = viewTab('Projects')
+    l = navigateViewInTab(l, t, 'Projects', 1)
+    expect(tabOf(l, t)?.history).toEqual([])
+    const notes = strip('a.md')
+    const note = tabIdFor(paneAt(notes.l, 0), 'a.md')
+    expect(tabOf(navigateViewInTab(notes.l, note, 'Projects', 1), note)).toMatchObject({ path: 'a.md' })
+  })
+
+  it('activates the tab of this pane already showing that argument', () => {
+    let { l, gen, t } = viewTab('')
+    l = openPath(l, 'a.md', {}, gen)
+    l = openView(l, 'log', { arg: 'Projects' }, gen)
+    const other = activeTab(paneAt(l, 0))!.id
+    expect(other).not.toBe(t)
+    l = navigateViewInTab(l, t, 'Projects', 5)
+    expect(activeTab(paneAt(l, 0))?.id).toBe(other)
+    expect(tabOf(l, t)?.viewArg).toBe('')
+  })
+
+  it('the trail survives the prune, a save and a load', () => {
+    let { l, gen, t } = viewTab('')
+    l = navigateViewInTab(l, t, 'Projects', 1)
+    l = prune(l, new Set(), gen)
+    expect(argsOf(tabOf(l, t))).toEqual(['', 'Projects'])
+    const back = normalize(JSON.parse(JSON.stringify(serialize(l))), gen)!
+    expect(tabOf(back, t)).toMatchObject({ view: 'log', viewArg: 'Projects', historyAt: 1 })
+    expect(tabOf(back, t)?.history).toEqual([
+      { path: '', cursor: null, scroll: 0, view: 'log', viewArg: '' },
+      { path: '', cursor: null, scroll: 0, view: 'log', viewArg: 'Projects' },
+    ])
+    expect(tabOf(travelTab(back, t, -1), t)?.viewArg).toBe('')
+  })
+
+  it('a trail of notes and views lands on each as what it was', () => {
+    // An empty tab that had walked notes, then was filled by a view.
+    let { l, gen } = strip()
+    const t = paneAt(l, 0).tabs[0].id
+    l = navigateInTab(l, t, 'a.md', 1)
+    l = editLayout(l, (d) => {
+      const tab = tabOf(d, t)!
+      tab.path = null
+      tab.view = 'log'
+      tab.viewArg = ''
+    })
+    l = navigateViewInTab(l, t, 'Projects', 2)
+    expect(tabOf(l, t)?.history.map((w) => w.view ?? w.path)).toEqual(['a.md', 'log', 'log'])
+    l = travelTab(travelTab(l, t, -1), t, -1)
+    expect(tabOf(l, t)).toMatchObject({ path: 'a.md' })
+    expect(tabOf(l, t)?.view).toBeUndefined()
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)).toMatchObject({ path: null, view: 'log', viewArg: '' })
+    void gen
+  })
+})
+
+describe('the folder browser tab against the vault (navigation-shaping N4)', () => {
+  it('follows its folder through a rename, trail and all', () => {
+    const gen = ids('b')
+    let l = openView(createLayout(gen), 'browse', { arg: 'Projects' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    l = navigateViewInTab(l, t, 'Projects/Plans', 1)
+    l = rename(l, 'Projects', 'Work', gen)
+    expect(tabOf(l, t)).toMatchObject({ view: 'browse', viewArg: 'Work/Plans', historyAt: 1 })
+    expect(tabOf(l, t)?.history.map((w) => w.viewArg)).toEqual(['Work', 'Work/Plans'])
+    // A rename elsewhere leaves it alone; so does one that only shares a prefix.
+    l = rename(l, 'Wor', 'Other', gen)
+    expect(tabOf(l, t)?.viewArg).toBe('Work/Plans')
+    l = travelTab(l, t, -1)
+    expect(tabOf(l, t)?.viewArg).toBe('Work')
+  })
+
+  it('a view whose argument is not a folder is never rewritten by a rename', () => {
+    const gen = ids('b')
+    let l = openView(createLayout(gen), 'log', { arg: 'changes' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    l = rename(l, 'changes', 'other', gen)
+    expect(tabOf(l, t)?.viewArg).toBe('changes')
+  })
+
+  it('stays open when its folder is deleted, and comes back from a save on the folder it showed', () => {
+    const gen = ids('b')
+    let l = openView(createLayout(gen), 'browse', { arg: 'Projects' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    l = closeUnder(l, 'Projects', gen)
+    l = prune(l, new Set(), gen)
+    expect(tabOf(l, t)).toMatchObject({ view: 'browse', viewArg: 'Projects' })
+    const back = normalize(JSON.parse(JSON.stringify(serialize(l))), gen)!
+    expect(tabOf(back, t)).toMatchObject({ view: 'browse', viewArg: 'Projects', path: null })
+    // The top of the vault is the empty argument, and survives too.
+    const top = openView(createLayout(gen), 'browse', { arg: '' }, gen)
+    const restored = normalize(JSON.parse(JSON.stringify(serialize(top))), gen)!
+    expect(activeTab(paneAt(restored, 0))).toMatchObject({ view: 'browse', viewArg: '' })
+  })
+})
+
+describe('a trail that visits one place twice (navigation-shaping N4)', () => {
+  /** A browser that walked Projects → the top → Projects, then went Back twice: standing on the FIRST Projects. */
+  function revisited() {
+    const gen = ids('r')
+    let l = openView(createLayout(gen), 'browse', { arg: 'Projects' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    l = navigateViewInTab(l, t, '', 1)
+    l = navigateViewInTab(l, t, 'Projects', 2)
+    l = travelTab(travelTab(l, t, -1), t, -1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Projects', historyAt: 0 })
+    return { l, gen, t }
+  }
+
+  it('keeps its place through a prune, a rename and a delete elsewhere, so Forward still goes on', () => {
+    let { l, gen, t } = revisited()
+    l = prune(l, new Set(['a.md']), gen)
+    expect(tabOf(l, t)?.historyAt).toBe(0)
+    l = rename(l, 'Projects', 'Work', gen)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Work', historyAt: 0 })
+    l = closeUnder(l, 'Elsewhere', gen)
+    expect(tabOf(l, t)?.historyAt).toBe(0)
+    expect(canTravel(tabOf(l, t), 1)).toBe(true)
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: '', historyAt: 1 })
+    l = travelTab(l, t, 1)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: 'Work', historyAt: 2 })
+  })
+
+  it('keeps its place through a save and a load', () => {
+    const { l, gen, t } = revisited()
+    const back = normalize(JSON.parse(JSON.stringify(serialize(l))), gen)!
+    expect(tabOf(back, t)).toMatchObject({ view: 'browse', viewArg: 'Projects', historyAt: 0 })
+    expect(tabOf(back, t)?.history.map((w) => w.viewArg)).toEqual(['Projects', '', 'Projects'])
+    expect(canTravel(tabOf(back, t), 1)).toBe(true)
+  })
+
+  it('a note returned to keeps its place the same way', () => {
+    const gen = ids('r')
+    let l = createLayout(gen)
+    const t = paneAt(l, 0).tabs[0].id
+    for (const p of ['a.md', 'b.md', 'a.md']) l = navigateInTab(l, t, p, 1)
+    l = travelTab(travelTab(l, t, -1), t, -1)
+    l = prune(l, new Set(['a.md', 'b.md']), gen)
+    expect(tabOf(l, t)).toMatchObject({ path: 'a.md', historyAt: 0 })
+    // An entry dropped BEFORE where the tab stands moves the position with it.
+    l = travelTab(l, t, 1)
+    l = navigateInTab(l, t, 'c.md', 2)
+    l = travelTab(l, t, -1)
+    expect(trailOf(tabOf(l, t))).toEqual(['a.md', 'b.md', 'c.md'])
+    l = prune(l, new Set(['b.md', 'c.md']), gen)
+    expect(tabOf(l, t)).toMatchObject({ path: 'b.md', historyAt: 0 })
+    expect(canTravel(tabOf(l, t), 1)).toBe(true)
+  })
+
+  it('a stored position that does not match what the tab shows falls back to the last entry that does', () => {
+    const { l, gen, t } = revisited()
+    const raw = JSON.parse(JSON.stringify(serialize(l))) as { tree: { tabs: { historyAt: number }[] } }
+    raw.tree.tabs[0]!.historyAt = 1
+    expect(tabOf(normalize(raw, gen)!, t)?.historyAt).toBe(2)
+  })
+})
+
+describe('the trail is bounded (TRAIL_MAX)', () => {
+  it('a note trail drops its oldest entries, and Back still walks what is left', () => {
+    const gen = ids('c')
+    let l = createLayout(gen)
+    const t = paneAt(l, 0).tabs[0].id
+    for (let i = 0; i < TRAIL_MAX + 10; i++) l = navigateInTab(l, t, `n${i}.md`, i)
+    const trail = trailOf(tabOf(l, t))
+    expect(trail).toHaveLength(TRAIL_MAX)
+    expect(trail[0]).toBe('n10.md')
+    expect(tabOf(l, t)).toMatchObject({ path: `n${TRAIL_MAX + 9}.md`, historyAt: TRAIL_MAX - 1 })
+    expect(tabOf(travelTab(l, t, -1), t)?.path).toBe(`n${TRAIL_MAX + 8}.md`)
+  })
+
+  it('a folder trail is bounded by the same rule', () => {
+    const gen = ids('c')
+    let l = openView(createLayout(gen), 'browse', { arg: '' }, gen)
+    const t = activeTab(paneAt(l, 0))!.id
+    for (let i = 0; i < TRAIL_MAX + 5; i++) l = navigateViewInTab(l, t, `f${i}`, i)
+    expect(tabOf(l, t)?.history).toHaveLength(TRAIL_MAX)
+    expect(tabOf(l, t)).toMatchObject({ viewArg: `f${TRAIL_MAX + 4}`, historyAt: TRAIL_MAX - 1 })
   })
 })

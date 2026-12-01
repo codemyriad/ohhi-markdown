@@ -25,6 +25,7 @@ import {
   closeSettings,
   createBrowserVault,
   expectAccessible,
+  newNote,
   openApp,
   openManager,
   openSettings,
@@ -50,6 +51,8 @@ test('the default layout (no columns) is accessible', async ({ page }) => {
   // The unseeded room's relay-refusal toast is part of what a new install
   // sees, so it is scanned with the shell rather than closed first.
   await expect(page.getByTestId('toast').first()).toBeVisible()
+  // The toolbar's folder path (navigation-shaping N4) is a landmark of its own: labelled, and the only one of its name.
+  await expect(page.getByRole('navigation', { name: 'Folders of this note' })).toHaveCount(1)
   await expectAccessible(page, 'default layout')
 })
 
@@ -151,6 +154,37 @@ test('the workspace with a note open is accessible', async ({ page }) => {
   await expectAccessible(page, 'inspector')
 })
 
+/**
+ * The navigator's favourites (navigation-shaping N3). The section is drawn
+ * only while the list holds something, so no other scan reaches it: this one
+ * puts a note and a folder in it, opens a row's menu (the dropdown on an
+ * anchor at the pointer), and scans a row whose target is not in the vault —
+ * dimmed, inert, with its own remove button.
+ */
+test('the navigator with favourites, a row menu and a missing favourite is accessible', async ({ page }) => {
+  const room = 'a11y-favourites'
+  await page.addInitScript((key: string) => {
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, JSON.stringify({ version: 1, value: [{ path: 'Reading/Gone.md', kind: 'note' }] }))
+    }
+  }, `editor:personal:${room}:favourites`)
+  await openApp(page, room)
+  await expect(page.getByTestId('favourite-missing:Reading/Gone.md')).toBeVisible()
+
+  await page.getByTestId('file-item:notes/welcome.md').click({ button: 'right' })
+  await expectAccessible(page, 'tree menu with the favourites item')
+  await page.getByTestId('tree-menu:favourite-add').click()
+  await page.getByTestId('dir-item:notes').click({ button: 'right' })
+  await page.getByTestId('tree-menu:favourite-add').click()
+  await page.getByTestId('file-item:notes/welcome.md').click()
+  await expect(page.getByTestId('favourite:notes/welcome.md')).toHaveAttribute('aria-current', 'true')
+  await expectAccessible(page, 'navigator with favourites')
+
+  await page.getByTestId('favourite:notes').click({ button: 'right' })
+  await expect(page.getByTestId('favourite-menu')).toBeVisible()
+  await expectAccessible(page, 'a favourite’s menu')
+})
+
 test('the tab-group chrome is accessible', async ({ page }) => {
   await openApp(page, 'a11y-groups')
   await page.getByTestId('file-item:notes/welcome.md').click()
@@ -162,7 +196,7 @@ test('the tab-group chrome is accessible', async ({ page }) => {
   await page.locator('[data-slot-kind="tab"]').first().click({ button: 'right' })
   await page.getByTestId('tab-menu:new-group').click()
   await expect(page.getByTestId('group-manage')).toBeVisible()
-  await page.getByTestId('group-name').fill('Edible')
+  await page.getByTestId('group-name').fill('Research')
   await expectAccessible(page, 'manage group popover')
   await page.keyboard.press('Escape')
 
@@ -186,6 +220,43 @@ test('the tab-group chrome is accessible', async ({ page }) => {
   await expect(page.getByTestId('groups-all')).toBeVisible()
   await expectAccessible(page, 'show all groups')
   await page.keyboard.press('Escape')
+
+  // The *Add tab to group* picker (`group.add-tab`): a menu under the focused
+  // tab, shown only when the pane holds more than one group to choose from —
+  // so a second group, and a third note to place.
+  await tabNamed(page, 'ideas').click({ button: 'right' })
+  await page.getByTestId('tab-menu:new-group').click()
+  await page.getByTestId('group-name').fill('Drafts')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('group-manage')).toHaveCount(0)
+  await newNote(page, 1)
+  await page.getByTestId('file-item:untitled-1.md').click()
+  await expect(tabNamed(page, 'untitled-1').getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+  const shapes = page.locator('[data-testid^="group-shape:"]')
+  await expect(shapes).toHaveCount(2)
+  // Opened from a grouped tab, the note joined that tab's group; take it out,
+  // so that it is loose with two groups to choose between.
+  await expect(shapes.nth(1).locator('[data-slot-kind="tab"]')).toHaveText([/ideas/, /untitled-1/])
+  await tabNamed(page, 'untitled-1').click({ button: 'right' })
+  await page.getByTestId('tab-menu:group-remove').click()
+  await expect(shapes.locator('[data-slot-kind="tab"]', { hasText: 'untitled-1' })).toHaveCount(0)
+
+  await runCommand(page, 'Add tab to a group')
+  const picker = page.getByTestId('group-add-menu')
+  await expect(picker).toBeVisible()
+  await expect(picker.getByRole('menuitem')).toHaveText(['Research', 'Drafts'])
+  await expectAccessible(page, 'add tab to group menu')
+  // Reached from the palette, whose own focus return must not take the
+  // keyboard out of the menu: the arrows and Enter still pick a row.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(picker).toHaveCount(0)
+  // It joined the second group, and the keyboard is on the tab that moved —
+  // not on <body>, where the menu's unmounted anchor would have left it.
+  await expect(shapes.nth(1).locator('[data-slot-kind="tab"]')).toHaveText([/ideas/, /untitled-1/])
+  await expect(tabNamed(page, 'untitled-1').getByRole('tab')).toBeFocused()
+  await expectAccessible(page, 'strip with two groups')
 
   // The popover again with somewhere to send the group: its *Move to pane*
   // section (the keyboard equivalent of a chip drag, R8) only exists when
@@ -349,6 +420,20 @@ test('the palette, a dialog, a menu and settings are accessible', async ({ page 
   await expect(page.getByTestId('vault-menu')).toBeVisible()
   await expectAccessible(page, 'vault menu')
   await page.keyboard.press('Escape')
+
+  // The vault picker (`vault.switch`, navigation-shaping N7): the palette in
+  // its `vaults` mode, with *Manage vaults…* as its last row.
+  // Run by its id, not by where its title ranks in the palette; and scanned
+  // with whatever rows this session's registry gives it — only the last row
+  // is certain.
+  await page.keyboard.press('ControlOrMeta+Shift+p')
+  await page.getByTestId('command-palette-input').fill('vault')
+  await page.locator('[data-testid="command-palette-row"][data-row-id="vault.switch"]').click()
+  await expect(page.getByTestId('vault-picker-input')).toBeVisible()
+  await expect(page.getByTestId('vault-picker-row').last()).toHaveAttribute('data-row-id', ':manage')
+  await expectAccessible(page, 'vault picker')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('vault-picker-input')).toHaveCount(0)
 
   // Settings is a view tab (settings-shaping ST1). Only the open section is
   // in the DOM, so every section is opened to be scanned — Keys above all

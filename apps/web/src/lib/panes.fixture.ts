@@ -37,7 +37,7 @@ export const TOP = [
   'Personal Development.md',
   'May 2026.md',
   'June 2026.md',
-  'Edible/Edible Marketing-Sales Inbox.md',
+  'Research/Research Marketing-Sales Inbox.md',
   'Project Management OS.md',
   'Areas/CS/Networking.md',
   'Areas/CS/Offline First.md',
@@ -50,14 +50,14 @@ export const BOTTOM_LEFT = [
   'Content Inbox.md',
   'WIP.md',
   'WIP 2.md',
-  'Edible TODO.md',
-  'Edible/Edible Distribution WIP.md',
+  'Research TODO.md',
+  'Research/Research Distribution WIP.md',
 ]
 export const DAILIES = ['Daily/29-8-2026.md', 'Daily/25-8-2026.md']
 export const RIGHT = [
-  'Edible WIP.md',
-  'Edible/Edible Distribution Push (Aug 2026).md',
-  'Edible Follow-ups.md',
+  'Research WIP.md',
+  'Research/Research Distribution Push (Aug 2026).md',
+  'Research Follow-ups.md',
 ]
 
 export function rawTab(id: string, path: string): unknown {
@@ -125,7 +125,7 @@ export function chrisRaw(): Record<string, unknown> {
               children: [
                 rawPane('bl', BOTTOM_LEFT, {
                   active: 4,
-                  groups: [{ name: 'Edible distribution', color: 7, at: [3, 4] }],
+                  groups: [{ name: 'Research distribution', color: 7, at: [3, 4] }],
                 }),
                 rawPane('daily', DAILIES),
               ],
