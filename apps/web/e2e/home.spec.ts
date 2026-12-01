@@ -188,7 +188,8 @@ test('a favourite and a saved group are on Home and open from it; side by side w
   await expect(part(page, `-favourite:${IDEAS}`)).toHaveText('ideas')
   await expect(saved).toContainText('Research')
   await expect(saved).toContainText('1 note')
-  await expect(saved).toContainText('welcome')
+  // The row names the group and counts it; the notes themselves are not listed.
+  await expect(saved).not.toContainText('welcome')
   await expect(part(page, '-nothing-kept')).toHaveCount(0)
   await expectAccessible(page, 'Home with a favourite and a saved group')
 
