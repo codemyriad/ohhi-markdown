@@ -112,6 +112,7 @@
           hint={hintOf(id)}
           icon={COMMAND_ICONS[id]!}
           size={form === 'coarse' ? 'md' : 'sm'}
+          fixed
           placement="bottom"
           testid="selection-handle:{id}"
           class="rounded-full"

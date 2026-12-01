@@ -43,6 +43,15 @@
   const tip = $derived(sideAwayFrom(spec.toolbar.position))
   /** The readouts' context with this bar's side: their popovers open away from the edge too. */
   const barCtx = $derived(inBar(ctx, { side: tip }))
+  /**
+   * The bar's height and its controls are the size scale's
+   * (`navigation-shaping` N6). Under 32rem of its OWN width — a phone — the
+   * controls take `--ed-size-control-narrow` for their width and keep their
+   * height: every control a layout can put here still fits 360px, and the
+   * sync readout is never the one pushed out (golden rule 4). A container
+   * query on the bar, not the pointer and not the window's breakpoint.
+   */
+  const narrow = '@max-[32rem]/bar:[--ed-control-width:var(--ed-size-control-narrow)]'
 </script>
 
 <div
@@ -52,10 +61,10 @@
   aria-orientation="horizontal"
   data-testid="toolbar"
   data-position={spec.toolbar.position}
-  class="grid h-9 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 bg-base-100 px-2 text-xs text-base-content/70
+  class="@container/bar grid h-ed-bar shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 bg-base-100 px-2 text-xs text-base-content/70
     {bottom ? 'border-t' : 'border-b'} border-base-300"
 >
-  <div data-testid="toolbar-left" class="flex min-w-0 items-center gap-1">
+  <div data-testid="toolbar-left" class="flex min-w-0 items-center gap-1 {narrow}">
     {#if spec.regions.navigator !== 'off'}
       <IconButton
         label={ctx.layout.treeOpen ? $LL.web.shell.hide_navigator() : $LL.web.shell.show_navigator()}
@@ -69,11 +78,11 @@
     <BarItems ids={spec.bars['toolbar.left']} ctx={barCtx} />
   </div>
 
-  <div data-testid="toolbar-center" class="flex min-w-0 items-center justify-center gap-2">
+  <div data-testid="toolbar-center" class="flex min-w-0 items-center justify-center gap-2 {narrow}">
     <BarItems ids={spec.bars['toolbar.center']} ctx={barCtx} />
   </div>
 
-  <div data-testid="toolbar-right" class="flex items-center justify-end gap-3">
+  <div data-testid="toolbar-right" class="flex items-center justify-end gap-3 {narrow}">
     <Zoomed ctx={barCtx} />
     <BarItems ids={spec.bars['toolbar.right']} ctx={barCtx} />
     {#if ctx.layout.focus}

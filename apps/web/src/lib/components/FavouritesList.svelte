@@ -216,7 +216,7 @@
           onclick={(e) => activate(favourite, row.missing, e)}
           oncontextmenu={(e) => openMenu(e, row)}
           onkeydown={(e) => rowKey(e, row)}
-          class="flex h-8 min-w-0 flex-1 items-center gap-1 pr-3 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
+          class="flex h-ed-row min-w-0 flex-1 items-center gap-1 pr-3 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary
             {onPage ? 'rounded' : ''}
             {row.missing
             ? 'cursor-default text-base-content/70'

@@ -145,7 +145,7 @@
               aria-current={i === active}
               onclick={(e) => onPick(row, { background: e.metaKey || e.ctrlKey })}
               onmousemove={() => (active = i)}
-              class="flex w-full flex-col gap-0.5 px-4 py-2 text-left
+              class="flex min-h-ed-row w-full flex-col justify-center gap-0.5 px-4 py-2 text-left
                 {i === active ? 'bg-primary/15' : 'hover:bg-base-200'}"
             >
               <span class="flex w-full items-baseline gap-2">

@@ -29,7 +29,7 @@ import { followNote } from './dock-note.js'
 import * as groupOps from './groups.js'
 import { MODES, hints as modeHints, step as modeStep, type Hint, type Mode } from './mode.js'
 import { familyTitle, formatCommands, paneCommands, tableCommands } from './pane-commands.js'
-import { slotsFrom, stripDrop, zoneBox, type Box } from './pane-drag.js'
+import { seamInsetOf, slotsFrom, stripDrop, zoneBox, type Box } from './pane-drag.js'
 import * as tree from './panes.js'
 import {
   afterToggleReading,
@@ -847,7 +847,11 @@ export function createPanes(
       // still has a rect, so only the scroller's own extent is a target.
       const scroller = strip.querySelector<HTMLElement>('[data-strip-tabs]')?.getBoundingClientRect()
       const bounds = { left: scroller?.left ?? sr.left, right: scroller?.right ?? sr.right }
-      const spot = stripDrop(slots, x, pane.tabs.length, bounds, payload.groupId ? 'group' : 'tab')
+      // The gutter beside a group's shape is the size scale's, wider for a
+      // finger: the seam is half of what this strip draws.
+      const shape = strip.querySelector<HTMLElement>('[data-group-shape]')
+      const seam = seamInsetOf(shape ? parseFloat(getComputedStyle(shape).marginLeft) : null)
+      const spot = stripDrop(slots, x, pane.tabs.length, bounds, payload.groupId ? 'group' : 'tab', seam)
       return {
         kind: 'strip',
         paneId,

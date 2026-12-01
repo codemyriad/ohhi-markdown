@@ -110,11 +110,11 @@ mode menu is **not** a toolbar readout any more: the tab strip's own control
 (`tab-mode:<pane>`) offers Live / Source / Reading; `components/NavigatorDrawer.svelte` (the unpinned navigator: the same
 `Navigator` as a **non-modal floating panel** from the editor area's left
 edge — no scrim, no focus trap, a click in the editor leaves it open, Escape
-closes, a tree row drags onto a pane; the `Navigator`'s own 32 px header row
+closes, a tree row drags onto a pane; the `Navigator`'s own strip-height header row
 carries pin / unpin); the **dock**
 (`components/Dock.svelte`, a floating icon strip at `dock.position` — the
 collapsed form **always**, pinned or not — and `components/DockPanel.svelte`,
-Links and History behind a compact `ui/Tabs` row (`size: 'sm'`, 32 px, 11 px
+Links and History behind a compact `ui/Tabs` row (`size: 'sm'`, the strip's height, 11 px
 labels with `icon`s, pin and collapse in its `end` snippet — **pinned, unpin
 only**, and `Mod+ArrowRight` then focuses its tab; a bottom-right strip
 stacks above the corner count; under the row `DockNoteContext.svelte`,
@@ -384,6 +384,19 @@ Storybook is not set up; add it later if needed.
   for anything list-and-filter shaped.
 - **The sync tokens are unlayered on purpose.** Don't "tidy" them into a
   `@layer`: that is what stops an injected user theme from repainting the pill.
+- **Never write a bar, row or control height as a literal** (`h-8`, `p-1`
+  around an icon). The size scale is tokens too (`navigation-shaping` N6,
+  `docs/theming.md` › Sizes): `h-ed-strip`, `h-ed-bar`, `h-ed-row`,
+  `h-ed-status`, `min-h-ed-control`, `size-ed-icon`, `size-ed-tab-close`,
+  `text-ed-tab-label`, and a menu row's padding from `--ed-size-menu-row`.
+  Each has a fine-pointer value and a larger one under `pointer: coarse`, so a
+  literal is a control that stays small under a finger. An icon-only control
+  is an `IconButton` (on the scale by default; `fixed` only for the floating
+  bars). A row that must line up with the tab strip reads `h-ed-strip` and
+  sets `[--ed-size-control:var(--ed-size-strip-control)]` for its controls.
+  Geometry in script reads `sizeTokenPx` (`lib/size-tokens.ts`), never a
+  constant. The pointer (`pointer: coarse`) and the window's width
+  (`small-screen.svelte.ts`) are different questions: sizes follow the first.
 - Adding a token means adding it to `libs/ui/src/styles/tokens/_contract.css`
   with a default. `theme-contract.test.ts` asserts the contract, the sync-colour
   separation, contrast, and that no presence colour sits near the diverged red.

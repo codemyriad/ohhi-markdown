@@ -73,6 +73,6 @@
     </p>
   </div>
   {#if onDismiss}
-    <IconButton label={$LL.web.drawer.dismiss()} icon={X} testid="event-dismiss" data-dismiss class="-my-1 -mr-1 shrink-0" onclick={onDismiss} />
+    <IconButton label={$LL.web.drawer.dismiss()} icon={X} testid="event-dismiss" data-dismiss class="-my-[calc((var(--ed-size-control)-1rem)/2)] -mr-1 shrink-0" onclick={onDismiss} />
   {/if}
 </li>
