@@ -23,7 +23,10 @@ git push -f origin <sha>:release      # ship (or go back to) a specific commit
 Actions → **Desktop release** then builds Linux and macOS in parallel in the
 **public** flavour, publishes a **prerelease** `public-v<major>.<minor>.<run>`,
 for example `public-v0.1.42`, and its `dist` job uploads it to
-`dist.ohhi.md` ([public-deploy.md](public-deploy.md)). Major and minor come
+`dist.ohhi.md` ([public-deploy.md](public-deploy.md)). The same push
+runs **Web deploy**, which puts that commit on `app.ohhi.md`, so the web app
+ships with the desktop apps (and goes back with them on a forced push).
+Major and minor come
 from `version` in `apps/desktop/src-tauri/tauri.conf.json`, and the patch is
 the workflow's run number, so every build counts up, which the updater needs.
 The version is injected at build time (`tauri build --config`), and

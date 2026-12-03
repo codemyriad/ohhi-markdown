@@ -4,15 +4,22 @@
 # docs/public-deploy.md. The team build (desktop-release.yml, served by the
 # team host) is untouched by this workflow.
 #
-# - push to `production` touching the web app or anything it bundles: the
-#   production deploy of app.ohhi.md. Shipping is one push:
+# - push to `release` touching the web app or anything it bundles: the
+#   production deploy of app.ohhi.md, beside the desktop release the same push
+#   cuts (desktop-release.yml). So shipping is one push,
+#   `git push origin main:release`, and the web app never drifts behind the
+#   desktop apps.
+# - push to `production` touching the same: the production deploy of
+#   app.ohhi.md alone, with no desktop release — a web-only ship:
 #   `git push origin main:production`.
 # - push to `main` touching the same: a Pages PREVIEW deploy
 #   (main.ohhi-web.pages.dev), so
 #   every merge gets a URL to look at and nothing goes live by accident.
-# - Run workflow: on `production`, the production deploy; on any other
+# - Run workflow: on `release` or `production`, the production deploy; on any other
 #   branch, a preview (<branch>.ohhi-web.pages.dev), never the custom domain.
-# Bursts collapse (cancel-in-progress): only the newest deploy per branch.
+# Bursts collapse (cancel-in-progress): only the newest deploy per branch,
+# and `release` and `production` share one group, so two production deploys
+# never race and the newest push is the one that stays live.
 #
 # Security shape (as desktop-release.yml): the build job runs third-party
 # code (npm deps) with a read-only token and NO Cloudflare secret; the small
@@ -29,8 +36,8 @@ name: Web deploy
 
 on:
   push:
-    branches: [production, main]
-    # On both branches, the web app and everything it bundles: its libs, the
+    branches: [release, production, main]
+    # On every branch, the web app and everything it bundles: its libs, the
     # guide pages (docs/guide → dist/guide), the example themes, the
     # dependency set and this workflow. Not the desktop shell, the relay, the CLI or other docs.
     paths:
@@ -45,10 +52,10 @@ on:
   workflow_dispatch:
 
 # The branch name the Pages project treats as production, as configured in
-# Cloudflare (set to `production` on 2026-11-05, the git branch that ships). The
-# "Pages branch" step deploys git `production` under this name; any other ref whose
-# name equals it would deploy as `preview-<name>`, so nothing but `production` can
-# reach the custom domains.
+# Cloudflare (set to `production` on 2026-11-05). The "Pages branch" step deploys
+# git `release` and git `production` under this name; any other ref whose name
+# equals it would deploy as `preview-<name>`, so nothing but those two can reach
+# the custom domains.
 env:
   PAGES_PRODUCTION_BRANCH: production
 
@@ -56,7 +63,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-deploy-${{ github.ref }}
+  group: web-deploy-${{ (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/production') && 'production' || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -145,8 +152,9 @@ jobs:
           name: web-dist
           path: dist
 
-      # Pages' branch. Git `production` deploys as $PAGES_PRODUCTION_BRANCH, the
-      # project's production branch (the custom domain); any other ref whose
+      # Pages' branch. Git `release` and git `production` deploy as
+      # $PAGES_PRODUCTION_BRANCH, the project's production branch (the custom
+      # domain); any other ref whose
       # name would be that branch deploys as preview-<name>, so git `main` can
       # never land as production; every other ref is a preview under its own
       # name. Reduced to the characters a Pages alias keeps, so a branch name
@@ -158,7 +166,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           name=$(printf '%s' "$REF_NAME" | tr -c 'A-Za-z0-9-' '-')
-          if [ "$GITHUB_REF" = refs/heads/production ]; then
+          if [ "$GITHUB_REF" = refs/heads/release ] || [ "$GITHUB_REF" = refs/heads/production ]; then
             name="$PAGES_PRODUCTION_BRANCH"
           elif [ "$name" = "$PAGES_PRODUCTION_BRANCH" ]; then
             name="preview-$name"
