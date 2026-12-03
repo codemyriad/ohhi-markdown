@@ -27,7 +27,7 @@ fails, for example a public build given a team host, or a team build whose
 | | **team** | **public** |
 | --- | --- | --- |
 | Switch | `VITE_FLAVOUR=team`, set by `desktop-release.yml` when `TEAM_HOST` is set | `VITE_FLAVOUR=public` (`web-deploy.yml`, and `desktop-release.yml` by default) |
-| Web app | `https://<team host>/`, served by the team host's reverse proxy from the release's `web.tar.gz` | `https://app.ohhi.md` on Cloudflare Pages, deployed on a push to `production` (a push to `main` makes a preview) |
+| Web app | `https://<team host>/`, served by the team host's reverse proxy from the release's `web.tar.gz` | `https://app.ohhi.md` on Cloudflare Pages, deployed on a push to `release` or `production` (a push to `main` makes a preview) |
 | Content Security Policy | `connect-src` pinned to `wss://<host> https://<host>` (`pin-csp.mjs`) | unpinned: `wss: https:`, so any relay and the AI providers the harness calls (Anthropic, OpenAI, OpenRouter, any OpenAI-compatible URL) stay reachable |
 | Default relay | `wss://<team host>/relay`, baked in. No other relay is offered. | none. The person enters one in Settings › Sync & devices (the team's is `wss://ohhi-relay.codemyriad.io`), or opens a share link, which carries its relay. |
 | Team sentences | `TEAM_SECRET_HINT`, `TEAM_NETWORK_NOTE` | none (the build refuses them) |
@@ -109,17 +109,20 @@ someone pushes it to the branch that ships.
   (`apps/site`, the `@ohhi/ui` styles it reads) does the same for the site,
   at `main.ohhi-site.pages.dev`.
 - **Push to `production`** (`git push origin main:production`) with the same
-  paths: the production deploy of `app.ohhi.md`.
+  paths: the production deploy of `app.ohhi.md` on its own, with no desktop
+  release — a web-only ship. A push to `release` deploys it too (below).
 - **Push to `site`** (`git push origin main:site`): the production deploy of
   `ohhi.md`.
-- *Run workflow* on Web deploy or Site deploy: on `production` (or `site`),
+- *Run workflow* on Web deploy or Site deploy: on `release` or `production` (or `site`),
   the production deploy; on any other branch, a preview at
   `<branch>.ohhi-web.pages.dev` (or `.ohhi-site.`), never the custom domains. If the first push that creates `production` or `site` does not deploy (a
   branch's first push gives the paths filter little to compare against), *Run
   workflow* on the new branch does.
 - **Push to `release`** (`git push origin main:release`): the **Desktop
   release** workflow builds Linux and macOS in the public flavour, the
-  default, and publishes the prerelease `public-v<version>` on GitHub. The
+  default, and the **Web deploy** workflow deploys the same commit to
+  `app.ohhi.md` (when the push touches the web app's paths), so the web app
+  never falls behind the desktop apps. The Desktop release workflow publishes the prerelease `public-v<version>` on GitHub. The
   `dist` job then reads that release back, checks `SHA256SUMS.txt`, and
   uploads to R2:
 
@@ -142,15 +145,17 @@ someone pushes it to the branch that ships.
   nightlies update from. Linux only, and nothing on the landing page links
   it.
 
-The **web app** and the **landing page** go live when someone pushes to
-`production` or `site`; `main` only ever makes previews. The **public desktop
+The **web app** goes live when someone pushes to `release` (with a desktop
+release) or `production` (alone), the **landing page** when someone pushes to
+`site`; `main` only ever makes previews. The **public desktop
 builds** ship only on a push to `release`, because of Actions minutes (macOS
 is billed at a multiple). Installed public apps update from
 `stable/latest.json`, nightlies from `nightly/latest.json`.
 
 Each Pages project's production branch in Cloudflare is the git branch that
 ships it: `production` for `ohhi-web`, `site` for `ohhi-site` (changed from
-`main` on 2026-11-05). Every other branch deploys as a preview under its own
+`main` on 2026-11-05). Git `release` deploys to `ohhi-web` under the name
+`production` as well. Every other branch deploys as a preview under its own
 name; the workflows' `PAGES_PRODUCTION_BRANCH` names the production branch,
 and a deploy job never sends any other ref under that name.
 
@@ -182,7 +187,8 @@ repository whose pushes deploy needs these settings, and this is why:
 
 - **Branch protection on `main`, `release`, `production` and `site`.** A
   push to `production` deploys app.ohhi.md, a push to `site` deploys
-  ohhi.md, a push to `release` cuts a desktop release, and `main` is what
+  ohhi.md, a push to `release` cuts a desktop release and deploys
+  app.ohhi.md, and `main` is what
   all three are pushed from, so each takes changes only from a maintainer
   (`main` through a reviewed pull request): no force pushes, no deletion,
   status checks (`CI`) required.

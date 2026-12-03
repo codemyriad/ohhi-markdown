@@ -34,7 +34,9 @@
 #   a team host's pull (which takes only `v<semver>` tags) never deploys it.
 #   On `release` it is published and the `dist` job uploads it to the R2
 #   bucket behind dist.ohhi.md; on any other branch it stays a draft and
-#   uploads nothing. So a release is one push: `git push origin main:release`.
+#   uploads nothing. So a release is one push: `git push origin main:release`,
+#   which also deploys the web app to app.ohhi.md (web-deploy.yml runs on
+#   `release` too), so the desktop apps and the web app ship the same commit.
 # - team (Run workflow › channel `team`, or a tag push): the CSP pinned to
 #   TEAM_HOST, its relay baked in, the feed on the team host, tagged
 #   v<version>. The company's team host was retired on 2026-10-16; the
